@@ -2557,7 +2557,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 4.98 (dati dell'orologio: il telefono li chiede da solo e l'avviso dice dove si ferma)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 4.99 (foto dei pasti: messaggio d'errore vero di Google, tetto di spesa riconosciuto)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -2992,8 +2992,11 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
         if(/QuotaFailure/.test(t)&&Array.isArray(d.violations)) d.violations.forEach(v=>{ if(/PerDay|per day|daily/i.test(String(v.quotaId||v.quotaMetric||""))) daily=true; }); });
       if(!retrySec){ const m=msg.match(/retry in ([\d.]+)\s*s/i); if(m) retrySec=Math.ceil(+m[1]); }
       if(/per ?day|daily/i.test(msg)) daily=true;
+      // v4.99: tetto di spesa, credito prepagato finito o fatturazione sospesa → non è "troppe richieste": nessuna attesa la risolve
+      const billing=/spend|budget|prepa|credits?\b.*(deplet|exhaust|insufficient|run out)|billing (is )?(disabled|account)|cap (reached|exceeded)/i.test(msg);
+      if(billing) daily=true;
       const quota=/quota|exhaust/i.test(msg)||daily;
-      return {code: quota? "quota" : "rate_limited", message:msg, retrySec, daily, at:Date.now()};
+      return {code: quota? "quota" : "rate_limited", message:msg, retrySec, daily, billing, at:Date.now()};
     }
     if(status===400&&/API key/i.test(msg)) return {code:"bad_key",message:msg};
     if(status===401||status===403) return {code:"bad_key",message:msg};
@@ -3021,7 +3024,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
   const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   const status=msg=>{ try{ window.dispatchEvent(new CustomEvent("hf-ai-status",{detail:msg})); }catch{} };
   window.HF_TRACE=[];
-  async function once(model,key,contents,json,signal,tmo){ const ts=Date.now(); try{ const out=await once0(model,key,contents,json,signal,tmo); window.HF_TRACE.push({m:model,ms:Date.now()-ts,ok:true}); return out; }catch(e){ window.HF_TRACE.push({m:model,ms:Date.now()-ts,ok:false,code:e&&e.code}); throw e; } }
+  async function once(model,key,contents,json,signal,tmo){ const ts=Date.now(); try{ const out=await once0(model,key,contents,json,signal,tmo); window.HF_TRACE.push({m:model,ms:Date.now()-ts,ok:true}); return out; }catch(e){ window.HF_TRACE.push({m:model,ms:Date.now()-ts,ok:false,code:e&&e.code,msg:e&&e.message}); throw e; } }
   async function once0(model,key,contents,json,signal,tmo,noDeep){
     const deep=once.deep&&!noDeep;   // piano a pagamento: il modello "ragiona" prima di rispondere sui lavori importanti
     const light=once.light&&!noDeep&&!deep;   // piano a pagamento: foto e chat con un ragionamento leggero
@@ -3086,7 +3089,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       const d=await res.json().catch(()=>null); clearTimeout(t);
       const used=(d&&d.model)||list[0], name="or "+String(used).split("/").pop().replace(":free","");
       if(!res.ok||(d&&d.error)){ const code=res.status===429||(d&&d.error&&d.error.code===429)? "rate_limited" : "or_"+(res.ok?(d.error.code||"err"):res.status);
-        window.HF_TRACE.push({m:name,ms:Date.now()-ts,ok:false,code});
+        window.HF_TRACE.push({m:name,ms:Date.now()-ts,ok:false,code,msg:(d&&d.error&&d.error.message)||""});
         if(/or_(400|404)/.test(code)){ lsSetG("orVision",""); lsSetG("orText",""); }   // modelli cambiati: li ricarico la prossima volta
         throw {code,message:(d&&d.error&&d.error.message)||""}; }
       const txt=(d&&d.choices&&d.choices[0]&&d.choices[0].message&&d.choices[0].message.content)||"";
@@ -4375,7 +4378,9 @@ async function analyzeMealPhoto(file, info, prev){
     const sz=await imgSize(file), tall=sz.h/Math.max(1,sz.w)>1.45;   // screenshot del telefono: serve più risoluzione per leggere il testo
     const blob=await shrinkFile(file, tall? 1280 : 768); const tPrep=Date.now()-t0; window.HF_TRACE=[];
     analyzeMealPhoto.diag=()=>{ const tr=(window.HF_TRACE||[]).map(x=>`${x.m.replace("gemini-","")}: ${(x.ms/1000).toFixed(1)} s${x.ok?" ✓":" ("+(x.code||"errore")+")"}`).join(" · ");
-      return `Dettagli: foto ${(tPrep/1000).toFixed(1)} s (${Math.round(blob.size/1024)} kB) · ${tr||"nessuna risposta"} · ${navigator.connection&&navigator.connection.effectiveType? "rete "+navigator.connection.effectiveType : ""}`; };
+      // v4.99: il messaggio vero del fornitore (Google, OpenRouter), così si capisce se è il tetto di spesa, la chiave o davvero troppe richieste
+      const said=[]; (window.HF_TRACE||[]).forEach(x=>{ if(!x.ok&&x.msg){ const who=/^or /.test(x.m)? "OpenRouter" : /^groq/.test(x.m)? "Groq" : "Google"; const t=who+": «"+String(x.msg).replace(/\s+/g," ").slice(0,180)+"»"; if(!said.some(y=>y.startsWith(who+":"))) said.push(t); } });
+      return `Dettagli: foto ${(tPrep/1000).toFixed(1)} s (${Math.round(blob.size/1024)} kB) · ${tr||"nessuna risposta"} · ${navigator.connection&&navigator.connection.effectiveType? "rete "+navigator.connection.effectiveType : ""}${said.length? "\n"+said.join("\n") : ""}`; };
     const res=await sample.json(
 `Analizza l'immagine. Può essere:
 A) la foto di un piatto o di un pasto;
@@ -10229,6 +10234,7 @@ function nextPacificMidnight(){ const now=new Date(); let la; try{ la=new Date(n
 function hhmm(d){ return String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0"); }
 function aiResetText(e){
   e=e||{}; let txt;
+  if(e.billing) return "Google non accetta più richieste con la tua chiave: hai raggiunto il tetto di spesa che hai impostato, oppure il credito o il pagamento del progetto è finito. Non serve aspettare: apri aistudio.google.com → Billing / Spend, alza il tetto o ricarica, poi riprova. Intanto puoi usare ricerca, codice a barre, preferiti e valori a mano.";
   if(G.paid()){ const at=new Date((e.at||Date.now())+Math.min(e.retrySec||60,300)*1000);
     txt= e.daily? "Hai raggiunto il limite giornaliero del tuo piano Google a pagamento, o il tetto di spesa che hai impostato. Controlla in aistudio.google.com → Billing. Intanto puoi usare ricerca, codice a barre, preferiti e valori a mano."
       : `Troppe richieste in poco tempo. Riprova tra ${Math.round((at-Date.now())/1000)} secondi.`;
