@@ -2557,7 +2557,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 4.99 (foto dei pasti: messaggio d'errore vero di Google, tetto di spesa riconosciuto, più IA gratuite di riserva)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.00 (sci e corsa: il percorso resta salvato anche se Android chiude l'app durante la registrazione)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -8042,7 +8042,8 @@ async function skiLiveEnd(){ const o=skiLiveGet(); if(!o) return; if(!confirm("F
   const w={id:wid,name:o.type||"Sci alpino",minutes:min,intensity:int,kcal:skiKcal(min,int),start:clockOf(o.t0),end:clockOf(end),distance:A.kmDown||null,elevDown:A.down||null,details:det,place,src:"phone",runs:A.runs||null,maxKmh:A.maxKmh||null,kmAll:A.kmAll||null,fx:2};
   try{ skiNotif(false); }catch{}
   skiLiveSet(null); clearInterval(skiLiveTmr); skiLiveTmr=null; skiLiveNat=null;
-  await addWorkoutOn(iso,w); if(iso===state.date) toast("Giornata sugli sci registrata ✓");
+  await addWorkoutOn(iso,w); const noTr=!(st&&st.tr&&Array.isArray(st.tr.t)&&st.tr.t.length>1);
+  if(o.native&&noTr) toast("Il telefono non ha passato il percorso: ho salvato solo il tempo. Aggiorna l'app del telefono: ora il percorso resta salvato anche se Android chiude l'app"); else if(iso===state.date) toast("Giornata sugli sci registrata ✓");
   if(st&&st.tr&&Array.isArray(st.tr.t)&&st.tr.t.length>1) try{ save("ski-"+wid,{v:1,t0:o.t0,tr:{t:st.tr.t,m:st.tr.m,a:st.tr.a,la:st.tr.la,lo:st.tr.lo}}); }catch(e){ console.warn("percorso sci",e); }
   skiAddOpen=false; renderSci(); skiRowSub(); }
 /* giornate salvate prima della correzione delle soste (v4.59): le ricalcolo una volta dal percorso salvato */
