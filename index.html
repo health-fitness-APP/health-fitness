@@ -311,6 +311,7 @@ details.pm[open] summary .chev{transform:rotate(90deg)}
 details.pm .body{padding:0 2px 14px}
 details.pm .body ul{margin:0 0 10px;padding-left:18px;font-size:.92rem}
 details.pm .body .alt{font-size:.85rem;color:var(--muted);margin:-4px 0 10px}
+details.pm .body .how{font-size:.88rem;line-height:1.4;margin:-2px 0 12px;padding:8px 10px;border-radius:10px;background:var(--soft,rgba(127,127,127,.08))}
 .fr-items{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
 .fr-items span{background:var(--surface2);border:1px solid var(--line);border-radius:999px;padding:5px 10px;font-size:.85rem}
 .fr-items span.new{border-color:var(--basil);color:var(--basil);font-weight:600}
@@ -2561,7 +2562,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.05 (stretching tolto dagli esercizi della scheda: resta facoltativo a fine seduta, guidato)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.06 (sotto ogni pasto della dieta: come si mettono insieme gli alimenti; burro d'arachidi solo con qualcosa su cui spalmarlo)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -4807,11 +4808,12 @@ function renderDietInner(){
   $("dietAiCard").hidden=on; if(on){ $("dietPlanCard").hidden=true; $("dietChatCard").hidden=true; if($("dietWeekCard")) $("dietWeekCard").hidden=true; return; }
   renderDietAI();
 }
-function mealDetails(name,foods,alt,onAdd){
+function mealDetails(name,foods,alt,onAdd,aiHow){
   const mt=sumFoods(foods), d=el("details","pm"), sm=el("summary"), nm=el("div","nm");
   nm.append(el("h3",null,name), el("div","mm",`${(foods||[]).length} alimenti · P ${r(mt.p)} · C ${r(mt.c)} · G ${r(mt.f)}`));
   sm.append(nm, el("span","kc",r(mt.kcal)+" kcal"), el("span","chev","›")); d.appendChild(sm);
   const body=el("div","body"), ul=el("ul"); (foods||[]).forEach(f=>ul.appendChild(el("li",null,`${f.done?"✓ ":""}${f.name} – ${f.supp&&f.unit? suppQty(f) : r(+f.grams||0)+" g"+portionHint(f)} · ${r(+f.kcal||0)} kcal${f.done?" (mangiato)":""}`))); body.appendChild(ul);
+  const how=mealHow(foods,aiHow); if(how) body.appendChild(el("div","how","👉 Come: "+how));
   if(alt) body.appendChild(el("div","alt","In alternativa: "+alt));
   if(onAdd){ const b=el("button","btn ghost","Aggiungi "+name.toLowerCase()+" al diario"); b.type="button"; b.onclick=onAdd; body.appendChild(b); }
   d.appendChild(body); return d;
@@ -4852,7 +4854,7 @@ Pasti attualmente usati dall'utente (riusa questi id se il nome corrisponde, alt
 Se la dieta è diversa per giorno della settimana crea un giorno per ciascuno con "weekday" (0=domenica, 1=lunedì … 6=sabato); se è uguale ogni giorno crea un solo giorno con weekday null. Se ci sono opzioni alternative per un pasto, metti la prima in foods e le altre in "alternatives" come testo breve.
 Mantieni esattamente alimenti e grammature della dieta; se una grammatura manca stimala come porzione media. Calcola i valori per ogni alimento con le tabelle CREA.
 Rispondi SOLO con JSON valido:
-{"name":"titolo breve","meal_structure":[{"id":"string","name":"string"}],"days":[{"label":"Lunedì o Ogni giorno","weekday":number|null,"meals":[{"id":"string","name":"string","foods":[{"name":"string","grams":number,"kcal":number,"p":number,"c":number,"f":number}],"alternatives":"string o vuoto"}]}],"notes":"indicazioni generali della dieta (acqua, condimenti, giorni liberi) in breve"}`,
+{"name":"titolo breve","meal_structure":[{"id":"string","name":"string"}],"days":[{"label":"Lunedì o Ogni giorno","weekday":number|null,"meals":[{"id":"string","name":"string","how":"una riga breve su come si mettono insieme gli alimenti (es. «müesli nel latte, burro d'arachidi sulle fette di banana»)","foods":[{"name":"string","grams":number,"kcal":number,"p":number,"c":number,"f":number}],"alternatives":"string o vuoto"}]}],"notes":"indicazioni generali della dieta (acqua, condimenti, giorni liberi) in breve"}`,
       {modelTier:"default",cache:false,...(upFiles.length?{images:upFiles}:{})});
     if(!res||!Array.isArray(res.days)||!res.days.length) throw {code:"bad_output"};
     uploaded={name:res.name||"La tua dieta",days:res.days,notes:res.notes||"",active:true,loadedAt:todayISO()};
@@ -4950,13 +4952,52 @@ function reGram(f,ng){ const g=+f.grams||0; if(!g||ng===g) return f; const q=ng/
 const snapFood=(f,dir)=> (+f.grams||0)>0? reGram(f,snapG(f,+f.grams,dir)) : f;
 function portionHint(f){ const R=portionOf(f), g=+f.grams||0; if(!R||!R[4]||!g) return ""; const n=Math.round(g/R[3]*10)/10; return n>0? ` (${String(n).replace(".",",")} ${n===1? R[4][0] : R[4][1]})` : ""; }
 /* uno spalmabile (marmellata, burro d'arachidi, crema, miele…) da solo non si mangia: nello stesso pasto ci vuole pane, fette biscottate, gallette… */
-const SPREAD_RE=/marmellat|confettur|burro d[ie' ]*\s*(arachid|mandorl|nocciol|anacard|frutta secca)|burro di semi|crema (spalmabil|di nocciol|di arachid|di mandorl|al cacao|di cacao|alla nocciol|gianduia)|nutella|spalmabil|\bmiele\b|philadelphia|formaggio fresco spalm/;
+const SPREAD_RE=/marmellat|confettur|burro d[ie' ]*\s*(arachid|mandorl|nocciol|anacard|frutta secca)|(peanut|almond|hazelnut|cashew|nut) ?butter|peanut ?spread|\bjam\b|\bhoney\b|cream cheese|burro di semi|crema (spalmabil|di nocciol|di arachid|di mandorl|al cacao|di cacao|alla nocciol|gianduia)|nutella|spalmabil|\bmiele\b|philadelphia|formaggio fresco spalm/;
 const SUPPORT_RE=/\bpan[ei]?\b|pane |pan bauletto|pancarr|panin|fett[ae] biscottat|biscottat|gallett|crackers?|cracker|\btoast|tost|piadin|bruschett|crostin|frisell|focacc|bagel|wasa|pan di|pancake|crep|brioche|cornetto|croissant|yogurt|skyr|avena|porridge|muesli|granola|cereali|corn ?flakes/;
 const SUPPORTS=[["Fette biscottate integrali",410,11,75,6,1.5,20,50],["Pane integrale",224,7.5,48,1.3,2.5,40,90],["Pane comune",270,8,56,1,2.5,40,90],["Gallette di riso",387,8,81,3,1,15,40],["Fette biscottate",410,11,75,6,1.5,20,50]];
 const fnorm=x=>String(x||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[’`]/g,"'");
 function isSpread(f){ const n=fnorm(f&&f.name); return SPREAD_RE.test(n)&&!SUPPORT_RE.test(n); }
 function mealNeedsSupport(m){ const fs=(m&&m.foods)||[], drink=fs.some(f=>/\bte\b|\btè|tisana|caff|latte/.test(fnorm(f&&f.name)));   // il miele va bene anche sciolto nel tè o nel latte
-  return fs.some(f=>isSpread(f)&&!(drink&&/miele/.test(fnorm(f.name))))&&!fs.some(f=>SUPPORT_RE.test(fnorm(f&&f.name))); }
+  const fruit=fs.some(f=>FRUIT_SPREAD_RE.test(fnorm(f&&f.name)));   // burro d'arachidi o di frutta secca: anche sulle fette di banana/mela/pera o nei datteri
+  return fs.some(f=>isSpread(f)&&!(drink&&/miele/.test(fnorm(f.name)))&&!(fruit&&NUTB_RE.test(fnorm(f.name))))&&!fs.some(f=>SUPPORT_RE.test(fnorm(f&&f.name))); }
+const NUTB_RE=/burro d[ie' ]*\s*(arachid|mandorl|nocciol|anacard|frutta secca)|burro di semi|crema (di arachid|di mandorl)|(peanut|almond|hazelnut|cashew|nut) ?butter|peanut ?spread/;
+const FRUIT_SPREAD_RE=/banan|\bmel[ae]\b|\bper[ae]\b|datter/;
+/* v5.06 (Daniele): sotto ogni pasto una riga che dice come si mettono insieme gli alimenti (es. il burro d'arachidi dove si spalma) */
+function mealHow(foods,aiHow){
+  const fs=(foods||[]).filter(f=>f&&f.name&&!f.done), N=f=>fnorm(f.name), has=re=>fs.filter(f=>re.test(N(f)));
+  const out=[], used=new Set(), use=a=>a.forEach(f=>used.add(f));
+  const cer=fs.filter(f=>CEREAL_RE.test(N(f))&&!NOT_CEREAL_RE.test(N(f))), milk=has(MILK_RE).filter(f=>!cer.includes(f)), yog=has(YOG_RE);
+  const bread=fs.filter(f=>sliceOf(f)), sp=fs.filter(isSpread), fruitS=has(/banan|\bmel[ae]\b|\bper[ae]\b/).filter(f=>!isSpread(f)), dates=has(/datter/).filter(f=>!isSpread(f));
+  const cerL=f=>{ const n=N(f); return /muesli|musli/.test(n)? "il müesli" : /granola/.test(n)? "la granola" : /avena|porridge/.test(n)? "i fiocchi d'avena" : /soffiat|puffed/.test(n)? "i cereali soffiati" : /corn ?flakes/.test(n)? "i corn flakes" : "i cereali"; };
+  const milkL=milk.length? (/soia|mandorl|avena|riso|bevanda|drink/.test(N(milk[0]))&&!/\blatte\b/.test(N(milk[0]))? "la bevanda vegetale" : "il latte") : "";
+  const yogL=yog.length? (/skyr/.test(N(yog[0]))? "lo skyr" : /kefir/.test(N(yog[0]))? "il kefir" : "lo yogurt") : "";
+  const spL=f=>{ const n=N(f); return /arachid|peanut/.test(n)? "il burro d'arachidi" : /mandorl|almond/.test(n)? "il burro di mandorle" : /nocciol|hazelnut|nutella|gianduia/.test(n)? "la crema di nocciole" : NUTB_RE.test(n)? "il burro di frutta secca" : /marmellat|confettur|\bjam\b/.test(n)? "la marmellata" : /miele|honey/.test(n)? "il miele" : /philadelphia|formaggio|cream cheese/.test(n)? "il formaggio spalmabile" : "la crema"; };
+  const brL=f=>{ const n=N(f); return /biscottat/.test(n)? "sulle fette biscottate" : /gallett/.test(n)? "sulle gallette" : /cracker/.test(n)? "sui crackers" : /pancarr|bauletto|cassetta|toast/.test(n)? "sul pancarré" : /piadin/.test(n)? "nella piadina" : "sul pane"; };
+  const frL=f=>{ const n=N(f); return /banan/.test(n)? "sulle fette di banana" : /\bper[ae]\b/.test(n)? "sulle fette di pera" : "sulle fette di mela"; };
+  const porr=cer.some(f=>/avena|porridge/.test(N(f)));
+  if(cer.length){ const base=cer.map(cerL).join(" e "); use(cer);
+    if(milk.length){ use(milk); out.push(porr&&!/muesli|granola/.test(N(cer[0]))? `${base} cotti nel${milkL==="il latte"?" latte":"la bevanda vegetale"} (porridge)` : `${base} nel${milkL==="il latte"?" latte":"la bevanda vegetale"}`); }
+    else if(yog.length){ use(yog); out.push(`${base} nel${yogL==="lo yogurt"?"lo yogurt":yogL==="lo skyr"?"lo skyr":" kefir"}`); } }
+  sp.forEach(f=>{ const L=spL(f), nut=NUTB_RE.test(N(f)); use([f]);
+    if(bread.length){ use(bread); out.push(`${L} spalmat${/^la /.test(L)?"a":"o"} ${brL(bread[0])}`); return; }
+    if(nut&&fruitS.length){ use([fruitS[0]]); out.push(`${L} ${frL(fruitS[0])}${dates.length? " o dentro i datteri snocciolati" : ""}${cer.length&&milk.length? " (oppure sciolto nel latte caldo)" : ""}`); return; }
+    if(nut&&dates.length){ use(dates); out.push(`${L} dentro i datteri snocciolati`); return; }
+    if(yog.length&&!cer.length){ use(yog); out.push(`${L} mescolat${/^la /.test(L)?"a":"o"} nel${yogL==="lo yogurt"?"lo yogurt":" "+yogL.replace(/^l[oa] /,"")}`); return; }
+    if(cer.length){ out.push(`${L} mescolat${/^la /.test(L)?"a":"o"} ${porr? "nel porridge caldo" : milk.length? "nel latte caldo prima di versare "+cerL(cer[0]).replace(/^(il|la|i|lo) /,"") : "con "+cerL(cer[0])}`); return; }
+    if(/miele/.test(L)&&has(/\bte\b|\btè|tisana|caff|latte/).length){ out.push("il miele sciolto nella bevanda calda"); return; }
+  });
+  dates.filter(f=>!used.has(f)).forEach(f=>{ use([f]); out.push(cer.length? "i datteri a pezzetti nel müesli o a parte" : "i datteri a parte"); });
+  fruitS.filter(f=>!used.has(f)).forEach(f=>{ use([f]); if(cer.length||yog.length) out.push(`${/banan/.test(N(f))? "la banana" : "la frutta"} a pezzi ${cer.length? "nella tazza" : "nello yogurt"}`); });
+  const nuts=has(/\bnoci\b|mandorl|nocciol|anacard|pistacch|frutta secca|semi di/).filter(f=>!isSpread(f)&&!used.has(f));
+  if(nuts.length&&(yog.length||cer.length)){ use(nuts); out.push(`la frutta secca sopra ${cer.length? "la tazza" : yogL}`); }
+  const pw=has(/proteine in polvere|whey|isolat|proteic[ao] in polvere|\bprotein powder/);
+  if(pw.length){ use(pw); out.push(porr? "le proteine mescolate nel porridge a fine cottura" : milk.length&&!cer.length? "le proteine sciolte nel latte (shaker)" : yog.length? "le proteine mescolate nello yogurt" : "le proteine nello shaker con acqua"); }
+  const cr=has(/creatin/); if(cr.length) out.push(milk.length? "la creatina sciolta nel latte" : "la creatina sciolta in un bicchiere d'acqua");
+  const rule=out.join("; ");
+  const ai=String(aiHow||"").trim(), cap=x=>x? x.charAt(0).toUpperCase()+x.slice(1)+(/[.!]$/.test(x)? "" : ".") : "";
+  if(rule&&ai&&!sp.length&&!cer.length) return cap(ai);   // senza spalmabili e cereali la frase del coach è più completa
+  return cap(rule||ai);
+}
 function withSupport(m){
   if(!mealNeedsSupport(m)) return m;
   const sg=m.foods.filter(isSpread).reduce((a,f)=>a+(+f.grams||15),0);
@@ -5002,10 +5043,10 @@ function balanceSpread(m){
 const fixMeal=m=>fixCereal(balanceSpread(withSupport(m&&Array.isArray(m.foods)? {...m,foods:m.foods.map(f=>snapFood(f,0))} : m)));
 /* piani già salvati: aggiungo il supporto e ricalibro le porzioni perché ogni giorno torni all'obiettivo */
 function fixSpreadPlan(plan){
-  if(!plan||plan.fixV>=6) return plan;
+  if(!plan||plan.fixV>=7) return plan;
   const fixD=d=>{ const {syncedFor,...rest}=d; return {...rest,meals:(d.meals||[]).map(fixMeal)}; };   // il giorno di oggi si riallinea da solo all'obiettivo di Cibo
-  const out={...plan,spreadOk:true,fixV:6};
-  if(Array.isArray(plan.days)&&plan.days.length) return {...calibratePlan({...out,days:plan.days.map(fixD)}),fixV:6};
+  const out={...plan,spreadOk:true,fixV:7};
+  if(Array.isArray(plan.days)&&plan.days.length) return {...calibratePlan({...out,days:plan.days.map(fixD)}),fixV:7};
   if(Array.isArray(plan.meals)) out.meals=plan.meals.map(m=>({...fixMeal(m),foods:(fixMeal(m).foods||[]).map(f=>snapFood(f,0))}));
   return out;
 }
@@ -5073,7 +5114,7 @@ const uncut=m=> m&&m.cut&&m.cut.length? (()=>{ const {cut,...rest}=m; return {..
 function calibratePlan(plan){
   const wt=weekTargets(); if(!plan||!wt) return plan;
   const fix=d=>{ const tt=wt.find(x=>x.wd===d.weekday); return tt? {...d,meals:calibrateMeals(d.meals,{kcal:tt.kcal,p:tt.p})} : d; };
-  if(Array.isArray(plan.days)&&plan.days.length) return {...plan,days:plan.days.map(fix),calibrated:true,spreadOk:true,fixV:6};
+  if(Array.isArray(plan.days)&&plan.days.length) return {...plan,days:plan.days.map(fix),calibrated:true,spreadOk:true,fixV:7};
   return plan;
 }
 function planDays(plan){
@@ -5154,7 +5195,7 @@ function renderDietAI(){
   $("makeDiet").disabled = !tg || !sample;
   if(document.activeElement!==$("dietPrefs") && !$("dietPrefs").value) $("dietPrefs").value = (state.diet&&state.diet.prefs) || (state.profile&&state.profile.foodPrefs) || "";
   if(state.diet&&state.diet.plan&&Array.isArray(state.diet.plan.days)&&state.diet.plan.days.length&&!state.diet.plan.calibrated){ state.diet.plan=calibratePlan(state.diet.plan); save("diet",state.diet); }
-  if(state.diet&&state.diet.plan&&!(state.diet.plan.fixV>=6)){ state.diet.plan=fixSpreadPlan(state.diet.plan); save("diet",state.diet); }
+  if(state.diet&&state.diet.plan&&!(state.diet.plan.fixV>=7)){ state.diet.plan=fixSpreadPlan(state.diet.plan); save("diet",state.diet); }
   try{ suppSync(); }catch(e){ console.warn("omega",e); }
   const plan=state.diet&&state.diet.plan, days=planDays(plan);
   if($("dietAuto")){ $("dietAuto").value=dietAutoMode(); $("dietAuto").onchange=e=>{ try{ localStorage.setItem("hf:dietAuto",e.target.value); }catch{} toast(e.target.value==="auto"?"La dieta si adatterà da sola":e.target.value==="ask"?"Ti chiederò prima di adattare la dieta":"Adattamento automatico disattivato"); }; }
@@ -5223,9 +5264,9 @@ function renderDietAI(){
     const foods=m.foods||[], mname=(mealList().find(x=>x.id===m.id)||{}).name||m.name||"Pasto";
     if(m.eaten){ box.appendChild(mealDetails("✓ "+mname+" (già mangiato)", foods, null, null)); return; }
     if(!m.eaten&&!m.partial&&!foods.length&&m.cut&&m.cut.length){ box.appendChild(el("div","dnote","✂ "+mname+": oggi non serve, con quello che hai già mangiato sei già all'obiettivo. Se hai fame, verdure o un frutto.")); return; }
-    if(m.partial){ const left=foods.filter(f=>!f.done); box.appendChild(mealDetails(mname+" (in corso fino alle "+String(Math.floor(mealEndH(m.id,mname))).padStart(2,"0")+":"+(mealEndH(m.id,mname)%1? "30" : "00")+")", foods, null, left.length? ()=>{ const target=mealList().find(x=>x.id===m.id)? m.id : mealList()[0].id; addItems(left.map(normItem), target, true); toast("Il resto di "+mname.toLowerCase()+" aggiunto al diario"); } : null)); return; }
+    if(m.partial){ const left=foods.filter(f=>!f.done); box.appendChild(mealDetails(mname+" (in corso fino alle "+String(Math.floor(mealEndH(m.id,mname))).padStart(2,"0")+":"+(mealEndH(m.id,mname)%1? "30" : "00")+")", foods, null, left.length? ()=>{ const target=mealList().find(x=>x.id===m.id)? m.id : mealList()[0].id; addItems(left.map(normItem), target, true); toast("Il resto di "+mname.toLowerCase()+" aggiunto al diario"); } : null, m.how)); return; }
     box.appendChild(mealDetails(mname, foods, m.alternatives, ()=>{ const target=mealList().find(x=>x.id===m.id)? m.id : mealList()[0].id;
-      addItems(foods.map(normItem), target, true); toast(mname+" aggiunto al diario di "+($("dayLabel").textContent.toLowerCase())); }));
+      addItems(foods.map(normItem), target, true); toast(mname+" aggiunto al diario di "+($("dayLabel").textContent.toLowerCase())); }, m.how));
   });
   // tabella della settimana
   const avg={kcal:0,p:0,c:0,f:0}; const off=(v,tv)=> tv&&Math.abs(v-tv)/tv>0.10? ' class="off"' : "";
@@ -5275,7 +5316,7 @@ Obiettivo di oggi aggiornato: ${r(dt.goal)} kcal, proteine ${r(dt.P)} g, carboid
 Piano di oggi: ${JSON.stringify(days[iT].meals)}.
 ${iN>=0? `Piano di domani (${WD_NAME[wd2]}): ${JSON.stringify(days[iN].meals)}. Obiettivo di domani: ${tN? `${tN.kcal} kcal, P ${tN.p} g, C ${tN.c} g, G ${tN.f} g (${tN.train? tN.label : "riposo"})` : "invariato"}.` : ""}
 Profilo: ${profileSummary()}.
-Modifica SOLO i pasti di oggi non ancora mangiati in modo che la giornata arrivi all'obiettivo aggiornato (se ha bruciato di più: più carboidrati e un po' di proteine per il recupero; se di meno: riduci soprattutto i carboidrati). ${iN>=0? "Ritocca domani solo se serve per il recupero (es. dopo una corsa molto lunga) restando nel suo obiettivo." : ""} Mantieni gli stessi id dei pasti e piatti simili a quelli previsti. Spalmabili (marmellata, confettura, miele, burro d'arachidi o di frutta secca, creme spalmabili, burro, formaggio spalmabile): mettili SEMPRE nello stesso pasto insieme a un supporto su cui spalmarli (pane, fette biscottate, gallette, toast, crackers) o dentro yogurt/porridge, e conta anche le calorie del supporto. Mai uno spalmabile da solo, e in proporzione al pane: circa 10 g di marmellata, miele o crema per fetta di pane o pancarré (25-30 g), 8 g per fetta biscottata o galletta. Porzioni realistiche e mangiabili: cereali, muesli o granola (30-60 g; soffiati 20-30 g perché sono voluminosi, con almeno 200 ml di latte) sempre con almeno 150-250 ml di latte o bevanda vegetale, oppure 125-200 g di yogurt; porridge con 40-60 g di fiocchi d'avena e 200-250 ml di latte o acqua; niente grammature impossibili (es. 30 ml di latte con 50 g di cereali, 5 g di un alimento): per stare nelle calorie riduci gli altri alimenti, non il liquido. REGOLA GENERALE: ogni dose deve essere una porzione vera che si può pesare o contare, mai numeri inventati: uova intere (1 uovo = 50 g), yogurt a vasetti (125 g) o greco 150-170 g, frutta a frutti interi (1 banana 120 g, 1 mela 150 g, 1 kiwi 70 g), fette biscottate 8 g l'una, gallette 8 g l'una, tonno a scatolette, proteine in polvere a misurini (30 g); pasta o riso 60-120 g, pane 30-120 g, carne o pesce 100-250 g, affettati 40-100 g, legumi cotti 100-250 g, olio 5-15 g (a cucchiaini da 5 g), parmigiano 5-30 g, frutta secca 10-30 g; tutte le altre grammature arrotondate a 5 o 10 g. Abbinamenti logici: ogni pasto deve essere un piatto che una persona mangerebbe davvero.
+Modifica SOLO i pasti di oggi non ancora mangiati in modo che la giornata arrivi all'obiettivo aggiornato (se ha bruciato di più: più carboidrati e un po' di proteine per il recupero; se di meno: riduci soprattutto i carboidrati). ${iN>=0? "Ritocca domani solo se serve per il recupero (es. dopo una corsa molto lunga) restando nel suo obiettivo." : ""} Mantieni gli stessi id dei pasti e piatti simili a quelli previsti. Spalmabili (marmellata, confettura, miele, burro d'arachidi o di frutta secca, creme spalmabili, burro, formaggio spalmabile): mettili SEMPRE nello stesso pasto insieme a un supporto su cui spalmarli (pane, fette biscottate, gallette, toast, crackers) o dentro yogurt/porridge (il burro d'arachidi o di frutta secca va bene anche sulle fette di banana o mela o dentro i datteri), e conta anche le calorie del supporto. Mai uno spalmabile da solo, e in proporzione al pane: circa 10 g di marmellata, miele o crema per fetta di pane o pancarré (25-30 g), 8 g per fetta biscottata o galletta. Porzioni realistiche e mangiabili: cereali, muesli o granola (30-60 g; soffiati 20-30 g perché sono voluminosi, con almeno 200 ml di latte) sempre con almeno 150-250 ml di latte o bevanda vegetale, oppure 125-200 g di yogurt; porridge con 40-60 g di fiocchi d'avena e 200-250 ml di latte o acqua; niente grammature impossibili (es. 30 ml di latte con 50 g di cereali, 5 g di un alimento): per stare nelle calorie riduci gli altri alimenti, non il liquido. REGOLA GENERALE: ogni dose deve essere una porzione vera che si può pesare o contare, mai numeri inventati: uova intere (1 uovo = 50 g), yogurt a vasetti (125 g) o greco 150-170 g, frutta a frutti interi (1 banana 120 g, 1 mela 150 g, 1 kiwi 70 g), fette biscottate 8 g l'una, gallette 8 g l'una, tonno a scatolette, proteine in polvere a misurini (30 g); pasta o riso 60-120 g, pane 30-120 g, carne o pesce 100-250 g, affettati 40-100 g, legumi cotti 100-250 g, olio 5-15 g (a cucchiaini da 5 g), parmigiano 5-30 g, frutta secca 10-30 g; tutte le altre grammature arrotondate a 5 o 10 g. Abbinamenti logici: ogni pasto deve essere un piatto che una persona mangerebbe davvero.
 Rispondi SOLO con JSON: {"today":[{"id":"string","name":"string","foods":[{"name":"string","grams":number,"kcal":number,"p":number,"c":number,"f":number}]}],"tomorrow":[...stesso formato o null se invariato],"reply":"una frase su cosa hai cambiato"}`,{modelTier:"default"});
     if(!res||!Array.isArray(res.today)||!res.today.length) throw {code:"bad_output"};
     const undo=JSON.parse(JSON.stringify(state.diet.plan));
@@ -5349,9 +5390,9 @@ ${noHave().length? `NON HA questi alimenti (non usarli MAI, in nessun giorno, ne
 ` : ""}${recipes.list.length? `Ricette che prepara spesso (usale nei pasti quando sono adatte, con il loro nome esatto e i valori indicati): ${recipes.list.slice(0,15).map(rc=>{ const p=rcpPortion(rc); return `"${rc.name}" 1 porzione ${p.g} g = ${r(p.kcal)} kcal, P ${r(p.p)}, C ${r(p.c)}, G ${r(p.f)}`; }).join("; ")}.\n` : ""}${pantry.items.length? `Ha in casa in questo momento anche (scontrino/frigo): ${pantry.items.filter(i=>!stapleItems().some(z=>sameFood(z.name,i.name))).map(i=>i.name+(i.qty?" ("+i.qty+")":"")).join(", ")} — usali, soprattutto i freschi.\n` : ""}${stapleItems().length? `Alimenti che tiene SEMPRE in casa: ${stapleNames().join(", ")}. Costruisci la dieta usando SOPRATTUTTO questi, se vanno bene per il suo obiettivo. Se mancano alimenti importanti (verdure, frutta, fonti proteiche varie, carboidrati per gli allenamenti…) o alcuni dei suoi non sono adatti, scegli tu cosa aggiungere o sostituire e mettilo nel campo "added" con il motivo.` : ""}
 Nei giorni di allenamento organizza i pasti intorno all'orario (pre e post allenamento, più carboidrati); se si allena al mattino a digiuno, prevedi una colazione di recupero ricca di proteine e carboidrati.
 ${prevPlan? "Piano attuale: "+JSON.stringify(prevPlan)+"\nModifica richiesta: "+request+"\nOggi è "+WD_NAME[new Date(todayISO()+"T12:00:00").getDay()]+" (weekday "+new Date(todayISO()+"T12:00:00").getDay()+"). Applica la modifica SOLO dove serve: se parla di oggi, stasera, domani o di un giorno preciso cambia solo quel giorno; se è generale (es. «non mi piace il tonno») cambia i giorni in cui compare. Mantieni gli obiettivi di quei giorni. In \"days\" restituisci SOLO i giorni che hai cambiato (con tutti i loro pasti), non quelli rimasti uguali; non serve \"tips\"." : "Usa cibi comuni in Italia, pasti realistici e semplici da preparare."}${extra? "\n"+extra : ""}
-Spalmabili (marmellata, confettura, miele, burro d'arachidi o di frutta secca, creme spalmabili, burro, formaggio spalmabile): mettili SEMPRE nello stesso pasto insieme a un supporto su cui spalmarli (pane, fette biscottate, gallette, toast, crackers) o dentro yogurt/porridge, e conta anche le calorie del supporto. Mai uno spalmabile da solo, e in proporzione al pane: circa 10 g di marmellata, miele o crema per fetta di pane o pancarré (25-30 g), 8 g per fetta biscottata o galletta. Porzioni realistiche e mangiabili: cereali, muesli o granola (30-60 g; soffiati 20-30 g perché sono voluminosi, con almeno 200 ml di latte) sempre con almeno 150-250 ml di latte o bevanda vegetale, oppure 125-200 g di yogurt; porridge con 40-60 g di fiocchi d'avena e 200-250 ml di latte o acqua; niente grammature impossibili (es. 30 ml di latte con 50 g di cereali, 5 g di un alimento): per stare nelle calorie riduci gli altri alimenti, non il liquido. REGOLA GENERALE: ogni dose deve essere una porzione vera che si può pesare o contare, mai numeri inventati: uova intere (1 uovo = 50 g), yogurt a vasetti (125 g) o greco 150-170 g, frutta a frutti interi (1 banana 120 g, 1 mela 150 g, 1 kiwi 70 g), fette biscottate 8 g l'una, gallette 8 g l'una, tonno a scatolette, proteine in polvere a misurini (30 g); pasta o riso 60-120 g, pane 30-120 g, carne o pesce 100-250 g, affettati 40-100 g, legumi cotti 100-250 g, olio 5-15 g (a cucchiaini da 5 g), parmigiano 5-30 g, frutta secca 10-30 g; tutte le altre grammature arrotondate a 5 o 10 g. Abbinamenti logici: ogni pasto deve essere un piatto che una persona mangerebbe davvero.
+Spalmabili (marmellata, confettura, miele, burro d'arachidi o di frutta secca, creme spalmabili, burro, formaggio spalmabile): mettili SEMPRE nello stesso pasto insieme a un supporto su cui spalmarli (pane, fette biscottate, gallette, toast, crackers) o dentro yogurt/porridge (il burro d'arachidi o di frutta secca va bene anche sulle fette di banana o mela o dentro i datteri), e conta anche le calorie del supporto. Mai uno spalmabile da solo, e in proporzione al pane: circa 10 g di marmellata, miele o crema per fetta di pane o pancarré (25-30 g), 8 g per fetta biscottata o galletta. Porzioni realistiche e mangiabili: cereali, muesli o granola (30-60 g; soffiati 20-30 g perché sono voluminosi, con almeno 200 ml di latte) sempre con almeno 150-250 ml di latte o bevanda vegetale, oppure 125-200 g di yogurt; porridge con 40-60 g di fiocchi d'avena e 200-250 ml di latte o acqua; niente grammature impossibili (es. 30 ml di latte con 50 g di cereali, 5 g di un alimento): per stare nelle calorie riduci gli altri alimenti, non il liquido. REGOLA GENERALE: ogni dose deve essere una porzione vera che si può pesare o contare, mai numeri inventati: uova intere (1 uovo = 50 g), yogurt a vasetti (125 g) o greco 150-170 g, frutta a frutti interi (1 banana 120 g, 1 mela 150 g, 1 kiwi 70 g), fette biscottate 8 g l'una, gallette 8 g l'una, tonno a scatolette, proteine in polvere a misurini (30 g); pasta o riso 60-120 g, pane 30-120 g, carne o pesce 100-250 g, affettati 40-100 g, legumi cotti 100-250 g, olio 5-15 g (a cucchiaini da 5 g), parmigiano 5-30 g, frutta secca 10-30 g; tutte le altre grammature arrotondate a 5 o 10 g. Abbinamenti logici: ogni pasto deve essere un piatto che una persona mangerebbe davvero.
 Valori per la porzione indicata, tabelle CREA. Rispondi SOLO con JSON valido e compatto:
-{"days":[{"weekday":1,"label":"Lunedì","meals":[{"id":"string","name":"string","foods":[{"name":"string","grams":number,"kcal":number,"p":number,"c":number,"f":number}]}]}],"tips":"2-3 consigli brevi per organizzarsi nella settimana (spesa, preparazioni in anticipo)","added":[{"food":"alimento che hai aggiunto oltre ai suoi","why":"perché, breve"}],"reply":"una frase che spiega cosa hai fatto"}`;
+{"days":[{"weekday":1,"label":"Lunedì","meals":[{"id":"string","name":"string","how":"una riga breve su come si mettono insieme gli alimenti (es. «müesli nel latte, burro d'arachidi sulle fette di banana»)","foods":[{"name":"string","grams":number,"kcal":number,"p":number,"c":number,"f":number}]}]}],"tips":"2-3 consigli brevi per organizzarsi nella settimana (spesa, preparazioni in anticipo)","added":[{"food":"alimento che hai aggiunto oltre ai suoi","why":"perché, breve"}],"reply":"una frase che spiega cosa hai fatto"}`;
 }
 async function runDiet(request){
   const prefs=$("dietPrefs").value.trim();
