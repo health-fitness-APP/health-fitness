@@ -2557,7 +2557,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 4.99 (foto dei pasti: messaggio d'errore vero di Google, tetto di spesa riconosciuto)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 4.99 (foto dei pasti: messaggio d'errore vero di Google, tetto di spesa riconosciuto, più IA gratuite di riserva)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -3083,6 +3083,16 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
     let list=(LS(hasImg?"orVision":"orText")||"").split(",").filter(Boolean);
     if(!list.length){ try{ const m=await window.HF_OR(k); list=hasImg? m.vision : m.text; lsSetG("orVision",m.vision.join(",")); lsSetG("orText",m.text.join(",")); }catch{} }
     if(!list.length) throw {code: hasImg? "no_or_vision" : "no_or_model"};
+    // v4.99: i modelli gratuiti di Google (gemma/gemini) condividono lo stesso limite: se sono occupati riprovo con gli altri gratuiti
+    const goog=id=>/gemma|gemini/i.test(id), batches=[list.slice(0,3)], rest=list.filter(id=>!batches[0].includes(id)), other=list.filter(id=>!goog(id));
+    const b2=[...new Set([...other.filter(id=>!batches[0].includes(id)),...rest])].slice(0,3); if(b2.length) batches.push(b2);
+    let lastE=null;
+    for(const models of batches){
+      try{ return await orBatch(models,contents,json,opts,k); }
+      catch(e){ lastE=e; if(e&&e.code==="rate_limited"&&!/per.?day|daily/i.test(e.message||"")) continue; throw e; } }
+    throw lastE;
+  }
+  async function orBatch(list,contents,json,opts,k){
     const ts=Date.now(), ctl=new AbortController(), t=setTimeout(()=>ctl.abort(),25000);
     const body={models:list.slice(0,3),messages:toOpenAI(contents),temperature:json?0.3:0.7,max_tokens:opts.maxTokens||2048};
     try{ const res=await fetch(`${OR}/chat/completions`,{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+k,"X-Title":"HealthFit"},body:JSON.stringify(body),signal:ctl.signal});
