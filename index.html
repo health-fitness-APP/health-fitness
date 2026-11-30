@@ -2561,7 +2561,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.04 (valori inseriti a mano e tuoi alimenti modificabili)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.05 (stretching tolto dagli esercizi della scheda: resta facoltativo a fine seduta, guidato)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -3510,7 +3510,7 @@ const COMBO_RULES=`REGOLE PALESTRA + CORSA (forza e corsa sono UN unico piano: r
 6) per i progressi guarda insieme carichi in palestra, ritmi e battito nelle corse e km settimanali: se i carichi calano mentre i km salgono è normale, se calano anche i ritmi è fatica.`;
 /* tempo massimo della seduta in palestra (Coach → Palestra → Minuti, o Inizio–Fine): vale per tutto, riscaldamento compreso */
 function gymMax(){ try{ const o=(cs&&cs.sp&&cs.sp.palestra)||null; if(!o) return 0; const se=minsBetween(o.start,o.end)||0, m=+o.minutes||0; return se&&m? Math.min(se,m) : se||m; }catch{ return 0; } }
-function gymMaxText(){ const m=gymMax(); if(!m) return ""; return ` TEMPO MASSIMO PALESTRA: ogni seduta di palestra deve stare in ${m} minuti TUTTO COMPRESO (riscaldamento circa 7 min, serie di avvicinamento, serie, recuperi, cambi di attrezzo ~1 min per esercizio, stretching finale ~6 min). Conta: per ogni esercizio serie × (30-45 s di lavoro + recupero). Se non ci sta, togli esercizi o serie, usa superserie o recuperi più corti sugli esercizi piccoli, non superarlo mai. Il campo "minutes" del giorno = durata totale stimata.`; }
+function gymMaxText(){ const m=gymMax(); if(!m) return ""; return ` TEMPO MASSIMO PALESTRA: ogni seduta di palestra deve stare in ${m} minuti TUTTO COMPRESO (riscaldamento circa 7 min, serie di avvicinamento, serie, recuperi, cambi di attrezzo ~1 min per esercizio, stretching finale ~6 min, che però NON va messo tra gli esercizi: lo propone l'app a fine seduta, facoltativo). Conta: per ogni esercizio serie × (30-45 s di lavoro + recupero). Se non ci sta, togli esercizi o serie, usa superserie o recuperi più corti sugli esercizi piccoli, non superarlo mai. Il campo "minutes" del giorno = durata totale stimata.`; }
 function comboText(){ return comboText0()+gymMaxText(); }
 // durata stimata di una seduta: riscaldamento 7 min + per esercizio serie × (40 s + recupero) + 1 min di cambio + stretching 6 min
 function gymEst(d){ let sec=0; (d.exercises||[]).forEach(x=>{ const n=Math.max(1,+x.sets||3); sec+= n*40+(n-1)*restSecs(restFor(x))+60; }); return Math.round(7+sec/60+6); }
@@ -7784,7 +7784,7 @@ ${gym? `- PALESTRA: ${csDaysTxt(gym)} (${gym.days.length} sedute${gym.start?", a
 ${run? `- CORSA: ${csDaysTxt(run)} (${run.days.length} corse${run.start?", alle "+run.start:""}${run.fed?", "+FED[run.fed]:""}), lungo il ${WD[+run.longWd||0].toLowerCase()}.${run.goal? " Obiettivo di corsa: "+run.goal+"." : ""}` : "- Corsa: non la fa."}
 ${others.length? "- ALTRE ATTIVITÀ (non vanno nella scheda ma pesano sul recupero, soprattutto delle gambe): "+others.join("; ")+"." : ""}
 ${(()=>{ const sk=cs.sports.includes("sci")&&cs.sp.sci; if(!sk) return ""; const wk=sk.season? Math.ceil((new Date(sk.season+"T12:00:00")-new Date(todayISO()+"T12:00:00"))/(7*864e5)) : null;
-  return "SCI (va a sciare a "+((sk.place&&sk.place.name)||"Claviere")+", 1.760-2.800 m)"+(sk.season? ", prima uscita prevista il "+sk.season+(wk>0? " (tra "+wk+" settimane)" : " (stagione iniziata)") : "")+". "+(wk==null||wk>8? "Inserisci comunque nelle sedute di gambe un po' di lavoro utile allo sci (eccentrica, equilibrio su una gamba)." : wk>0? "È il periodo di PREPARAZIONE SCI: in ogni seduta con le gambe metti lavoro specifico: squat lento in discesa (eccentrica), sedia al muro (isometria 30-60 s), affondi laterali, equilibrio su una gamba, salti laterali leggeri, gluteo medio con elastico, core anti-rotazione; aumenta piano il volume settimana dopo settimana." : "Stagione in corso: palestra di mantenimento (volume più basso), niente gambe pesanti il giorno prima di una giornata di sci, e dopo lo sci recupero.")+" Aggiungi alla fine di ogni seduta 5-8 minuti di stretching nel campo detail di un ultimo esercizio \"Stretching\"."; })()}
+  return "SCI (va a sciare a "+((sk.place&&sk.place.name)||"Claviere")+", 1.760-2.800 m)"+(sk.season? ", prima uscita prevista il "+sk.season+(wk>0? " (tra "+wk+" settimane)" : " (stagione iniziata)") : "")+". "+(wk==null||wk>8? "Inserisci comunque nelle sedute di gambe un po' di lavoro utile allo sci (eccentrica, equilibrio su una gamba)." : wk>0? "È il periodo di PREPARAZIONE SCI: in ogni seduta con le gambe metti lavoro specifico: squat lento in discesa (eccentrica), sedia al muro (isometria 30-60 s), affondi laterali, equilibrio su una gamba, salti laterali leggeri, gluteo medio con elastico, core anti-rotazione; aumenta piano il volume settimana dopo settimana." : "Stagione in corso: palestra di mantenimento (volume più basso), niente gambe pesanti il giorno prima di una giornata di sci, e dopo lo sci recupero.")+" Lo stretching finale NON va messo tra gli esercizi: lo propone l'app a fine seduta."; })()}
 ${useRace? raceWeekText()+" Le corse le prepara il piano gara nei giorni di corsa: tu NON creare giorni di corsa, crea SOLO le sedute di palestra pensate per non rovinare le corse." : ""}
 ${[doneWeekText(),COMBO_RULES].join("\n")}
 Crea ${gym? "esattamente "+gym.days.length+" giorni di palestra, uno per ogni giorno indicato" : "nessun giorno di palestra"}${runInProg? " ed esattamente "+run.days.length+" giorni di corsa, uno per ogni giorno di corsa (il lungo il "+WD[+run.longWd||0].toLowerCase()+")" : ""}. Ogni giorno ha il campo "wd" (0=domenica…6=sabato) e il titolo inizia con il nome del giorno (es. "Lunedì – Petto e dorso").
@@ -8442,7 +8442,7 @@ function renderStretchCard(){ const host=$("stretchBox"); if(!host) return; host
   const d=el("details","cs-race"); d.appendChild(el("summary",null,"💡 Consigli sullo stretching ›")); STRETCH_TIPS.forEach(t=>{ const r0=el("div","pline"); r0.append(el("span","ic","•"),el("span",null,t)); d.appendChild(r0); }); c.appendChild(d);
   host.appendChild(c); }
 let STR=null;
-function startStretch(k,opt){ const R=STRETCH[k]; if(!R) return; const steps=[]; R.ex.forEach(([n,tip,sec,sides])=>{ if(sides){ steps.push({n,tip,sec,side:"lato destro"}); steps.push({n,tip,sec,side:"lato sinistro"}); } else steps.push({n,tip,sec,side:""}); });
+function startStretch(k,opt){ const R=STRETCH[k]; if(!R) return; const steps=[]; if(opt&&opt.steps) steps.push(...opt.steps); else R.ex.forEach(([n,tip,sec,sides])=>{ if(sides){ steps.push({n,tip,sec,side:"lato destro"}); steps.push({n,tip,sec,side:"lato sinistro"}); } else steps.push({n,tip,sec,side:""}); });
   let ov=$("strOv"); if(!ov){ ov=el("div","str-ov"); ov.id="strOv"; document.body.appendChild(ov); }
   STR={k,steps,i:0,left:steps[0].sec,run:true,t0:Date.now(),prep:5,...(opt||{})}; ov.hidden=false; try{ screenNative("str",true); audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)(); audioCtx.resume&&audioCtx.resume(); }catch{} strDraw(); clearInterval(strDraw.t); strDraw.t=setInterval(strTick,1000); try{ navigator.wakeLock&&navigator.wakeLock.request("screen").then(l=>STR.wl=l).catch(()=>{}); }catch{} }
 function strSay(m){ try{ if(!STRETCH[STR.k].voice||!m) return; speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance(m); u.lang="it-IT"; speechSynthesis.speak(u); }catch{} }
@@ -8620,6 +8620,7 @@ function strDraw(){ const ov=$("strOv"); if(!ov||!STR) return; const s=STR.steps
   ov.querySelector('[data-a="next"]').onclick=()=>{ STR.i++; if(STR.i>=STR.steps.length){ strEnd(true); return; } STR.left=STR.steps[STR.i].sec; STR.prep=3; strDraw(); };
   ov.querySelector('[data-a="prev"]').onclick=()=>{ if(STR.i>0) STR.i--; STR.left=STR.steps[STR.i].sec; STR.prep=3; ov.dataset.sk=""; strDraw(); }; }
 function strEnd(done){ clearInterval(strDraw.t); const ov=$("strOv"); if(ov) ov.dataset.sk=""; try{ screenNative("str",false); }catch{} const S0=STR; STR=null; try{ S0&&S0.wl&&S0.wl.release(); }catch{}
+  if(S0&&S0.onDone){ if(ov) ov.hidden=true; if(done) setTimeout(()=>{ try{ S0.onDone(Math.round((Date.now()-S0.t0)/1000)); }catch(e){ console.warn("stretching scheda",e); } },200); return; }
   if(!ov) return; if(!done||!S0){ ov.hidden=true; if(S0&&S0.next) setTimeout(()=>{ try{ S0.next(); }catch{} },350); return; } if(STRETCH[S0.k].str) kneeMark(); if(STRETCH[S0.k].prep) try{ const L=JSON.parse(localStorage.getItem("hf:sciPrep")||"[]").filter(d=>d>=shiftDate(todayISO(),-120)&&d!==todayISO()); L.push(todayISO()); localStorage.setItem("hf:sciPrep",JSON.stringify(L)); }catch{} if(STRETCH[S0.k].back) backMark();
   if(STRETCH[S0.k].warm){ try{ localStorage.setItem("hf:warmDone",todayISO()); }catch{} const fx=S0.first? `Ora 2 serie leggere di ${S0.first}: 10 ripetizioni con circa metà del peso, poi 5 con circa il 70%. Poi parti con le serie vere.` : "Ora fai 1-2 serie leggere del primo esercizio prima delle serie vere.";
     ov.innerHTML=`<div class="str-in"><h2 class="str-n">Sei caldo! 🔥</h2><p class="str-tip"></p><div class="str-b"><button type="button" class="btn ghost" data-a="no">Chiudi</button>${S0.after?'<button type="button" class="btn" data-a="go">INIZIA LA SEDUTA</button>':""}</div></div>`;
@@ -9083,6 +9084,9 @@ function exdbScore(en,eq,row){ const eqw=new Set(tok(EQW[eq]||"")), a=new Set([.
 function exdbCands(en,eq,n=6){ return EXDB.map(r0=>[exdbScore(en,eq,r0),r0]).sort((x,y)=>y[0]-x[0]).slice(0,n).filter(x=>x[0]>1).map(x=>x[1]); }
 function guessEn(name){ const n=String(name||"").toLowerCase(); const out=[]; IT_EN.forEach(([re,en])=>{ if(re.test(n)){ const last=en.split(" ").pop(); if(!out.join(" ").includes(last)) out.push(en); } }); return out.join(" ")||n; }
 function guessEq(name,x){ const n=(String(name||"")+" "+String((x&&x.equip)||"")).toLowerCase(); const m=EQ_IT.find(([re])=>re.test(n)); return m? m[1] : ""; }
+/* v5.05 (Daniele): lo stretching di fine seduta non è un esercizio della scheda: lo propone l'app alla fine, facoltativo */
+function isEndStretch(x){ const k=exRoutine(x&&x.name); return k==="palestra"||k==="corsa"||k==="sci"; }
+function noEndStretch(list){ return (list||[]).filter(x=>!isEndStretch(x)); }
 /* v4.68: «Stretching», «Defaticamento», «Riscaldamento», «Mobilità» generici = una sequenza guidata dell'app (STRETCH), non una foto a caso */
 function exRoutine(name){ const n=String(name||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim();
   if(!/stretch|allungament|defaticament|cool.?down|riscaldament|warm.?up|mobilita/.test(n)) return null;
@@ -9554,10 +9558,10 @@ function renderDayPage(){
     try{ const R=STRETCH.riposo, mn=Math.round(R.ex.reduce((s0,x)=>s0+x[2]*(x[3]?2:1),0)/60), sb=el("button","btn ghost",`🧘 Hai tempo? Mobilità completa (${mn} min, facoltativa)`); sb.type="button"; sb.onclick=()=>startStretch("riposo"); box.appendChild(sb); }catch{}
     return; }
   if(editDay===di){ box.appendChild(lab); renderDayInto(d,di,box); return; }
-  const n=(d.exercises||[]).length, done=doneOn(isoOf(wd),d.title);
+  const n=noEndStretch(d.exercises).length, done=doneOn(isoOf(wd),d.title);
   const sub=el("div","gd-sub"); const origin= d.editedByMe? "Modificato da me" : d.regenAt? "Rigenerato dal coach il "+new Date(d.regenAt+"T12:00:00").toLocaleDateString("it-IT",{day:"numeric",month:"short"}) : (a.kind==="imported"? "Scheda del trainer" : "Creato dal coach AI");
   sub.innerHTML=`<b>${n} ${n===1?"esercizio":"esercizi"}</b><span>${[d.minutes?`circa ${d.minutes} minuti`:"", origin, done?"✓ fatto questa settimana":""].filter(Boolean).join(" · ")}</span>`; box.appendChild(sub);
-  (d.exercises||[]).forEach(x=>{
+  noEndStretch(d.exercises).forEach(x=>{
     const c=el("div","gd-ex"), eq=exEquip(x);
     const pg0=progFor(x);
     c.innerHTML=`<div class="gd-ef">${muscleSVG(exMuscles(x),78)}</div><div class="gd-et"><b></b><div class="d"></div><div class="chips2"><button type="button" class="rchip" aria-label="Cambia il tempo di riposo">⏱ recupero ${restFor(x)} ✎</button></div><div class="last"></div><div class="prog ${pg0?pg0.kind:""}"></div></div><button class="gd-help" type="button" aria-label="Tutorial: come si fa">▶</button>`;
@@ -9645,7 +9649,7 @@ function openLogger(a,di){
   if(!(logCtx&&logCtx.live&&logCtx.title===(d.title||"Allenamento"))&&!deloadOn(state.date)&&lightOn(state.date)) setTimeout(()=>toast("😴 Oggi giornata leggera (sonno o stanchezza): una serie in meno e carichi -10%",6000),400);
   if(!(logCtx&&logCtx.live&&logCtx.title===(d.title||"Allenamento"))){
     logCtx={live:true, kind:a.kind, title:d.title||"Allenamento", plannedMin:+d.minutes||60, startedAt:Date.now(), date:state.date, notes:"",
-      exercises:(d.exercises||[]).map(x=>{ const last=lastFor(x.name);
+      exercises:noEndStretch(d.exercises).map(x=>{ const last=lastFor(x.name);
         if(x.detail&&!x.sets) return {name:x.name,equip:exEquip(x),muscles:exMuscles(x),target:exTarget(x),rest:x.rest||"",cardio:true,sets:[{text:last&&last.ex.sets[0]&&last.ex.sets[0].text||"",done:false}]};
         const dl=deloadOn(state.date)||lightOn(state.date), n=Math.max(dl? 2 : 1,Math.min(10,(+x.sets||3)-(dl&&(+x.sets||3)>2? 1 : 0))), timed=/\d\s*(s|sec|secondi|min|')\b|:\d/i.test(String(x.reps||""));
         const pg=progFor(x), rr=repRange(x.reps);
@@ -9793,10 +9797,29 @@ function ssApply(on){ logCtx.ss=!!on; logCtx.exercises.forEach(x=>{ delete x.ssp
   saveLive(); }
 /* v3.85: timer per gli esercizi a tempo (plank…): ▶ nella serie → 5 s per mettersi in posizione, conto alla rovescia, bip + vibrazione + voce alla fine, serie segnata come fatta e parte il recupero */
 let TM=null;
+/* v5.05: «Stretching», «Allungamento», «Defaticamento», «Mobilità» nella scheda → guida esercizio per esercizio
+   (figura, spiegazione, secondi, lato destro/sinistro) con la stessa guida dello stretching, adattata alla durata della serie */
+function tmIsStretch(x){ const n=String((x&&x.name)||""); return /stretch|allungament|defatic|mobilit|cool.?down/i.test(n)&&!/tapis|cyclette|bike|ellittic|vogator|row|camminat|corsa lenta|bici/i.test(n); }
+function tmStretchKey(x){ const n=((x.name||"")+" "+(x.note||"")+" "+(x.tip||"")).toLowerCase();
+  if(/schiena|lombar/.test(n)) return "schiena"; if(/mobilit/.test(n)&&!/stretch|allung/.test(n)) return "mattino";
+  if(/corsa|running|polpacc/.test(n)) return "corsa";
+  const all=((logCtx&&logCtx.exercises)||[]).map(e=>e.name||"").join(" ").toLowerCase();
+  if(/\bsci\b/.test(n)) return "sci"; if(!/panca|chest|pett|spalle|shoulder|lat|pulldown|rematore|row|curl|tricip|bicip|military|pull/.test(all)&&/squat|leg|affond|lunge|stacco|polpacc|femoral|quadric/.test(all)) return "corsa";
+  return "palestra"; }
+function strFit(k,T){ const mk=ex=>{ const o=[]; ex.forEach(([n,tip,sec,sides])=>{ if(sides){ o.push({n,tip,sec,side:"lato destro"}); o.push({n,tip,sec,side:"lato sinistro"}); } else o.push({n,tip,sec,side:""}); }); return o; };
+  const tot=a=>a.reduce((t,s)=>t+s.sec+5,0), base=STRETCH[k].ex.slice(), have=new Set(base.map(e=>e[0]));
+  if(/^(corsa|palestra|sci|riposo)$/.test(k)) for(const kk of ["palestra","corsa","riposo","sci"]) for(const e of STRETCH[kk].ex){ if(tot(mk(base))>=T*0.9) break; if(!have.has(e[0])&&!/collo|respiraz/i.test(e[0])){ have.add(e[0]); base.push(e); } }
+  let st=mk(base); while(st.length>3&&tot(st)>T*1.25){ base.pop(); st=mk(base); }
+  const hold=st.reduce((t,s)=>t+s.sec,0), f=Math.max(0.5,Math.min(1.6,(T-5*st.length)/Math.max(1,hold)));
+  st.forEach(s=>{ s.sec=Math.max(20,Math.min(75,Math.round(s.sec*f/5)*5)); }); return st; }
+function tmStretch(xi,si){ const x=logCtx.exercises[xi], st=x.sets[si]; const T=Math.max(60,tmSecs(st.reps||x.repsLabel)), k=tmStretchKey(x);
+  restEnd=0; restNative(true);
+  startStretch(k,{steps:strFit(k,T),onDone:(sec)=>{ const c=logCtx&&logCtx.exercises[xi], s2=c&&c.sets[si]; if(!s2) return; if(sec<T*0.8) s2.reps=Math.max(1,Math.round(sec/60))+" min"; if(!s2.done) markSet(xi,si,true); else { saveLive(); renderLogger(); } }}); }
 function tmSecs(v){ const t=String(v||"").toLowerCase().replace(",","."); let m=t.match(/(\d+):(\d{1,2})/); if(m) return +m[1]*60+ +m[2];
   const ns=(t.match(/\d+(\.\d+)?/g)||[]).map(Number); if(!ns.length) return 30; const n=Math.max(...ns); return Math.round(/min|'/.test(t)&&!/sec|\bs\b/.test(t)? n*60 : n); }
 function tmSay(m){ try{ speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance(m); u.lang="it-IT"; speechSynthesis.speak(u); }catch{} }
 function tmStart(xi,si){ const x=logCtx&&logCtx.exercises[xi], st=x&&x.sets[si]; if(!st) return; try{ document.activeElement&&document.activeElement.blur(); }catch{}
+  if(tmIsStretch(x)) return tmStretch(xi,si);
   restEnd=0; restNative(true); TM={xi,si,sec:Math.max(5,tmSecs(st.reps||x.repsLabel)),prep:5,run:true,el:0,t0:0};
   let ov=$("strOv"); if(!ov){ ov=el("div","str-ov"); ov.id="strOv"; document.body.appendChild(ov); } ov.hidden=false;
   try{ navigator.wakeLock&&navigator.wakeLock.request("screen").then(l=>{ if(TM) TM.wl=l; }).catch(()=>{}); }catch{}
@@ -9874,7 +9897,7 @@ function renderLogger(){ try{ setTimeout(renderSesCoach,0); }catch{}
       else{ const kg=el("input"); kg.type="number"; kg.inputMode="decimal"; kg.step="0.5"; kg.placeholder="–"; kg.value=st.kg; kg.setAttribute("aria-label","Kg serie "+(si+1)); kg.oninput=()=>{ st.kg=kg.value; saveLive(); };
         const rp=el("input"); if(x.timed){ rp.type="text"; rp.placeholder="tempo"; } else { rp.type="number"; rp.inputMode="numeric"; rp.placeholder="–"; }
         rp.value=st.reps; rp.setAttribute("aria-label",(x.timed?"Tempo":"Ripetizioni")+" serie "+(si+1)); rp.oninput=()=>{ st.reps=rp.value; saveLive(); };
-        let un=el("span","u",x.timed?"TEMPO":"RIP."); if(x.timed&&!st.done){ un=el("button","tplay","▶"); un.type="button"; un.setAttribute("aria-label","Avvia il timer della serie "+(si+1)); un.onclick=()=>tmStart(xi,si); }
+        let un=el("span","u",x.timed?"TEMPO":"RIP."); if(x.timed&&!st.done){ un=el("button","tplay","▶"); un.type="button"; un.setAttribute("aria-label","Avvia il timer della serie "+(si+1)); un.onclick=()=>tmStart(xi,si); } if(x.timed&&!st.done&&tmIsStretch(x)){ un.title="Ti guido esercizio per esercizio"; }
         if(x.bw&&!(+x.vest>0)&&!(+st.kg>0)){ const bl=el("span","bwlab","corpo libero"); row.append(dot,el("span","no",String(si+1)),bl,rp,un); }
         else row.append(dot,el("span","no",String(si+1)),kg,el("span","u",x.bw&&+x.vest>0?"🦺 KG":"KG"),rp,un);
         row.addEventListener("focusin",()=>showRecent(row,x,si));
