@@ -2557,7 +2557,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.02 (foto dei pasti: errore vero e quando si rinnova il limite; chi usa la tua chiave AI)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.03 («non ho…» nella dieta: tolto subito anche senza IA; alimenti consigliati da aggiungere uno per volta)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -5220,10 +5220,12 @@ function renderDietAI(){
     const ad=(plan&&plan.added)||[], low=stapleNames().map(x=>x.toLowerCase()), miss=ad.filter(a=>!low.includes(String(a.food).toLowerCase()));
     ab.hidden=!miss.length; ab.innerHTML="";
     if(miss.length){ ab.appendChild(el("h3",null,"🛒 Ho aggiunto alla dieta, oltre ai tuoi cibi"));
-      miss.forEach(a=>{ const p=el("div","stlim"); p.innerHTML="<b></b> <span></span>"; p.querySelector("b").textContent=a.food; p.querySelector("span").textContent="— "+(a.why||""); ab.appendChild(p); });
-      const b=el("button","btn ghost","Aggiungili ai miei cibi di casa"); b.type="button"; b.onclick=()=>{ addStaples(miss.map(a=>a.food).join(",")); renderDietAI(); toast("Aggiunti ai cibi di casa"); }; ab.appendChild(b); } }
+      miss.forEach(a=>{ const p=el("div","stlim"); p.style.cssText="display:flex;gap:8px;align-items:center"; const tx=el("div"); tx.style.flex="1"; tx.innerHTML="<b></b> <span></span>"; tx.querySelector("b").textContent=a.food; tx.querySelector("span").textContent="— "+(a.why||""); p.appendChild(tx);
+        const one=el("button","btn ghost","＋"); one.type="button"; one.style.cssText="width:auto;min-width:44px;padding:6px 12px"; one.setAttribute("aria-label","Aggiungi "+a.food+" ai miei cibi di casa"); one.onclick=()=>{ addStaples(a.food); renderDietAI(); toast("Aggiunto ai cibi di casa: "+a.food); }; p.appendChild(one); ab.appendChild(p); });
+      const b=el("button","btn ghost",miss.length>1? "Aggiungili tutti ai miei cibi di casa" : "Aggiungilo ai miei cibi di casa"); b.type="button"; b.onclick=()=>{ addStaples(miss.map(a=>a.food).join(",")); renderDietAI(); toast("Aggiunti ai cibi di casa"); }; ab.appendChild(b); } }
   const chat=$("dietChat"); chat.innerHTML="";
   (state.diet.history||[]).slice(-6).forEach(h=>chat.appendChild(el("div","bubble"+(h.me?" me":""),h.text)));
+  try{ renderNoHave(); }catch{}
 }
 /* ===== dieta che si adatta agli allenamenti reali e alla settimana nuova ===== */
 const dietAutoMode=()=>{ try{ return localStorage.getItem("hf:dietAuto")||"auto"; }catch{ return "auto"; } };
@@ -5285,6 +5287,30 @@ async function weeklyDietRefresh(){
     actionToast("Dieta della nuova settimana pronta, calcolata sui tuoi allenamenti reali","Vedi",()=>{ go("dieta"); },15000);
   }catch(e){ state.diet.weekDone=null; save("diet",state.diet); }
 }
+/* v5.02 «non ho X» (Daniele): l'alimento si toglie subito dalla dieta anche senza AI, resta segnato «non ce l'ho»
+   finché non lo rimetti (né l'AI né gli integratori lo rimettono), e l'AI poi cerca solo il sostituto */
+function noHave(){ return Array.isArray(pantry.noHave)? pantry.noHave.filter(x=>x&&x.name) : []; }
+const nhStem=w=> w.length>4? w.replace(/[aeiou]$/,"") : w;
+function nhHit(q,name){ const st=srchNorm(q).split(" ").filter(Boolean).map(nhStem), fw=srchNorm(name).split(" "); return st.length&&st.every(s=>fw.some(w=>w.startsWith(s))); }
+function isNoHave(name){ return noHave().some(x=>nhHit(x.name,name)); }
+const NH_TRIG=/\b(non\s+(ho|abbiamo|c\s*e|trovo|compro|mangio|voglio|uso|mi\s+piace|hai\s+tolto)|nn\s+(ho|ce)|ho\s+finito|finit[oaie]|esaurit[oaie]|senza|niente|togli(mi)?|leva(mi)?|elimina|rimuovi)\b/;
+const NH_STOP=new Set("non nn ho hai ha abbiamo c ce e piu io me mi tu te il lo la i gli le l un una uno del della dello dei degli delle di da a al alla allo ai agli alle in con per su tra fra che ma ed o oppure anche ancora gia casa oggi stasera domani adesso ora momento proprio mai tolto tolta togli toglimi leva levami elimina rimuovi niente senza finito finita finiti finite esaurito esaurita trovo compro mangio voglio uso piace dieta piano pasto pasti tutti tutte sempre questa questo quella quello ok grazie favore perche dalla nella dal nel ne li".split(" "));
+function nhParse(q){ const t=srchNorm(String(q||"").replace(/['’.]/g," ")); if(!NH_TRIG.test(t)) return null;
+  const w=t.split(" ").filter(x=>x.length>1&&!NH_STOP.has(x)); return w.length&&w.length<=5? w : null; }
+function nhFind(words,plan){ const st=words.map(nhStem), hits=new Map();
+  planDays(plan).forEach(d=>(d.meals||[]).forEach(m=>(m.foods||[]).forEach(f=>{ const fw=srchNorm(f.name).split(" "), n=st.filter(s=>fw.some(w=>w.startsWith(s))).length; if(n) hits.set(f.name,Math.max(hits.get(f.name)||0,n)); })));
+  const best=Math.max(0,...hits.values()); if(!best||best<Math.min(words.length,2)) return [];
+  return [...hits].filter(([,n])=>n===best).map(([k])=>k); }
+function nhStrip(plan){ if(!plan||!noHave().length) return {plan,n:0}; let n=0;
+  const days=planDays(plan).map(d=>({...d,meals:(d.meals||[]).map(m=>{ const foods=(m.foods||[]).filter(f=>!(isNoHave(f.name)&&!f.done)); n+=(m.foods||[]).length-foods.length; return foods.length===(m.foods||[]).length? m : {...m,foods}; })}));
+  return n? {plan:calibratePlan({...plan,days}),n} : {plan,n:0}; }
+function nhAdd(label){ const L=noHave().filter(x=>!nhHit(label,x.name)&&!nhHit(x.name,label)); L.push({name:label,date:todayISO()}); pantry.noHave=L.slice(-30); saveStaples(); }
+function nhDel(name){ pantry.noHave=noHave().filter(x=>x.name!==name); saveStaples(); }
+function renderNoHave(){ const card=$("dietChatCard"); if(!card) return; let b=$("dietNoHave"); if(!b){ b=el("div","chips"); b.id="dietNoHave"; b.style.marginTop="8px"; $("dietChat").before(b); }
+  const L=noHave(); b.innerHTML=""; b.hidden=!L.length; if(!L.length) return;
+  b.appendChild(el("span","note","Non ce l'hai (tocca per rimetterlo): "));
+  L.forEach(x=>{ const c=el("button","chip","🚫 "+x.name+" ✕"); c.type="button"; c.onclick=()=>{ nhDel(x.name); try{ suppSync(); }catch{} renderDiet(); toast("Rimesso: lo userò di nuovo quando modifichi o rifai la dieta"); }; b.appendChild(c); }); }
+function dietSay(text,me){ state.diet.history=[...(state.diet.history||[]),{me:!!me,text}].slice(-20); save("diet",state.diet); }
 function dietPrompt(prefs, request, prevPlan, extra){
   const tg=targets(state.profile), p=state.profile, wt=weekTargets();
   return `Sei un nutrizionista sportivo italiano. Crea una DIETA DI 7 GIORNI (da lunedì a domenica), varia ma pratica: puoi ripetere alcuni pasti (es. colazioni simili) e riusare avanzi, ma cambia i piatti principali nei diversi giorni.
@@ -5299,7 +5325,8 @@ Pasti di ogni giorno, con questi id esatti: ${JSON.stringify(mealList().map(m=>(
 Dove mangia: nei pasti "casa" usa soprattutto i cibi che ha in casa; nei pasti "schiscetta" piatti facili da preparare a casa e portare (freddi o da scaldare); nei pasti "fuori" scelte realistiche da bar, mensa o ristorante (es. insalatona con proteine, primo semplice, piadina, poke), senza grammature impossibili da controllare.
 ${(state.profile&&state.profile.supplements||[]).filter(x=>x&&x.name).length? "Integratori che prende (le proteine in polvere contano nelle calorie e vanno messe nei pasti giusti; se metti un integratore in un pasto, l'app non lo ripete tra gli integratori del giorno): "+state.profile.supplements.filter(x=>x&&x.name).map(x=>x.name+(x.dose?" "+x.dose:"")).join(", ")+"." : ""}
 Preferenze: ${prefs||"nessuna"}.
-${outToday().length? `OGGI (${WD_NAME[new Date(todayISO()+"T12:00:00").getDay()]}) non ha: ${outToday().join(", ")} — non usarli nei pasti di oggi.
+${noHave().length? `NON HA questi alimenti (non usarli MAI, in nessun giorno, nemmeno se sono tra gli integratori o i cibi di casa): ${noHave().map(x=>x.name).join(", ")}.
+` : ""}${outToday().length? `OGGI (${WD_NAME[new Date(todayISO()+"T12:00:00").getDay()]}) non ha: ${outToday().join(", ")} — non usarli nei pasti di oggi.
 ` : ""}${recipes.list.length? `Ricette che prepara spesso (usale nei pasti quando sono adatte, con il loro nome esatto e i valori indicati): ${recipes.list.slice(0,15).map(rc=>{ const p=rcpPortion(rc); return `"${rc.name}" 1 porzione ${p.g} g = ${r(p.kcal)} kcal, P ${r(p.p)}, C ${r(p.c)}, G ${r(p.f)}`; }).join("; ")}.\n` : ""}${pantry.items.length? `Ha in casa in questo momento anche (scontrino/frigo): ${pantry.items.filter(i=>!stapleItems().some(z=>sameFood(z.name,i.name))).map(i=>i.name+(i.qty?" ("+i.qty+")":"")).join(", ")} — usali, soprattutto i freschi.\n` : ""}${stapleItems().length? `Alimenti che tiene SEMPRE in casa: ${stapleNames().join(", ")}. Costruisci la dieta usando SOPRATTUTTO questi, se vanno bene per il suo obiettivo. Se mancano alimenti importanti (verdure, frutta, fonti proteiche varie, carboidrati per gli allenamenti…) o alcuni dei suoi non sono adatti, scegli tu cosa aggiungere o sostituire e mettilo nel campo "added" con il motivo.` : ""}
 Nei giorni di allenamento organizza i pasti intorno all'orario (pre e post allenamento, più carboidrati); se si allena al mattino a digiuno, prevedi una colazione di recupero ricca di proteine e carboidrati.
 ${prevPlan? "Piano attuale: "+JSON.stringify(prevPlan)+"\nModifica richiesta: "+request+"\nOggi è "+WD_NAME[new Date(todayISO()+"T12:00:00").getDay()]+" (weekday "+new Date(todayISO()+"T12:00:00").getDay()+"). Applica la modifica SOLO dove serve: se parla di oggi, stasera, domani o di un giorno preciso cambia solo quel giorno; se è generale (es. «non mi piace il tonno») cambia i giorni in cui compare. Mantieni gli obiettivi di quei giorni. In \"days\" restituisci SOLO i giorni che hai cambiato (con tutti i loro pasti), non quelli rimasti uguali; non serve \"tips\"." : "Usa cibi comuni in Italia, pasti realistici e semplici da preparare."}${extra? "\n"+extra : ""}
@@ -5310,25 +5337,40 @@ Valori per la porzione indicata, tabelle CREA. Rispondi SOLO con JSON valido e c
 async function runDiet(request){
   const prefs=$("dietPrefs").value.trim();
   const btn=request?$("dietSend"):$("makeDiet"); btn.disabled=true;
-  const t0=Date.now(); const tick=setInterval(()=>setStatus("dietStatus",`${request?"Modifico":"Preparo"} la tua settimana… ${Math.round((Date.now()-t0)/1000)} s ${request?"(di solito pochi secondi)":"(di solito un paio di minuti)"}`),1000);
+  let wait=null;
+  const t0=Date.now(); const tick=setInterval(()=>{ const t=`${request?"Modifico":"Preparo"} la tua settimana… ${Math.round((Date.now()-t0)/1000)} s ${request?"(di solito pochi secondi)":"(di solito un paio di minuti)"}`; setStatus("dietStatus",t); if(wait) wait.textContent=t; },1000);
   setStatus("dietStatus", `${request?"Modifico":"Preparo"} la tua settimana…`);
-  if(request){ state.diet.history=[...(state.diet.history||[]),{me:true,text:request}]; renderDiet(); $("dietChat").appendChild(el("div","bubble","Sto modificando il piano…")); }
+  let local=null;   // «non ho X»: tolto subito, senza aspettare l'AI
+  if(request){
+    dietSay(request,true);
+    const w=nhParse(request), hit= w&&state.diet.plan? nhFind(w,state.diet.plan) : [];
+    if(hit.length){ const undo=JSON.parse(JSON.stringify(state.diet.plan)), lab=w.join(" "), label=lab.charAt(0).toUpperCase()+lab.slice(1);
+      nhAdd(label); try{ suppSync(); }catch{} const st=nhStrip(state.diet.plan);
+      state.diet.plan=st.plan; save("diet",state.diet); local={label,names:hit,n:st.n,undo};
+      dietSay(`Ho tolto «${hit.join("», «")}» dalla dieta (${st.n} ${st.n===1?"volta":"volte"}) e l'ho segnato come «non ce l'ho»: non lo rimetto finché non me lo dici. Ho ricalcolato le dosi degli altri alimenti; ora cerco con l'AI un sostituto…`);
+      actionToast("Tolto dalla dieta: "+hit.join(", "),"Annulla",()=>{ nhDel(label); state.diet.plan=undo; save("diet",state.diet); renderDiet(); toast("Dieta ripristinata"); },10000); }
+    renderDiet(); wait=el("div","bubble","Sto modificando il piano…"); $("dietChat").appendChild(wait); }
   try{
+    if(!sample) throw {code:"no_key"};
     const prev= request? {days:planDays(state.diet.plan).map(d=>({weekday:d.weekday,label:d.label,meals:d.meals}))} : null;
+    const req= local? `${request}\n(Ha detto che NON ha «${local.label}»: l'app l'ha già tolto. Sostituiscilo SOLO nei giorni e nei pasti dove compariva (${local.names.join(", ")}), con un alimento equivalente che ha in casa, così i valori tornano.)` : request;
     // creare la dieta: modello Pro; modificarla: modello veloce con ragionamento leggero e solo i giorni cambiati (prima ci voleva fino a 5 minuti)
-    const res=await sample.json(dietPrompt(prefs,request,prev),request? {modelTier:"default",think:"low"} : {modelTier:"default",pro:true});
+    const res=await sample.json(dietPrompt(prefs,req,prev),request? {modelTier:"default",think:"low"} : {modelTier:"default",pro:true});
     let days=res&&Array.isArray(res.days)? res.days.filter(d=>d&&Array.isArray(d.meals)) : [];
     if(request&&days.length&&days.length<7){ const chg=new Map(days.map(d=>[+d.weekday,d])); days=prev.days.map(d=>chg.get(+d.weekday)||d); }
     if(!days.length&&res&&Array.isArray(res.meals)) days=WD_ORDER.map(wd=>({weekday:wd,label:WD_NAME[wd],meals:res.meals}));
     if(!days.length) throw {code:"bad_output"};
     days=days.map((d,i)=>{ const wd= d.weekday!=null&&d.weekday>=0&&d.weekday<=6? +d.weekday : WD_ORDER[i%7]; return {weekday:wd,label:WD_NAME[wd],meals:d.meals}; })
       .sort((a,b)=>WD_ORDER.indexOf(a.weekday)-WD_ORDER.indexOf(b.weekday));
-    const history = request? [...(state.diet.history||[]),{me:false,text:res.reply||"Fatto."}] : [];
-    state.diet={plan:calibratePlan({days,tips:res.tips||(request&&state.diet.plan&&state.diet.plan.tips)||"",added:Array.isArray(res.added)?res.added.filter(x=>x&&x.food).slice(0,8):(request&&state.diet&&state.diet.plan&&state.diet.plan.added)||[],createdAt:todayISO()}),prefs,history};
-    save("diet",state.diet); clearInterval(tick); setStatus("dietStatus","");
+    const history = request? [...(state.diet.history||[]),{me:false,text:res.reply||"Fatto."}].slice(-20) : [];
+    let plan=calibratePlan({days,tips:res.tips||(request&&state.diet.plan&&state.diet.plan.tips)||"",added:Array.isArray(res.added)?res.added.filter(x=>x&&x.food).slice(0,8):(request&&state.diet&&state.diet.plan&&state.diet.plan.added)||[],createdAt:todayISO()});
+    plan=nhStrip(plan).plan;   // anche se l'AI lo rimette, ciò che non hai resta fuori
+    state.diet={plan,prefs,history};
+    save("diet",state.diet); try{ suppSync(); }catch{} clearInterval(tick); setStatus("dietStatus","");
     if(state.profile&&prefs!==state.profile.foodPrefs){ state.profile.foodPrefs=prefs; save("profile",state.profile); }
     dietDayIdx=null; renderDiet(); if(!request) $("dietPlanCard").scrollIntoView({behavior:"smooth",block:"start"});
-  }catch(e){ clearInterval(tick); setStatus("dietStatus",errCopy(e),true); if(request) renderDiet(); }
+  }catch(e){ clearInterval(tick); const msg=errCopy(e); setStatus("dietStatus",msg,true);
+    if(request){ dietSay(local? `L'AI ora non risponde, quindi non l'ho sostituito con un altro alimento (le dosi degli altri sono già ricalcolate). ${msg}` : `⚠ Non ho potuto modificare la dieta: ${msg}`); renderDiet(); } }
   finally{ clearInterval(tick); btn.disabled=false; }
 }
 $("makeDiet").onclick=()=>runDiet(null);
@@ -11491,7 +11533,7 @@ function renderPainWarn(){ const card=$("painWarnCard"); if(!card) return; const
 /* ===== integratori di oggi (dal Profilo): spunte nel Diario ===== */
 function suppToday(){ const p=state.profile||{}, L=(p.supplements||[]).filter(x=>x&&x.name); if(!L.length) return [];
   let pl=null; try{ pl=dayPlanFor(new Date(state.date+"T12:00:00").getDay(),state.date); }catch{} const train= pl&&pl.kind!=="rest";
-  return L.filter(x=>!["allenamento","pre","post"].includes(x.when)||train); }
+  return L.filter(x=>(!["allenamento","pre","post"].includes(x.when)||train)&&!isNoHave(x.name)); }
 /* v4.07: se un integratore è già dentro un pasto di oggi (es. creatina nella colazione) non va ripetuto qui né nei promemoria: si segna una volta sola, nel pasto */
 function suppKey(n){ return String(n||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/\(.*?\)/g," ").split(/[^a-z]+/).filter(w=>w.length>2)[0]||""; }
 /* v4.59: un alimento del pasto «è» quell'integratore? Vale per qualunque integratore della lista, scritto come vuole:
@@ -11546,7 +11588,7 @@ function suppPlan(plan){ if(!plan||!Array.isArray(plan.days)||!plan.days.length)
   const days=plan.days.map(d=>{ let dch=false, kcalAdd=false;
     const meals=(d.meals||[]).map(m=>({...m,foods:[...(m.foods||[])]}));
     let pl=null; try{ pl=dayPlanFor(d.weekday,planDayISO(d.weekday)); }catch{} const train=!!pl&&pl.kind!=="rest";
-    const want=L.filter(x=>!["allenamento","pre","post"].includes(x.when)||train);
+    const want=L.filter(x=>(!["allenamento","pre","post"].includes(x.when)||train)&&!isNoHave(x.name));
     // via quelli messi dall'app che non servono più (tolti dalla lista, o giorno di riposo per «solo allenamento»)
     meals.forEach(m=>{ const n=m.foods.length; m.foods=m.foods.filter(f=>!((f.suppAuto||f.supp==="omega")&&!want.some(x=>suppIs(x.name,f.name)))); if(m.foods.length!==n){ dch=true; kcalAdd=true; } });
     want.forEach(x=>{ let found=false;
@@ -11930,6 +11972,7 @@ function addStaples(txt){ const add=String(txt||"").split(/[,;\n]+/).map(x=>x.tr
   add.forEach(x=>{ if(!cur.some(z=>sameFood(z.name,x))&&!low.includes(x.toLowerCase())){ const lx=x.toLowerCase(), FD=(typeof FOODS!=="undefined"? FOODS:[]).filter(f=>Array.isArray(f)&&typeof f[0]==="string"), db=FD.find(f=>f[0].toLowerCase()===lx)||FD.find(f=>f[0].toLowerCase().startsWith(lx));
     cur.push(db? {id:uid(),name:x.slice(0,50),grams:100,kcal:db[1],p:db[2],c:db[3],f:db[4]} : {id:uid(),name:x.slice(0,50)}); low.push(x.toLowerCase()); } });
   pantry.items=pantry.items.filter(i=>!cur.some(z=>sameFood(z.name,i.name)));
+  if(noHave().length) pantry.noHave=noHave().filter(x=>!add.some(a=>nhHit(x.name,a)));
   pantry.staples=cur; saveStaples(); renderStaples(); queueStapleValues(); }
 /* calcola in automatico porzione tipica e valori dei cibi aggiunti solo per nome */
 let stValT=null, stValBusy=false;
@@ -13694,7 +13737,7 @@ async function loadAll(){
   setTimeout(()=>{ bodyRecover(false).catch(e=>console.warn("recupero misure",e)); },1500);
   uploaded=await store.getDoc("dietUploaded");
   const hh=await store.getDoc("workoutHistory"); if(hh&&Array.isArray(hh.items)) hist=hh; else await backfillHistory();
-  const pn=await store.getDoc("pantry"); if(pn&&Array.isArray(pn.items)) pantry={items:pn.items,batches:pn.batches||[],staples:pn.staples||[],outToday:pn.outToday||null};
+  const pn=await store.getDoc("pantry"); if(pn&&Array.isArray(pn.items)) pantry={items:pn.items,batches:pn.batches||[],staples:pn.staples||[],outToday:pn.outToday||null,noHave:Array.isArray(pn.noHave)?pn.noHave:[]};
   imported=await store.getDoc("programImported"); const tl=await store.getDoc("trainingLog"); if(tl&&Array.isArray(tl.sessions)) tlog=tl;
   if(p){ if(p.goal==="rassodare") p.goal="definito"; if(p.goal==="mantenere") p.goal="salute"; if(!GOALS.find(g=>g.id===p.goal)) p.goal=""; if(!p.meals) p.meals=PRESETS["4 pasti"]; }
   state.profile=p; state.diet=diet; state.program=prog;
