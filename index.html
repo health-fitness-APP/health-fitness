@@ -886,6 +886,7 @@ details.stfold[open]>summary .chev{transform:rotate(90deg)}
 #recentCard details.stfold>summary{font-size:1.15rem}
 .three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .form label.chk{display:flex!important;flex-direction:row!important;align-items:center;gap:10px}
+.form label.chk[hidden]{display:none!important}
 .form label.chk input{width:20px;height:20px;flex:none;margin:0}
 .fe-mode{margin:4px 0}
 .raceRow{display:flex;align-items:center;gap:12px;width:100%;padding:14px 16px;margin-bottom:10px;font:inherit;color:var(--ink);text-align:left;cursor:pointer}
@@ -1274,8 +1275,11 @@ input.search{width:100%;padding:12px 14px;border:1px solid var(--line);border-ra
 .results li.row2{border-bottom:1px solid var(--line)}
 .results li.row2>button:first-child{flex:1;min-width:0;width:auto;border-bottom:0;align-items:center}
 .results li.row2>button:first-child>span{flex:1;min-width:0;overflow-wrap:break-word}
+.results .sw-in.row2>button:first-child{flex:1;min-width:0;width:auto;border-bottom:0;align-items:center}
+.results .sw-in.row2>button:first-child>span{flex:1;min-width:0;overflow-wrap:break-word}
 .results li.row2>button:first-child>small{flex:none;white-space:nowrap;text-align:right}
 .results li.row2>button.star{width:auto;flex:none;border-bottom:0;padding:8px 6px}
+.results .sw-in.row2>button.star{width:auto;flex:none;border-bottom:0;padding:8px 6px}
 .star{border:0;background:none;font-size:1.25rem;line-height:1;padding:6px;color:#D99A1E;cursor:pointer;flex:none}
 .rq-h{font-size:.82rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:16px 0 4px;font-weight:600}
 .scan{display:grid;gap:10px;margin:10px 0}
@@ -2557,7 +2561,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.03 («non ho…» nella dieta: tolto subito anche senza IA; alimenti consigliati da aggiungere uno per volta)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.04 (valori inseriti a mano e tuoi alimenti modificabili)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -2741,6 +2745,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
     <div class="two"><label><span id="qtPLab">Porzioni</span><input class="field" id="qtPortions" inputmode="decimal"></label><label>oppure grammi<input class="field" id="qtGrams" inputmode="decimal" placeholder="peso"></label></div>
     <p class="note">Scrivi quante porzioni oppure i grammi: l'altro valore si calcola da solo.</p>
     <button class="btn" id="qtGo" type="button" style="margin-top:10px">Salva quantità</button>
+    <button class="btn ghost" id="qtEdit" type="button" style="margin-top:8px">✎ Modifica i valori nutrizionali</button>
   </div>
 </div>
 <div class="sheet" id="stMenu" role="dialog" aria-modal="true" aria-labelledby="stMenuT">
@@ -2768,10 +2773,10 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
     <div class="form">
       <label>Nome<input class="field" id="feName"></label>
       <div class="seg2 fe-mode" role="tablist"><button type="button" data-m="por" aria-selected="true">Per questa quantità</button><button type="button" data-m="100" aria-selected="false">Per 100 g</button></div>
-      <div class="two"><label>Grammi mangiati<input class="field" id="feG" inputmode="decimal"></label><label>Calorie (kcal)<input class="field" id="feK" inputmode="decimal"></label></div>
+      <div class="two"><label><span id="feGLab">Grammi mangiati</span><input class="field" id="feG" inputmode="decimal"></label><label>Calorie (kcal)<input class="field" id="feK" inputmode="decimal"></label></div>
       <div class="three"><label>Proteine g<input class="field" id="feP" inputmode="decimal"></label><label>Carboidrati g<input class="field" id="feC" inputmode="decimal"></label><label>Grassi g<input class="field" id="feF" inputmode="decimal"></label></div>
       <p class="note" id="feInfo"></p>
-      <label class="chk"><input type="checkbox" id="feRemember" checked> Ricorda questi valori per le prossime volte</label>
+      <label class="chk" id="feRemWrap"><input type="checkbox" id="feRemember" checked> Ricorda questi valori per le prossime volte</label>
       <button class="btn" id="feSave" type="button">Salva</button>
     </div>
   </div>
@@ -3963,23 +3968,26 @@ $("rcpToMeal").onclick=()=>{ if(!rcpCur) return; rcpReadForm(); if(!rcpCur.ingre
   if(state.date!==todayISO()) goDate(todayISO()); addItems([it],mid,true); toast(`${rcpCur.name} aggiunta a ${(mealList().find(m=>m.id===mid)||{}).name||"pasto"} ✓`); };
 /* ----- scheda alimento: correggi i valori sbagliati (pressione lunga) ----- */
 let feCtx=null, feMode="por";
-function openFoodEdit(it,onSave){
-  feCtx={it,onSave}; feMode="por"; $("feTitle").textContent="Scheda alimento"; $("feName").value=it.name||"";
+/* v5.03: anche i valori inseriti a mano (it.manual: grams = porzioni, valori = totali) e i propri alimenti si modificano qui */
+function openFoodEdit(it,onSave,opt){ opt=opt||{};
+  feCtx={it,onSave,man:!!it.manual,noRem:!!(it.manual||opt.noRemember)}; feMode="por"; $("feTitle").textContent= it.manual? "Valori inseriti a mano" : (opt.title||"Scheda alimento"); $("feName").value=it.name||"";
+  document.querySelector(".fe-mode").style.display=feCtx.man?"none":""; $("feRemWrap").hidden=feCtx.noRem; $("feGLab").textContent= feCtx.man? "Porzioni" : "Grammi mangiati";
   document.querySelectorAll(".fe-mode button").forEach(b=>b.setAttribute("aria-selected",b.dataset.m===feMode));
   feFill(); openSheet("feSheet"); if(navigator.vibrate) navigator.vibrate(20);
 }
 function feFill(){ const it=feCtx.it, g=+it.grams||100, q= feMode==="100"? 100/g : 1, f1=v=>String(Math.round((+v||0)*q*10)/10).replace(".",",");
   $("feG").value=String(+it.grams||100).replace(".",","); $("feG").disabled= feMode==="100";
-  $("feK").value=String(Math.round((+it.kcal||0)*q)); $("feP").value=f1(it.p); $("feC").value=f1(it.c); $("feF").value=f1(it.f); feCheck(); }
+  $("feK").value=String(Math.round((+it.kcal||0)*q)); $("feP").value=f1(it.p); $("feC").value=f1(it.c); $("feF").value=f1(it.f); feCheck();
+  if(feCtx.man){ $("feG").value=String(+it.grams||1).replace(".",","); $("feInfo").textContent=$("feInfo").textContent.replace("Valori per i grammi indicati.","Valori totali per le porzioni indicate."); } }
 function feNum(id){ return +String($(id).value).replace(",",".")||0; }
 function feCheck(){ const k=feNum("feK"), p=feNum("feP"), c=feNum("feC"), f=feNum("feF"), est=Math.round(p*4+c*4+f*9);
   $("feInfo").textContent= k&&Math.abs(est-k)/Math.max(k,1)>0.15? `Con questi macro le calorie sarebbero circa ${est} kcal: controlla i valori.` : (feMode==="100"? "Valori per 100 g, come sull'etichetta." : "Valori per i grammi indicati."); }
 ["feK","feP","feC","feF"].forEach(id=>$(id).addEventListener("input",feCheck));
 document.querySelectorAll(".fe-mode button").forEach(b=>b.onclick=()=>{ if(feMode===b.dataset.m) return; feApplyToItem(); feMode=b.dataset.m; document.querySelectorAll(".fe-mode button").forEach(x=>x.setAttribute("aria-selected",x.dataset.m===feMode)); feFill(); });
-function feApplyToItem(){ const it=feCtx.it, g= feMode==="100"? (+it.grams||100) : Math.max(0.1,feNum("feG")), q= feMode==="100"? g/100 : 1;
+function feApplyToItem(){ const it=feCtx.it, g= feMode==="100"? (+it.grams||100) : Math.max(feCtx.man?0.01:0.1,feNum("feG")), q= feMode==="100"? g/100 : 1;
   Object.assign(it,{name:$("feName").value.trim()||it.name, grams:g, kcal:feNum("feK")*q, p:feNum("feP")*q, c:feNum("feC")*q, f:feNum("feF")*q}); }
 $("feSave").onclick=()=>{ if(!feCtx) return; feApplyToItem(); const it=feCtx.it;
-  if($("feRemember").checked&&it.grams>0){ const per={kcal:it.kcal/it.grams,p:it.p/it.grams,c:it.c/it.grams,f:it.f/it.grams};
+  if(!feCtx.noRem&&$("feRemember").checked&&it.grams>0){ const per={kcal:it.kcal/it.grams,p:it.p/it.grams,c:it.c/it.grams,f:it.f/it.grams};
     const e={key:fkey(it.name),name:String(it.name).slice(0,80),grams:Math.round(it.grams),per,custom:true}; foods.custom=[e,...foods.custom.filter(x=>x.key!==e.key)];
     Object.keys(foods.barcodes||{}).forEach(code=>{ const b=foods.barcodes[code]; if(b&&sameFood(b.name,it.name)) foods.barcodes[code]={...b,per}; });
     saveFoods();
@@ -4022,6 +4030,16 @@ $("qtGo").onclick=()=>{ if(!qtCtx) return; const c=qtCtx, p=$("qtPortions");
   const g= p.dataset.last==="g"? numIt($("qtGrams").value) : numIt(p.value)*qtG();
   if(!isFinite(g)||g<0) return;
   closeTopSheet(); qtCtx=null; setItemGrams(c.mid,c.id,Math.round(g*10)/10); };
+$("qtEdit").onclick=()=>{ if(!qtCtx) return; const it=qtCtx.it; closeTopSheet(); qtCtx=null; setTimeout(()=>openFoodEdit(it,()=>{ saveDay(); renderAll(); }),60); };
+/* v5.03: modifica dei valori di un alimento creato a mano (foods.custom), stesso formato: {key,name,grams,per} */
+function editCustomBtn(f,refresh){ const b=el("button","star","✎"); b.type="button"; b.setAttribute("aria-label","Modifica i valori di "+f.name);
+  b.onclick=e=>{ e.stopPropagation(); const g=+f.grams||100, pr=f.per||{};
+    openFoodEdit({name:f.name,grams:g,kcal:(+pr.kcal||0)*g,p:(+pr.p||0)*g,c:(+pr.c||0)*g,f:(+pr.f||0)*g},nv=>{ const ng=+nv.grams||g;
+      const per={kcal:nv.kcal/ng,p:nv.p/ng,c:nv.c/ng,f:nv.f/ng}, old=f.name, name=String(nv.name||old).slice(0,80), key=fkey(name);
+      foods.custom=foods.custom.filter(x=>x===f||x.key!==key); Object.assign(f,{key,name,grams:Math.round(ng),per});
+      Object.keys(foods.barcodes||{}).forEach(code=>{ const z=foods.barcodes[code]; if(z&&sameFood(z.name,old)) foods.barcodes[code]={...z,name,per}; });
+      saveFoods(); if(refresh) refresh(); },{noRemember:true,title:"Il tuo alimento"}); };
+  return b; }
 /* ----- parere del coach sul pasto, con possibilità di rispondere ----- */
 function mealContext(m,items){
   const dt=dayTargets(), t=totals(), mt=items.reduce((a,b)=>({kcal:a.kcal+(+b.kcal||0),p:a.p+(+b.p||0),c:a.c+(+b.c||0),f:a.f+(+b.f||0)}),{kcal:0,p:0,c:0,f:0});
@@ -4091,11 +4109,11 @@ function renderMealPage(){
   items.forEach(it=>{
     const row=el("div","mp-row"), tx=el("button","mp-tx"); tx.type="button";
     tx.innerHTML=`<span class="n"></span><span class="q"></span>`; tx.querySelector(".n").textContent=it.name; tx.querySelector(".q").textContent=qtyText(it);
-    tx.setAttribute("aria-label",`${it.name}: ${qtyText(it)}. Tocca per cambiare grammi o porzioni`);
+    tx.setAttribute("aria-label",`${it.name}: ${qtyText(it)}. `+(it.manual? "Tocca per modificare i valori" : "Tocca per cambiare grammi o porzioni"));
     addLongPress(tx,()=>openFoodEdit(it,()=>{ saveDay(); renderAll(); }));
     tx.onclick=()=>{ if(tx._lp){ tx._lp=false; return; }
       if(!it.manual){ openQty(m.id,it); return; }
-      const v=prompt("Quante porzioni?", fmt(it.grams)); if(v==null) return; const n=+String(v).replace(",","."); if(isFinite(n)&&n>=0) setItemGrams(m.id,it.id,n); };
+      openFoodEdit(it,()=>{ saveDay(); renderAll(); }); };
     const st= it.manual? el("span","mp-sp") : starBtn(it);
     const minus=el("button","mp-pm","−"), plus=el("button","mp-pm","+"); minus.type=plus.type="button";
     minus.setAttribute("aria-label","Meno "+it.name); plus.setAttribute("aria-label","Più "+it.name);
@@ -4488,7 +4506,8 @@ function showResults(q){
   const ul=$("results"); ul.innerHTML=""; const s=q.trim().toLowerCase();
   const mine=[...foods.favs,...foods.custom.filter(x=>!isFav(x.name)),...foods.recents.filter(x=>!isFav(x.name)&&!foods.custom.some(c=>c.key===x.key))].filter(e=>!s||foodMatch(s,e)).slice(0,s?6:5);
   mine.forEach(e=>{ const it=itemFromEntry(e); const li=el("li","row2"), b=el("button"); b.append(el("span",null,(isFav(e.name)?"★ ":"")+e.name), el("small",null,e.grams+" g · "+r(it.kcal)+" kcal"));
-    b.onclick=()=>{ pickedItems.push(itemFromEntry(e)); renderFound($("picked"),pickedItems); $("pickedBox").hidden=false; }; li.appendChild(b); ul.appendChild(li); });
+    b.onclick=()=>{ pickedItems.push(itemFromEntry(e)); renderFound($("picked"),pickedItems); $("pickedBox").hidden=false; }; li.appendChild(b);
+    if(foods.custom.includes(e)) li.appendChild(editCustomBtn(e,()=>showResults($("q").value))); ul.appendChild(li); });
   const list=s? FOODS.filter(f=>foodMatch(s,f)) : (mine.length? [] : FOODS.slice(0,6));
   list.slice(0,8).forEach(f=>{
     const li=el("li"), b=el("button"); b.append(el("span",null,f.name), el("small",null,f.kcal+" kcal/100 g"));
@@ -4629,7 +4648,7 @@ function renderQuick(){
   const cus=foods.custom.filter(x=>!isFav(x.name));
   if(cus.length){ box.appendChild(el("p","rq-h","I tuoi alimenti")); const ul=el("ul","results");
     cus.forEach(f=>{ const it=itemFromEntry(f), rm=()=>{ const idx=foods.custom.indexOf(f); if(idx<0) return; delUndo("Eliminato dai tuoi alimenti: "+f.name,()=>{ foods.custom.splice(idx,1); saveFoods(); renderQuick(); },()=>{ foods.custom.splice(idx,0,f); saveFoods(); renderQuick(); }); };
-      ul.appendChild(swipeItem(quickRow(f.name, f.grams+" g · "+r(it.kcal)+" kcal", ()=>pushQuick([itemFromEntry(f)])),rm,f.name)); });
+      ul.appendChild(swipeItem(quickRow(f.name, f.grams+" g · "+r(it.kcal)+" kcal", ()=>pushQuick([itemFromEntry(f)]), editCustomBtn(f,renderQuick)),rm,f.name)); });
     box.appendChild(ul); }
   const rec=foods.recents.filter(x=>!isFav(x.name)&&!foods.custom.some(c=>c.key===x.key)).slice(0,12);
   if(rec.length){ box.appendChild(el("p","rq-h","Usati di recente")); const ul=el("ul","results");
