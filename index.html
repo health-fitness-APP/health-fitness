@@ -2563,7 +2563,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.08 (la scheda del pasto nella dieta resta aperta quando aggiungi un alimento al diario)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.09 (se Google blocca la chiave, dieta, coach e tutte le altre richieste passano alle AI gratuite)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -3001,7 +3001,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       if(/per ?day|daily/i.test(msg)) daily=true;
       // v4.99: tetto di spesa, credito prepagato finito o fatturazione sospesa → non è "troppe richieste": nessuna attesa la risolve
       const billing=/spend|budget|prepa|credits?\b.*(deplet|exhaust|insufficient|run out)|billing (is )?(disabled|account)|cap (reached|exceeded)/i.test(msg);
-      if(billing) daily=true;
+      if(billing){ daily=true; try{ localStorage.setItem("hf:aiBill",String(Date.now())); }catch{} }
       const quota=/quota|exhaust/i.test(msg)||daily;
       return {code: quota? "quota" : "rate_limited", message:msg, retrySec, daily, billing, at:Date.now()};
     }
@@ -3154,8 +3154,10 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
   async function viaReserves(chain,key,contents,json,opts,lastErr){
     const busy=e=>e&&(/^api_50\d$/.test(e.code||"")||e.code==="timeout"||e.code==="rate_limited"||e.code==="network"||e.code==="quota"||e.retry);
     if(!busy(lastErr)) throw lastErr;
-    if(LS("orKey")){ status("Gemini è sovraccarico: passo a OpenRouter…"); try{ return await orOnce(contents,json,opts); }catch(e){ lastErr=e; } }
+    if(LS("orKey")){ status(lastErr&&lastErr.billing? "Google non accetta la chiave: provo con le AI gratuite (OpenRouter)…" : "Gemini è sovraccarico: passo a OpenRouter…"); try{ return await orOnce(contents,json,opts); }catch(e){ lastErr=e; } }
+    const bill=lastErr&&lastErr.billing?lastErr:null;
     if(LS("groqKey")){ status(LS("orKey")? "Provo con Groq…" : "Gemini è sovraccarico: passo a Groq…"); try{ return await groqOnce(contents,json,opts); }catch(e){ lastErr=e; } }
+    if(bill) throw {...bill,reserveErr:lastErr};   // v5.09: con la chiave bloccata gli altri modelli Google non rispondono
     for(const m of reserveModels(chain)){
       status("I modelli scelti sono sovraccarichi: provo con "+m.replace("gemini-","")+"…");
       try{ once.deep=false; once.light=false; const t=await once(m,key,contents,json,opts.signal,20000); try{ localStorage.setItem("hf:lastReserve",m); }catch{} return t; }
@@ -3184,6 +3186,8 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
     if(opts.images&&opts.images.length){ const last=contents[contents.length-1];
       for(const b of opts.images){ last.parts.push({inline_data:{mime_type:b.type||"image/jpeg",data:await blobToB64(b)}}); } }
     let lastErr=null;
+    // v5.09: se da poco Google ha detto «tetto di spesa / credito finito», si va subito alle riserve gratuite (OpenRouter, Groq)
+    try{ const bl=+(localStorage.getItem("hf:aiBill")||0); if(bl&&Date.now()-bl<10*60000&&(LS("orKey")||LS("groqKey"))) return await viaReserves(chain,key,contents,json,opts,{code:"quota",billing:true,daily:true,message:"tetto di spesa"}); }catch(e){ if(e&&e.billing){ /* riserve finite: provo comunque Google, magari il tetto è stato alzato */ } else throw e; }
     once.maxTokens=opts.maxTokens||0;
     // lavori importanti (diete, schede, piani, analisi: JSON senza foto, modello principale) → più ragionamento se la chiave è a pagamento
     const deepCall= opts.think!=="low" && paid() && json && opts.modelTier!=="quick" && !(opts.images&&opts.images.length) && !opts.fast; once.deep=deepCall;
@@ -3220,7 +3224,8 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       for(let attempt=0; attempt<2; attempt++){
         try{ once.maxTokens=opts.maxTokens||0; once.deep=deepCall; once.light=lightCall; const text=await once(chain[mi],key,contents,json,opts.signal); try{ localStorage.removeItem("hf:aiPause"); const pb=document.getElementById("aiPauseBar"); if(pb) pb.hidden=true; }catch{} if(opts.onText) opts.onText({text,done:true}); return text; }
         catch(e){
-          lastErr=e; if(e.code==="quota"&&mi+1<chain.length){ status("Richieste esaurite su questo modello: provo con l'altro…"); break; }
+          lastErr=e; if(e.billing){ mi=chain.length; break; }   // v5.09: chiave bloccata (tetto di spesa): inutile provare altri modelli Google, si va alle riserve gratuite
+          if(e.code==="quota"){ if(mi+1<chain.length) status("Richieste esaurite su questo modello: provo con l'altro…"); break; }
           if(!e.retry) throw e;
           if(attempt===0 && e.code!=="timeout"){ status("Server di Google occupato, riprovo…"); await sleep(e.code==="rate_limited"?3000:1200); continue; }
           break;   // passa al modello di riserva
@@ -10395,7 +10400,10 @@ function aiRenewText(who,msg){ msg=String(msg||""); const at=ms=>{ const d=new D
   return ""; }
 function aiResetText(e){
   e=e||{}; let txt;
-  if(e.billing) return "Google non accetta più richieste con la tua chiave: hai raggiunto il tetto di spesa che hai impostato, oppure il credito o il pagamento del progetto è finito. Non serve aspettare: apri aistudio.google.com → Billing / Spend, alza il tetto o ricarica, poi riprova. Altrimenti si rinnova da solo il 1° del mese. Intanto puoi usare ricerca, codice a barre, preferiti e valori a mano.";
+  if(e.billing){ const r=e.reserveErr, rc=r&&r.code;
+    const rv= !G.LS("orKey")&&!G.LS("groqKey")? " Non hai AI gratuite di riserva: puoi aggiungere una chiave gratuita Groq o OpenRouter in Profilo → Impostazioni AI."
+      : r? " Anche le AI gratuite di riserva (OpenRouter, Groq) ora non hanno risposto"+(rc==="rate_limited"? ": sono al limite, riprova tra qualche minuto." : rc? " ("+rc+")." : ".") : "";
+    return "Google non accetta più richieste con la tua chiave: hai raggiunto il tetto di spesa che hai impostato, oppure il credito o il pagamento del progetto è finito. Apri aistudio.google.com → Billing / Spend, alza il tetto o ricarica, poi riprova. Altrimenti si rinnova da solo il 1° del mese."+rv; }
   if(G.paid()){ const at=new Date((e.at||Date.now())+Math.min(e.retrySec||60,300)*1000);
     txt= e.daily? "Hai raggiunto il limite giornaliero del tuo piano Google a pagamento, o il tetto di spesa che hai impostato. Controlla in aistudio.google.com → Billing. Intanto puoi usare ricerca, codice a barre, preferiti e valori a mano."
       : `Troppe richieste in poco tempo. Riprova tra ${Math.round((at-Date.now())/1000)} secondi.`;
