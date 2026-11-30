@@ -2563,7 +2563,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.07 (nella dieta puoi aggiungere al diario anche un solo alimento del pasto)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.08 (la scheda del pasto nella dieta resta aperta quando aggiungi un alimento al diario)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -4809,8 +4809,12 @@ function renderDietInner(){
   $("dietAiCard").hidden=on; if(on){ $("dietPlanCard").hidden=true; $("dietChatCard").hidden=true; if($("dietWeekCard")) $("dietWeekCard").hidden=true; return; }
   renderDietAI();
 }
+/* v5.08 (Daniele): la scheda del pasto resta aperta anche quando la pagina si ridisegna (es. dopo ＋ al diario) */
+const pmOpen=new Set();
 function mealDetails(name,foods,alt,onAdd,aiHow){
   const mt=sumFoods(foods), d=el("details","pm"), sm=el("summary"), nm=el("div","nm");
+  const pk=String(name).replace(/^✓\s*/,"").split(" (")[0]; if(pmOpen.has(pk)) d.open=true;
+  d.addEventListener("toggle",()=>{ if(d.isConnected){ if(d.open) pmOpen.add(pk); else pmOpen.delete(pk); } });
   nm.append(el("h3",null,name), el("div","mm",`${(foods||[]).length} alimenti · P ${r(mt.p)} · C ${r(mt.c)} · G ${r(mt.f)}`));
   sm.append(nm, el("span","kc",r(mt.kcal)+" kcal"), el("span","chev","›")); d.appendChild(sm);
   const body=el("div","body"), ul=el("ul"); (foods||[]).forEach(f=>{ const li=el("li",null,`${f.done?"✓ ":""}${f.name} – ${f.supp&&f.unit? suppQty(f) : r(+f.grams||0)+" g"+portionHint(f)} · ${r(+f.kcal||0)} kcal${f.done?" (mangiato)":""}`);
