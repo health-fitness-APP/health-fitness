@@ -1356,6 +1356,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
 .hl-warn{margin:0 0 12px;padding:12px 14px;border-radius:14px;background:#fff4e5;color:#7a4300;font-size:.92rem;line-height:1.4;border:1px solid #f3cf9a}
 @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .hl-warn{background:#3a2a12;color:#ffd9a3;border-color:#6b4a1c} }
 :root[data-theme="dark"] .hl-warn{background:#3a2a12;color:#ffd9a3;border-color:#6b4a1c}
+.pm li.pm-li{margin-bottom:6px}.pm li.pm-li::after{content:"";display:block;clear:both}.pm-one{float:right;margin-left:8px;min-width:40px;height:36px;border-radius:18px;border:1px solid var(--line,#ddd);background:transparent;color:inherit;font-size:1.05rem;cursor:pointer}.pm-one:disabled{opacity:.6}
 </style>
 </head>
 <body>
@@ -2562,7 +2563,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.06 (sotto ogni pasto della dieta: come si mettono insieme gli alimenti; burro d'arachidi solo con qualcosa su cui spalmarlo)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.07 (nella dieta puoi aggiungere al diario anche un solo alimento del pasto)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -4812,10 +4813,14 @@ function mealDetails(name,foods,alt,onAdd,aiHow){
   const mt=sumFoods(foods), d=el("details","pm"), sm=el("summary"), nm=el("div","nm");
   nm.append(el("h3",null,name), el("div","mm",`${(foods||[]).length} alimenti · P ${r(mt.p)} · C ${r(mt.c)} · G ${r(mt.f)}`));
   sm.append(nm, el("span","kc",r(mt.kcal)+" kcal"), el("span","chev","›")); d.appendChild(sm);
-  const body=el("div","body"), ul=el("ul"); (foods||[]).forEach(f=>ul.appendChild(el("li",null,`${f.done?"✓ ":""}${f.name} – ${f.supp&&f.unit? suppQty(f) : r(+f.grams||0)+" g"+portionHint(f)} · ${r(+f.kcal||0)} kcal${f.done?" (mangiato)":""}`))); body.appendChild(ul);
+  const body=el("div","body"), ul=el("ul"); (foods||[]).forEach(f=>{ const li=el("li",null,`${f.done?"✓ ":""}${f.name} – ${f.supp&&f.unit? suppQty(f) : r(+f.grams||0)+" g"+portionHint(f)} · ${r(+f.kcal||0)} kcal${f.done?" (mangiato)":""}`);
+    // v5.07 (Daniele): si può aggiungere al diario anche un solo alimento del pasto (solo il latte, solo la creatina…)
+    if(onAdd&&!f.done){ li.classList.add("pm-li"); const b1=el("button","pm-one","＋"); b1.type="button"; b1.setAttribute("aria-label","Aggiungi solo "+f.name+" al diario"); b1.onclick=e=>{ e.preventDefault(); e.stopPropagation(); onAdd([f]); b1.textContent="✓"; b1.disabled=true; }; li.appendChild(b1); }
+    ul.appendChild(li); }); body.appendChild(ul);
+  if(onAdd&&(foods||[]).some(f=>!f.done)) body.appendChild(el("p","note","Tocca ＋ per segnare nel diario un solo alimento."));
   const how=mealHow(foods,aiHow); if(how) body.appendChild(el("div","how","👉 Come: "+how));
   if(alt) body.appendChild(el("div","alt","In alternativa: "+alt));
-  if(onAdd){ const b=el("button","btn ghost","Aggiungi "+name.toLowerCase()+" al diario"); b.type="button"; b.onclick=onAdd; body.appendChild(b); }
+  if(onAdd){ const b=el("button","btn ghost","Aggiungi "+name.toLowerCase()+" al diario"); b.type="button"; b.onclick=()=>onAdd(); body.appendChild(b); }
   d.appendChild(body); return d;
 }
 function renderUploaded(){
@@ -4831,7 +4836,7 @@ function renderUploaded(){
   const box=$("upMeals"); box.innerHTML="";
   (cur.meals||[]).forEach(m=>{
     const name=(mealList().find(x=>x.id===m.id)||{}).name||m.name||"Pasto";
-    box.appendChild(mealDetails(name, m.foods||[], m.alternatives, ()=>{ const target=mealList().find(x=>x.id===m.id)? m.id : mealList()[0].id; addItems((m.foods||[]).map(normItem), target, true); toast(name+" aggiunto al diario"); }));
+    box.appendChild(mealDetails(name, m.foods||[], m.alternatives, sel=>{ const target=mealList().find(x=>x.id===m.id)? m.id : mealList()[0].id; addItems((sel||m.foods||[]).map(normItem), target, true); toast((sel? sel[0].name : name)+" aggiunto al diario"); }));
   });
   $("upNotes").textContent=uploaded.notes||"";
 }
@@ -5264,9 +5269,9 @@ function renderDietAI(){
     const foods=m.foods||[], mname=(mealList().find(x=>x.id===m.id)||{}).name||m.name||"Pasto";
     if(m.eaten){ box.appendChild(mealDetails("✓ "+mname+" (già mangiato)", foods, null, null)); return; }
     if(!m.eaten&&!m.partial&&!foods.length&&m.cut&&m.cut.length){ box.appendChild(el("div","dnote","✂ "+mname+": oggi non serve, con quello che hai già mangiato sei già all'obiettivo. Se hai fame, verdure o un frutto.")); return; }
-    if(m.partial){ const left=foods.filter(f=>!f.done); box.appendChild(mealDetails(mname+" (in corso fino alle "+String(Math.floor(mealEndH(m.id,mname))).padStart(2,"0")+":"+(mealEndH(m.id,mname)%1? "30" : "00")+")", foods, null, left.length? ()=>{ const target=mealList().find(x=>x.id===m.id)? m.id : mealList()[0].id; addItems(left.map(normItem), target, true); toast("Il resto di "+mname.toLowerCase()+" aggiunto al diario"); } : null, m.how)); return; }
-    box.appendChild(mealDetails(mname, foods, m.alternatives, ()=>{ const target=mealList().find(x=>x.id===m.id)? m.id : mealList()[0].id;
-      addItems(foods.map(normItem), target, true); toast(mname+" aggiunto al diario di "+($("dayLabel").textContent.toLowerCase())); }, m.how));
+    if(m.partial){ const left=foods.filter(f=>!f.done); box.appendChild(mealDetails(mname+" (in corso fino alle "+String(Math.floor(mealEndH(m.id,mname))).padStart(2,"0")+":"+(mealEndH(m.id,mname)%1? "30" : "00")+")", foods, null, left.length? sel=>{ const target=mealList().find(x=>x.id===m.id)? m.id : mealList()[0].id; addItems((sel||left).map(normItem), target, true); toast(sel? sel[0].name+" aggiunto al diario" : "Il resto di "+mname.toLowerCase()+" aggiunto al diario"); } : null, m.how)); return; }
+    box.appendChild(mealDetails(mname, foods, m.alternatives, sel=>{ const target=mealList().find(x=>x.id===m.id)? m.id : mealList()[0].id;
+      addItems((sel||foods).map(normItem), target, true); toast((sel? sel[0].name : mname)+" aggiunto al diario di "+($("dayLabel").textContent.toLowerCase())); }, m.how));
   });
   // tabella della settimana
   const avg={kcal:0,p:0,c:0,f:0}; const off=(v,tv)=> tv&&Math.abs(v-tv)/tv>0.10? ' class="off"' : "";
