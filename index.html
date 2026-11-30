@@ -2465,7 +2465,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <div id="famOwner" hidden style="margin:6px 0">
         <h3 style="margin:10px 0 4px;font-size:1rem">👨‍👩‍👧 Chiave di famiglia</h3>
         <p class="sub" style="margin:0 0 6px">Aggiungi le email degli account dei tuoi familiari: la loro app userà da sola la tua chiave, senza vederla (passa dal server privato dell'app). Solo queste email possono usarla. Limite: 400 richieste al giorno a persona, 2000 in tutto.</p>
-        <details id="famDet" class="fam-det"><summary id="famSum">👨‍👩‍👧 Familiari</summary><div id="famList"></div><p class="note" style="margin:6px 0 0">Scorri un'email verso sinistra per eliminarla.</p></details>
+        <details id="famDet" class="fam-det"><summary id="famSum">👨‍👩‍👧 Familiari</summary><div id="famUseBox" class="note" style="margin:4px 0 8px"></div><div id="famList"></div><p class="note" style="margin:6px 0 0">Scorri un'email verso sinistra per eliminarla.</p></details>
         <div style="display:flex;gap:8px;margin-top:6px"><input class="field" id="famEmail" type="email" inputmode="email" autocomplete="off" placeholder="email del familiare" style="flex:1;min-width:0"><button class="btn" id="famAdd" type="button" style="width:auto;padding:0 18px">Aggiungi</button></div>
       </div>
       <div class="status" id="apiStatus" aria-live="polite"></div>
@@ -2557,7 +2557,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.01 (foto dei pasti: errore vero di Google e quando si rinnova il limite, più IA gratuite di riserva)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.02 (foto dei pasti: errore vero e quando si rinnova il limite; chi usa la tua chiave AI)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -12542,9 +12542,25 @@ async function renderFam(){ try{
   if(!$("famOwner").hidden){ if(!famDoc) famDoc=(await store.getDoc("familyAi"))||{emails:[]}; const box=$("famList"); box.innerHTML="";
     const L=famDoc.emails||[]; if(!L.length) box.appendChild(el("p","note","Nessun familiare: nessuno oltre a te usa la tua chiave."));
     $("famSum").textContent=`👨‍👩‍👧 Familiari (${L.length})`;
+    famUseRender(L);
     L.forEach(em=>{ const r=el("div","pline fam-row"); r.append(el("span","ic","👤"),el("span",null,em));
       box.appendChild(makeSwipe(r,()=>{ famSet(L.filter(e=>e!==em)); actionToast("Tolto "+em+": non può più usare la tua chiave","Annulla",()=>famSet([...((famDoc&&famDoc.emails)||[]),em])); },em)); }); }
 }catch(e){ console.warn("famiglia",e); } }
+/* v5.01: chi consuma la chiave. Tu = richieste di questo telefono (hf:aiSpend); familiari = contati dal server (hf-ai, {stats:true}) */
+async function famUseRender(L){ const box=$("famUseBox"); if(!box) return;
+  const eur=u=>"€ "+((+u||0)*0.93).toFixed(2).replace(".",","), mk=new Date().toISOString().slice(0,7);
+  let a={}; try{ a=JSON.parse(localStorage.getItem("hf:aiSpend")||"{}")||{}; }catch{} const me=a[mk]||{n:0,usd:0};
+  const rows=[`<b>Chi usa la tua chiave questo mese</b>`,`👤 Tu (questo telefono): ${me.n} richieste · circa ${eur(me.usd)}`];
+  box.innerHTML=rows.join("<br>")+(L.length? "<br><span class='sub'>Familiari: carico…</span>" : "");
+  if(!L.length) return;
+  try{ let tok=""; try{ const x=JSON.parse(localStorage.getItem("hf-sb-auth")||"null"); tok=(x&&(x.access_token||(x.currentSession&&x.currentSession.access_token)))||""; }catch{}
+    const res=await fetch("https://glwllwwcyguxtamoeuqb.supabase.co/functions/v1/hf-ai",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+tok,"apikey":"sb_publishable_Q_pka4c-1DIjwDMqDqUt3w_oRDqf8Ma"},body:JSON.stringify({stats:true})});
+    const d=await res.json().catch(()=>null);
+    if(!res.ok||!d||!Array.isArray(d.list)) throw 0;
+    d.list.forEach(f=>rows.push(`👤 ${esc(f.email)}: oggi ${f.today} · mese ${f.month} richieste · circa ${eur(f.usd)}`));
+    rows.push("<span class='sub'>Limite: 400 richieste al giorno a familiare, 2000 in tutto. I conteggi dei familiari partono dal 30 novembre 2026.</span>");
+    box.innerHTML=rows.join("<br>");
+  }catch(e){ box.innerHTML=rows.join("<br>")+"<br><span class='sub'>Familiari: i conteggi non sono ancora disponibili.</span>"; } }
 $("famGo").onclick=()=>famConnect(false);
 try{ $("famDet").open=localStorage.getItem("hf:famOpen")!=="0"; }catch{}
 $("famDet").addEventListener("toggle",()=>{ try{ localStorage.setItem("hf:famOpen",$("famDet").open?"1":"0"); }catch{} });
