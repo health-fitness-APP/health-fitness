@@ -2563,7 +2563,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.09 (se Google blocca la chiave, dieta, coach e tutte le altre richieste passano alle AI gratuite)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.10 (il coach mostra e applica sempre le modifiche alla scheda; se arrivano incomplete lo dice)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -3065,6 +3065,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
     return pool.sort((a,b)=>(parseFloat((a.match(/(\d+(?:\.\d+)?)/)||[0,9])[1])-parseFloat((b.match(/(\d+(?:\.\d+)?)/)||[0,9])[1]))||(/lite/.test(b)-/lite/.test(a))).slice(0,2);
   }
   const GROQ="https://api.groq.com/openai/v1";
+  const RES_MAXTOK=8192;   // v5.10: risposte lunghe (scheda completa del coach) con le AI di riserva
   async function groqOnce(contents,json,opts){
     const gk=LS("groqKey"); if(!gk) throw {code:"no_groq"};
     const hasImg=contents.some(c=>c.parts.some(p=>p.inline_data));
@@ -3102,7 +3103,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
   }
   async function orBatch(list,contents,json,opts,k){
     const ts=Date.now(), ctl=new AbortController(), t=setTimeout(()=>ctl.abort(),25000);
-    const body={models:list.slice(0,3),messages:toOpenAI(contents),temperature:json?0.3:0.7,max_tokens:opts.maxTokens||2048};
+    const body={models:list.slice(0,3),messages:toOpenAI(contents),temperature:json?0.3:0.7,max_tokens:opts.maxTokens||RES_MAXTOK};   // v5.10: 2048 troncava la riga SCHEDA del coach
     try{ const res=await fetch(`${OR}/chat/completions`,{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+k,"X-Title":"HealthFit"},body:JSON.stringify(body),signal:ctl.signal});
       const d=await res.json().catch(()=>null); clearTimeout(t);
       const used=(d&&d.model)||list[0], name="or "+String(used).split("/").pop().replace(":free","");
@@ -3130,10 +3131,12 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       const txt=c.parts.filter(p=>p.text!=null).map(p=>p.text).join("\n"), imgs=c.parts.filter(p=>p.inline_data);
       if(!imgs.length) return {role,content:txt};
       return {role,content:[{type:"text",text:txt},...imgs.map(p=>({type:"image_url",image_url:{url:`data:${p.inline_data.mime_type};base64,${p.inline_data.data}`}}))]}; });
-    const body=(rf)=>JSON.stringify({model,messages,temperature:json?0.3:0.7,max_tokens:opts.maxTokens||2048,...(rf?{response_format:{type:"json_object"}}:{})});
+    let mtok=opts.maxTokens||RES_MAXTOK;   // v5.10: 2048 troncava la riga SCHEDA del coach
+    const body=(rf)=>JSON.stringify({model,messages,temperature:json?0.3:0.7,max_tokens:mtok,...(rf?{response_format:{type:"json_object"}}:{})});
     const ctl=new AbortController(), t=setTimeout(()=>ctl.abort(),20000); const ts=Date.now();
     const go=async rf=>{ const res=await fetch(`${GROQ}/chat/completions`,{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+gk},body:body(rf),signal:ctl.signal}); const d=await res.json().catch(()=>null); return {res,d}; };
     try{ let {res,d}=await go(json);
+      if(!res.ok&&(res.status===413||(res.status===400&&/max_tokens|max_completion/i.test((d&&d.error&&d.error.message)||"")))&&mtok>2048){ mtok=Math.max(2048,Math.floor(mtok/2)); ({res,d}=await go(json)); if(!res.ok&&res.status===413&&mtok>2048){ mtok=2048; ({res,d}=await go(json)); } }   // limite di token al minuto di Groq: riprovo con meno
       if(!res.ok&&json&&res.status===400){ ({res,d}=await go(false)); }
       clearTimeout(t);
       if(!res.ok){ window.HF_TRACE.push({m:"groq "+model.split("/").pop(),ms:Date.now()-ts,ok:false,code:"groq_"+res.status,msg:(d&&d.error&&d.error.message)||""}); throw {code:res.status===429?"rate_limited":"groq_"+res.status,message:(d&&d.error&&d.error.message)||""}; }
@@ -10118,6 +10121,10 @@ function proposalCard(turn){
   no.onclick=()=>{ pr.status="rejected"; save("coach",chat); renderChat(); };
   row.append(ok,no); box.appendChild(row); return box;
 }
+function looseJSON(t){   // v5.10: le AI di riserva a volte mettono ```json, testo o virgole in più intorno al JSON
+  t=String(t||"").replace(/```(?:json)?/gi,"").trim(); try{ return JSON.parse(t); }catch{}
+  const i=t.indexOf("{"), j=t.lastIndexOf("}"); if(i<0||j<=i) return null; t=t.slice(i,j+1);
+  try{ return JSON.parse(t); }catch{} try{ return JSON.parse(t.replace(/,\s*([}\]])/g,"$1")); }catch{} return null; }
 function splitReply(text){
   const mem=[]; let giorni=null; text=String(text||"");
   text=text.replace(/<<RICORDA\s*([\s\S]*?)>>/g,(m0,t)=>{ t=t.trim().replace(/^["“']|["”']$/g,"").trim(); if(t) mem.push(t.slice(0,240)); return ""; });
@@ -10127,8 +10134,9 @@ function splitReply(text){
   const visible= cut.length? text.slice(0,Math.min(...cut)).trim() : text;
   let changes=null, sched=null;
   if(ip>=0){ const m=text.slice(ip).match(/<<PROFILO\s*([\s\S]*?)>>/); if(m){ try{ changes=cleanChanges(JSON.parse(m[1])); }catch{} } }
-  if(is>=0){ const rest=text.slice(is+8), end=rest.lastIndexOf(">>"); if(end>0){ try{ sched=cleanSched(JSON.parse(rest.slice(0,end).trim())); }catch{} } }
-  return {visible,changes,sched,mem,giorni,giorno};
+  let schedBad=false;
+  if(is>=0){ const rest=text.slice(is+8), end=rest.lastIndexOf(">>"); sched=cleanSched(looseJSON(end>0? rest.slice(0,end) : rest)); schedBad=!sched; }   // v5.10: riga SCHEDA tagliata o scritta male → lo dico invece di un messaggio vuoto
+  return {visible,changes,sched,mem,giorni,giorno,schedBad};
 }
 function cleanSched(o){
   if(!o||!o.program||!Array.isArray(o.program.days)||!o.program.days.length) return null;
@@ -10302,10 +10310,15 @@ $("chatSend").onclick=async()=>{
       bub.textContent=sp.visible+"\n\n⏳ Applico la modifica alla scheda…";
       try{ const fx=await sample([...msgs,{role:"assistant",content:res.text},{role:"user",content:"Hai scritto di aver cambiato la scheda ma manca la riga <<SCHEDA ...>>: senza quella riga nell'app non cambia niente. Scrivi ADESSO solo la riga <<SCHEDA {...}>> completa (tutti i giorni) con le modifiche che hai descritto, nient'altro."}],{cache:false});
         const sp2=splitReply((fx&&fx.text)||""); if(sp2.sched) sp.sched=sp2.sched; }catch(e){ console.warn("scheda mancante",e); } }
+    // v5.10: la riga SCHEDA c'è ma è tagliata o non si legge (succedeva con le AI di riserva): la richiedo una volta, più compatta
+    if(sp.schedBad&&!sp.sched){
+      bub.textContent=(sp.visible? sp.visible+"\n\n" : "")+"⏳ La modifica alla scheda è arrivata incompleta: la richiedo…";
+      try{ const fx=await sample([...msgs,{role:"assistant",content:res.text.slice(0,4000)},{role:"user",content:"La riga <<SCHEDA ...>> è arrivata tagliata o con JSON non valido: nell'app non è cambiato niente. Scrivi ADESSO solo la riga <<SCHEDA {...}>> completa e valida (tutti i giorni, JSON su una riga, senza \"tip\" e senza testo prima o dopo), con le modifiche che volevi fare."}],{cache:false});
+        const sp2=splitReply((fx&&fx.text)||""); if(sp2.sched){ sp.sched=sp2.sched; sp.schedBad=false; } }catch(e){ console.warn("scheda incompleta",e); } }
     if(sp.mem&&sp.mem.length){ chat.mem=chat.mem||[]; sp.mem.forEach(t=>{ if(!chat.mem.some(m=>m.t.toLowerCase()===t.toLowerCase())) chat.mem.push({t,d:todayISO()}); }); chat.mem=chat.mem.slice(-40); }
     if(sp.giorni&&typeof sp.giorni==="object") try{ csApplyGiorni(sp.giorni); }catch(e){ console.warn("giorni",e); }
     const ovDone=[]; (sp.giorno||[]).forEach(o=>{ try{ const t=ovrApply(o); if(t) ovDone.push(t); }catch(e){ console.warn("giorno",e); } }); if(ovDone.length){ try{ renderProgram(); }catch{} }
-    const turn={role:"assistant",d:todayISO(),content:(sp.visible||"Ecco le modifiche:")+(sp.mem&&sp.mem.length? "\n\n📌 Me lo ricordo: "+sp.mem.join(" · ") : "")+(ovDone.length? "\n\n📅 Solo per questa volta (la scheda resta uguale): "+ovDone.join(" · ") : ""),...(sp.changes?{proposal:{changes:sp.changes,status:"pending"}}:{}),...(sp.sched?{sched:{...sp.sched,status:"new"}}:{})};
+    const turn={role:"assistant",d:todayISO(),content:(sp.visible||(sp.sched? "Ecco le modifiche alla scheda:" : (sp.giorno&&sp.giorno.length)||(sp.mem&&sp.mem.length)||sp.changes||sp.giorni? "Fatto:" : "⚠️ Il coach non ha mandato una risposta leggibile."))+(sp.schedBad&&!sp.sched? "\n\n⚠️ Il coach ha provato a cambiare la scheda ma la modifica è arrivata incompleta: la scheda NON è cambiata. Premi di nuovo Invia per riprovare." : (!sp.visible&&!sp.sched&&!(sp.giorno&&sp.giorno.length)&&!sp.changes&&!sp.giorni&&!(sp.mem&&sp.mem.length)? " Nessuna modifica è stata fatta: riprova tra poco." : ""))+(sp.mem&&sp.mem.length? "\n\n📌 Me lo ricordo: "+sp.mem.join(" · ") : "")+(ovDone.length? "\n\n📅 Solo per questa volta (la scheda resta uguale): "+ovDone.join(" · ") : ""),...(sp.changes?{proposal:{changes:sp.changes,status:"pending"}}:{}),...(sp.sched?{sched:{...sp.sched,status:"new"}}:{})};
     chat.turns.push(turn); chat.turns=chat.turns.slice(-30);
     if(turn.sched){ const keep={mode:turn.sched.mode,summary:turn.sched.summary}; applySched(turn); delete turn.sched.program; Object.assign(turn.sched,keep); toast(turn.sched.mode==="user"?"Scheda aggiornata ✓":"Nuova scheda del coach pronta ✓"); }
     save("coach",chat); try{ renderCsMem(); }catch{}
