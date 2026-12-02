@@ -2563,7 +2563,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.11 (le ricette non contano più come cibi in casa: la dieta non le usa, le aggiungi tu al pasto)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.12 (la corsa fatta senza partire dal programma ora segna fatto il giorno del programma)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -5954,6 +5954,7 @@ function renderProgram(){ try{ renderRaceRow(); }catch(e){ console.warn("gara",e
   // palestra: conta qualsiasi seduta salvata quel giorno (il titolo cambia quando la scheda viene rifatta dal coach)
   const isGymTitle=title=>{ const dd=title&&pr.days.find(z=>z&&z.title===title); return !!dd&&dd.kind!=="run"; };
   const doneOn=(iso,title)=> Object.keys(pr.runResults||{}).some(k=>k.startsWith(iso+"|")&&pr.days[+k.split("|")[1]]&&pr.days[+k.split("|")[1]].title===title) || tlog.sessions.some(x=>x.date===iso&&(!title||x.title===title||(isGymTitle(title)&&!/corsa|run/i.test(x.source||"")))) || ((hist&&hist.items)||[]).some(x=>x.date===iso&&(!title||x.name===title||(isGymTitle(title)&&/palestra|pesi|forza|weight|strength/i.test(x.name||""))));
+  try{ runAutoLink(); }catch(e){ console.warn("corsa del piano",e); }
   // corse rimandate: fatte in un giorno diverso da quello del piano
   const doneElse={}; Object.entries(pr.runResults||{}).forEach(([k,v])=>{ if(v&&v.on){ const dd=pr.days[+k.split("|")[1]]; (doneElse[v.on]=doneElse[v.on]||[]).push((dd&&dd.runType)||(dd&&dd.title)||"Corsa"); } });
   // corse della settimana (stile elenco allenamenti di corsa)
@@ -6726,7 +6727,7 @@ async function saveWatchResult(o){ if(o&&o.kind==="passive"){ try{ await passive
   const zones=(o.zoneSec||[]).length===5? o.zoneSec.map(x=>Math.round(+x/6)/10) : null;
   const ex0=(hist.items||[]).find(x=>x.date===date&&x.start&&Math.abs((+x.start.slice(0,2)*60+ +x.start.slice(3))-(st.getHours()*60+st.getMinutes()))<=15), wid=ex0? ex0.id : uid(); let plan=null;
   try{ const rf=o.ref, A=rf&&activeProg(), dd=A&&A.pr.days&&A.pr.days[+rf.di];
-    if(dd&&(dd.title||"")===(rf.t||"")){ const pr=A.pr, k=runKey(rf.iso,+rf.di); pr.runResults=pr.runResults||{}; plan=runPlanInfo(dd);
+    if(dd&&(dd.title||"")===(rf.t||"")&&(rf.iso===date||!runPlanOn(A.pr,date)||A.pr.runResults&&A.pr.runResults[runKey(date,runPlanOn(A.pr,date).di)])){ const pr=A.pr, k=runKey(rf.iso,+rf.di); pr.runResults=pr.runResults||{}; plan=runPlanInfo(dd);
       if(!pr.runResults[k]){ const pace=km? paceOf(min,km) : null;
         pr.runResults[k]={km,minutes:min,pace,avgHr:+o.avgHr||null,maxHr:+o.maxHr||null,kcal:Math.round(+o.kcal||0)||null,score:runScore(dd,{km,minutes:min,pace}),at:date,wid,...(rf.iso!==date?{on:date}:{})};
         saveActive(A); } } }catch(e){ console.warn("piano corsa",e); }
@@ -9511,6 +9512,22 @@ function runScore(d,r){ const p=runPlan(d); let parts=[];
   const rps=r.km&&r.minutes? r.minutes*60/r.km : paceSec(r.pace); if(p.ps&&rps) parts.push(Math.abs(rps-p.ps)/p.ps);
   if(!parts.length) return null; return Math.max(0,Math.min(100,Math.round(100-100*parts.reduce((a,b)=>a+b,0)/parts.length*1.6))); }
 function runKey(iso,di){ return iso+"|"+di; }
+/* v5.12: corsa del piano di un giorno (con gli spostamenti della settimana): {di,d} o null */
+function runPlanOn(pr,iso){ if(!pr||!Array.isArray(pr.days)||!pr.weekMap) return null; const wd=new Date(iso+"T12:00:00").getDay(), ov=ovrGet(iso);
+  const L=[]; if(!(ov&&ov.rest)){ const owd= ov&&ov.wd!=null? ov.wd : wd; L.push(pr.weekMap[owd]); } if(pr.extraMap&&pr.extraMap[wd]!=null) L.push(pr.extraMap[wd]);
+  for(const di of L){ const d= di!=null? pr.days[di] : null; if(d&&d.kind==="run") return {di:+di,d}; } return null; }
+/* v5.12: una corsa salvata senza collegamento al piano (partita dall'orologio senza mandarla dal telefono, Samsung/Health Connect,
+   rilevata in automatico) segna fatta la corsa prevista quel giorno, negli ultimi 14 giorni. Una corsa vale per una sola seduta. */
+function runAutoLink(){ const A=activeProg(); if(!A) return false; const pr=A.pr; pr.runResults=pr.runResults||{};
+  const its=((hist&&hist.items)||[]).filter(x=>isRun(x)&&x.date), used=new Set(Object.values(pr.runResults).map(v=>v&&v.wid).filter(Boolean)), onDays=new Set(Object.values(pr.runResults).map(v=>v&&v.on).filter(Boolean));
+  const today=todayISO(); let ch=false;
+  for(let i=0;i<14;i++){ const t=new Date(today+"T12:00:00"); t.setDate(t.getDate()-i); const iso=todayISO(t), pd=runPlanOn(pr,iso); if(!pd) continue;
+    const k=runKey(iso,pd.di); if(pr.runResults[k]||onDays.has(iso)) continue;
+    const c=its.filter(x=>x.date===iso&&!used.has(x.id)).sort((a,b)=>(+b.distance||0)-(+a.distance||0))[0]; if(!c) continue;
+    const km=+c.distance||null, min=+c.minutes||0, pace= km&&min? paceOf(min,km) : (c.pace||null);
+    pr.runResults[k]={km,minutes:min,pace,avgHr:+c.avgHr||null,maxHr:+c.maxHr||null,kcal:Math.round(+c.kcal||0)||null,score:runScore(pd.d,{km,minutes:min,pace}),at:iso,wid:c.id,auto:true};
+    used.add(c.id); ch=true; }
+  if(ch) saveActive(A); return ch; }
 function saveRunResult(a,pr,d,di,iso,r){
   const w=(state.profile&&state.profile.weight)||70, km=+r.km||null, min=+r.minutes||runPlan(d).min||0;
   const pace= km&&min? paceOf(min,km) : (r.pace||null), kcal=+r.kcal|| (km? km*w*1.0 : 7*w*min/60);
