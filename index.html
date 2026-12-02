@@ -251,7 +251,7 @@ nav.tabbar{background:rgba(255,255,255,.35)!important;border:0!important;-webkit
 
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
 .chip{border:1px solid var(--line);background:var(--surface2);border-radius:999px;padding:7px 12px;font-size:.88rem;font-weight:600}
-.chip[aria-pressed="true"]{background:var(--basil);color:var(--basil-ink);border-color:var(--basil)}
+.chip[aria-pressed="true"],.sx-eff .chip.on{background:var(--basil);color:var(--basil-ink);border-color:var(--basil)}
 .mealrow{display:flex;gap:8px;align-items:center;margin-bottom:8px}
 .mealrow input{flex:1}
 
@@ -2563,7 +2563,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.13 (la corsa fatta dal programma resta segnata anche se la scheda o il piano gara cambiano)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.14 (kg consigliati anche quando il coach cambia il nome di un esercizio già fatto; «Com'è andata?» si vede selezionato)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -5614,10 +5614,29 @@ function sameEx(a,b){ const x=exKey(a), y=exKey(b); if(!x||!y) return false; if(
   const strip=t=>t.replace(/\b(bila|manu|macc|cavi|cavo|kett|smit|mult|rack|nel|sul|dal)\b/g,"").replace(/\s+/g," ").trim(); const sx=strip(x), sy=strip(y);
   if(sx===sy&&sx.length>=5){ const eq=t=>(t.match(/\b(bila|manu|macc|cavi|cavo|kett|smit|mult)\b/)||[""])[0]; return !eq(x)||!eq(y)||eq(x)===eq(y); }
   return false; }
-function lastFor(name){
-  for(let i=tlog.sessions.length-1;i>=0;i--){ const ex=(tlog.sessions[i].exercises||[]).find(e=>sameEx(e.name,name)); if(ex) return {date:tlog.sessions[i].date, ex}; } return null; }
-function exHistory(name,max=6){ const out=[];
-  for(let i=tlog.sessions.length-1;i>=0&&out.length<max;i--){ const ex=(tlog.sessions[i].exercises||[]).find(e=>sameEx(e.name,name)); if(ex&&ex.sets&&ex.sets.length) out.push({date:tlog.sessions[i].date,sets:ex.sets}); } return out; }
+/* v5.14: il coach a volte rinomina gli esercizi («Pull-up alla sbarra» → «Trazioni alla sbarra», «Close-grip Bench Press» → «Panca piana presa stretta»,
+   «Rematore con bilanciere presa supina» → «Rematore con bilanciere»): se il nome esatto non è nello storico, si cerca lo stesso esercizio con sinonimi
+   e nome più corto/più lungo (stesso attrezzo), così i kg consigliati e le serie precompilate non spariscono */
+const EX_SYN=[[/\b(pull ?ups?|trazion[ei]( prona| presa prona)?)\b/g,"trazioni"],[/\bchin ?ups?\b/g,"trazioni supin"],[/\bclose grip bench press\b|\bbench press presa stretta\b|\bpanca (piana )?(a )?presa stretta\b|\bpanca stretta\b/g,"pancastretta"],
+  [/\bbench press\b/g,"panca piana"],[/\b(lento avanti|overhead press|shoulder press)\b/g,"military press"],[/\blat (pulldown|machine)\b|\bpulldown\b/g,"lat"],[/\b(bent over )?rows?\b/g,"rematore"],
+  [/\bdips?\b/g,"dip"],[/\bhip thrusts?\b/g,"hipthrust"],[/\bstacco (da terra|regolare)\b|\bdeadlift\b/g,"stacco"],[/\bez\b/g,""]];
+const EX_FILL=/\b(piedi|seduto|seduta|sbarra|terra|panca|rack|nel|sul|dal|presa|classic[oa]|standard|esecuzione|lenta|controllata)\b/g;
+function exLooseKey(n){ let k=" "+exKey(n)+" "; EX_SYN.forEach(([re,v])=>{ k=k.replace(re,v); }); return k.replace(/\s+/g," ").trim(); }
+function looseEx(a,b){ const ka=exLooseKey(a), kb=exLooseKey(b); if(!ka||!kb) return false; if(ka===kb) return true;
+  const eq=t=>(t.match(/\b(bila|manu|macc|cavi|cavo|kett|smit|mult)\b/)||[""])[0], ea=eq(ka), eb=eq(kb); if(ea&&eb&&ea!==eb) return false;
+  const toks=t=>t.replace(EX_FILL," ").split(" ").filter(w=>w&&!/^(bila|manu|macc|cavi|cavo|kett|smit|mult)$/.test(w)), ta=toks(ka), tb=toks(kb);
+  if(!ta.length||!tb.length) return false; if(ta.join(" ")===tb.join(" ")) return true;
+  const [s,l]= ta.length<=tb.length? [ta,tb] : [tb,ta]; if(s.length<2&&!/^(trazioni|pancastretta|hipthrust|stacco|dip|lat|rematore)$/.test(s[0]||"")) return false;
+  /* la variante più corta deve stare tutta nella più lunga (stesso movimento): «rematore» ⊂ «rematore presa supina», ma non «curl» ⊂ «curl martello» */
+  if(!s.every(w=>l.includes(w))) return false; const extra=l.filter(w=>!s.includes(w)); return extra.length<=2&&!extra.some(w=>/martello|inclinat|declinat|frontal|lateral|bulgar|rumeno|sumo|singol|una|gamba|braccio|curl|croci|alzat|french|front/.test(w)); }
+const exMatchC={};
+function exMatcher(name){ const k=String(name||"")+"|"+tlog.sessions.length; if(exMatchC[k]) return exMatchC[k];
+  const strict=e=>sameEx(e.name,name), any=tlog.sessions.some(s=>(s.exercises||[]).some(e=>strict(e)&&e.sets&&e.sets.length));
+  return exMatchC[k]= any? strict : (e=>looseEx(e.name,name)); }
+function lastFor(name){ const m=exMatcher(name);
+  for(let i=tlog.sessions.length-1;i>=0;i--){ const ex=(tlog.sessions[i].exercises||[]).find(m); if(ex) return {date:tlog.sessions[i].date, ex}; } return null; }
+function exHistory(name,max=6){ const out=[], m=exMatcher(name);
+  for(let i=tlog.sessions.length-1;i>=0&&out.length<max;i--){ const ex=(tlog.sessions[i].exercises||[]).find(m); if(ex&&ex.sets&&ex.sets.length) out.push({date:tlog.sessions[i].date,sets:ex.sets}); } return out; }
 function lastText(name){ const l=lastFor(name); if(!l) return "";
   const sets=(l.ex.sets||[]).map(s=>s.text? s.text : (s.kg? (s.vest?"🦺":"")+fmt(s.kg)+" kg × ":"")+(s.reps||"?")).join(", ");
   return "Ultima volta ("+new Date(l.date+"T12:00:00").toLocaleDateString("it-IT",{day:"numeric",month:"short"})+"): "+sets; }
@@ -5680,8 +5699,8 @@ function progBase(x){
   if(x.detail&&!x.sets) return null;
   { const c=cmbPlan(x); if(c) return {kind:"hold",text:c.prog}; }
   if(isTimed(x)) return null;
-  const n=String(x.name||"").toLowerCase().trim(), hist2=[];
-  for(let i=tlog.sessions.length-1;i>=0&&hist2.length<3;i--){ const ex=(tlog.sessions[i].exercises||[]).find(e=>sameEx(e.name,x.name)); if(ex&&ex.sets&&ex.sets.length&&!ex.sets[0].text) hist2.push({date:tlog.sessions[i].date,sets:ex.sets,eff:ex.eff||""}); }
+  const n=String(x.name||"").toLowerCase().trim(), hist2=[], exm=exMatcher(x.name);
+  for(let i=tlog.sessions.length-1;i>=0&&hist2.length<3;i--){ const ex=(tlog.sessions[i].exercises||[]).find(exm); if(ex&&ex.sets&&ex.sets.length&&!ex.sets[0].text) hist2.push({date:tlog.sessions[i].date,sets:ex.sets,eff:ex.eff||""}); }
   if(!hist2.length) return {kind:"new",text: isBodyweight({name:x.name,equip:x.equip||exEquip(x)})? "Prima volta: a corpo libero, niente pesi. Fai le ripetizioni indicate con la tecnica giusta, lasciandone 1-2 di margine." : "Prima volta: scegli un peso che ti lasci 1-2 ripetizioni di margine a fine serie."};
   const rr=repRange(x.reps)||[8,12], [lo,hi]=rr, last=hist2[0], kgs=last.sets.map(s=>+s.kg||0), top=Math.max(...kgs);
   const target=+x.sets||last.sets.length, work=last.sets.filter(s=>(+s.kg||0)===top), reps=work.map(s=>+s.reps||0);
@@ -9739,6 +9758,9 @@ function openLogger(a,di){
             const reps= timed? String(x.reps).trim() : (pg&&pg.kind==="cap"&&pg.reps? pg.reps : pg&&pg.kind==="up"&&rr? rr[0] : (ls&&ls.reps? ls.reps : firstNum(x.reps))); return {kg, reps, done:false}; })};
       })};
   }
+  /* v5.14: allenamento già aperto prima della correzione dei nomi: gli esercizi rimasti senza kg (consiglio «Prima volta») riprendono il consiglio dallo storico */
+  else { try{ (logCtx.exercises||[]).forEach(x=>{ if(!x||x.cardio||x.cmb||x.timed||x.custom||(x.sets||[]).some(z=>z.done)) return; if(x.prog&&x.prog.kind!=="new") return;
+    if((x.sets||[]).some(z=>z.kg!==""&&z.kg!=null)) return; const pg=liveProg(x); if(!pg||pg.kind==="new") return; applyProg(x); }); }catch(e){ console.warn("kg",e); } }
   resumeSession(); $("logTitle").textContent=logCtx.title; $("logNotes").value=logCtx.notes||""; saveLive(); go("sessione"); renderLogger(); startSesTimer();
 }
 /* allenamento in corso: cronometro, recupero, salvataggio automatico della bozza */
@@ -9986,7 +10008,7 @@ function renderLogger(){ try{ setTimeout(renderSesCoach,0); }catch{}
       body.appendChild(rw);
     });
     if(all&&!x.cardio&&!x.timed){ const ef=el("div","chips sx-eff"); ef.appendChild(el("span","note","Com'è andata? ")); ef.style.margin="8px 0";
-      [["e","😌 Facile"],["g","👍 Giusto"],["h","🥵 Al limite"]].forEach(([k,l])=>{ const b=el("button","chip"+(x.eff===k?" on":""),l); b.type="button"; b.onclick=()=>{ x.eff= x.eff===k? "" : k; saveLive(); renderLogger(); }; ef.appendChild(b); });
+      [["e","😌 Facile"],["g","👍 Giusto"],["h","🥵 Al limite"]].forEach(([k,l])=>{ const b=el("button","chip"+(x.eff===k?" on":""),(x.eff===k?"✓ ":"")+l); b.type="button"; b.setAttribute("aria-pressed",x.eff===k?"true":"false"); b.onclick=()=>{ x.eff= x.eff===k? "" : k; saveLive(); renderLogger(); if(x.eff) toast("Segnato: "+l.replace(/^\S+\s/,"")+". Ne tengo conto per i kg della prossima volta"); }; ef.appendChild(b); });
       body.appendChild(ef); }
     if(!x.cardio){ const add=el("button","sx-add","+ Aggiungi una serie"); add.type="button"; add.onclick=()=>{ const l=x.sets[x.sets.length-1]||{}; x.sets.push({kg:l.kg||"",reps:l.reps||"",done:false}); saveLive(); renderLogger(); }; body.appendChild(add); }
     card.appendChild(body); box.appendChild(card);
