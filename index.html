@@ -2563,7 +2563,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.14 (kg consigliati anche quando il coach cambia il nome di un esercizio già fatto; «Com'è andata?» si vede selezionato)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.15 (all'apertura il Diario mostra subito le calorie: la sincronizzazione col cloud continua in sottofondo)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -3419,7 +3419,7 @@ async function initSync(){
     if(SY.user){ const own=localStorage.getItem("hf:syncOwner");
       if(!own){ localStorage.setItem("hf:syncOwner",SY.user.id); localStorage.setItem("hf:syncOwnerEmail",SY.user.email||""); }
       else if(own!==SY.user.id){ try{ await SY.client.auth.signOut(); }catch{} SY.user=null; return true; } }
-    if(SY.user){ await Promise.race([pull(),new Promise((_,r)=>setTimeout(()=>r(new Error("timeout")),10000))]); }
+    if(SY.user){ SY.bootN=await Promise.race([pull(),new Promise((_,r)=>setTimeout(()=>r(new Error("timeout")),10000))]); }
     return true;
   }catch(e){ console.warn("sync",e); SY.err=e; return false; }
 }
@@ -13867,6 +13867,8 @@ async function fmTap(){ const sub=$("fmRowSub"); if(!SY.user){ toast("Prima acce
   else if(!r0.skip) toast("Non riesco a leggere Family Manager ora: riprova tra poco");
   renderFmRow(); }
 function fmStop(){ localStorage.removeItem("hf:fmOn"); localStorage.removeItem("hf:fmAt"); pantry.items=pantry.items.filter(i=>i.src!=="fm"); savePantry(); renderPantry(); toast("Dispensa di Family Manager tolta da HealthFit"); }
+/* v5.15: i lavori rimandati di loadAll partono una volta sola anche se loadAll gira due volte di fila (avvio veloce + dopo la sincronizzazione) */
+const pendT={}; function onceT(k,fn,ms){ if(pendT[k]) return; pendT[k]=setTimeout(()=>{ pendT[k]=0; fn(); },ms); }
 async function loadAll(){
   const agd=await store.getDoc("actGoals"); if(agd&&agd.steps) actG=agd;
   const hl=await store.getDoc("homeLayout"); applyHomeOrder(hl&&hl.order);
@@ -13874,22 +13876,22 @@ async function loadAll(){
   try{ const sh=await store.getDoc("shoes"); if(sh&&Array.isArray(sh.list)) shoes=sh; }catch{}
   try{ const ro=await store.getDoc("routes"); if(ro&&Array.isArray(ro.list)) routes=ro; }catch{}
   try{ const rz=await store.getDoc("rests"); if(rz&&Array.isArray(rz.list)) rests=rz; renderRsRow(); }catch{}
-  setTimeout(()=>{ notifSchedule().catch(()=>{}); },8000);
+  onceT("notif",()=>{ notifSchedule().catch(()=>{}); },8000);
   try{ const bp0=await store.getDoc("bphotos"); if(bp0&&Array.isArray(bp0.list)) bphotos=bp0; }catch{}
   try{ const pn0=await store.getDoc("pains"); if(pn0&&Array.isArray(pn0.list)) pains=pn0; }catch{}
   try{ const gd=await store.getDoc("gels"); if(gd&&Array.isArray(gd.list)) gels=gd; }catch{}
   try{ const wr=await store.getDoc("weekReview"); if(wr&&wr.from) weekRev=wr; }catch{}
-  setTimeout(()=>{ autoBackup(false).catch(()=>{}); try{ renderBkAuto(); }catch{} },20000);
-  try{ const re=await store.getDoc("runEvals"); if(re&&Array.isArray(re.list)) runEvals=re; setTimeout(()=>{ runEvalBackfill(); },4000); }catch{}
+  onceT("bk",()=>{ autoBackup(false).catch(()=>{}); try{ renderBkAuto(); }catch{} },20000);
+  try{ const re=await store.getDoc("runEvals"); if(re&&Array.isArray(re.list)) runEvals=re; onceT("reb",()=>{ runEvalBackfill(); },4000); }catch{}
   try{ const c0=await store.getDoc("coachSetup"); if(c0&&Array.isArray(c0.sports)) cs=c0; }catch{}
   try{ const ov=await store.getDoc("dayOvr"); if(ov&&typeof ov==="object") dayOvr=ov; if(ovrClean()) save("dayOvr",dayOvr); }catch{}
-  try{ race=await store.getDoc("race"); if(raceRepair()&&race.plan&&race.applied===mondayOf(todayISO())) setTimeout(()=>{ try{ applyRaceWeek(false); }catch(e){ console.warn("gara",e); } },1500); if(race&&race.plan&&race.applied!==mondayOf(todayISO())) setTimeout(async()=>{ try{ if((race.adapt||"auto")!=="off") await raceWeeklyAdapt(false); applyRaceWeek(false); }catch{} },2500); }catch{}
+  try{ race=await store.getDoc("race"); if(raceRepair()&&race.plan&&race.applied===mondayOf(todayISO())) onceT("rw",()=>{ try{ applyRaceWeek(false); }catch(e){ console.warn("gara",e); } },1500); if(race&&race.plan&&race.applied!==mondayOf(todayISO())) onceT("ra",async()=>{ try{ if(race&&race.plan&&race.applied!==mondayOf(todayISO())){ if((race.adapt||"auto")!=="off") await raceWeeklyAdapt(false); applyRaceWeek(false); } }catch{} },2500); }catch{}
   try{ uiOrder=(await store.getDoc("uiOrder"))||{}; initReorder(); }catch(e){ console.warn("ordine",e); }
   const fd=await store.getDoc("foods"); foods={favs:(fd&&fd.favs)||[],recents:(fd&&fd.recents)||[],saved:(fd&&fd.saved)||[],barcodes:(fd&&fd.barcodes)||{},custom:(fd&&fd.custom)||[]};
   const [p,diet,prog,ch]=await Promise.all([store.getDoc("profile"),store.getDoc("diet"),store.getDoc("program"),store.getDoc("coach")]);
   if(ch&&Array.isArray(ch.turns)) chat=ch;
   const bd=await store.getDoc("body"); if(bd&&Array.isArray(bd.entries)) body=bd; bodyLoaded=true;
-  setTimeout(()=>{ bodyRecover(false).catch(e=>console.warn("recupero misure",e)); },1500);
+  onceT("br",()=>{ bodyRecover(false).catch(e=>console.warn("recupero misure",e)); },1500);
   uploaded=await store.getDoc("dietUploaded");
   const hh=await store.getDoc("workoutHistory"); if(hh&&Array.isArray(hh.items)) hist=hh; else await backfillHistory();
   const pn=await store.getDoc("pantry"); if(pn&&Array.isArray(pn.items)) pantry={items:pn.items,batches:pn.batches||[],staples:pn.staples||[],outToday:pn.outToday||null,noHave:Array.isArray(pn.noHave)?pn.noHave:[]};
@@ -13905,9 +13907,16 @@ async function loadAll(){
 (async()=>{
   try{ history.replaceState({v:"diario"},""); }catch{}
   try{ const lv=JSON.parse(localStorage.getItem("hf:live")||"null"); if(lv&&lv.live&&Date.now()-lv.startedAt<8*3600e3){ logCtx=lv; startSesTimer(); } else localStorage.removeItem("hf:live"); }catch{}
-  await initSync(); renderSync(); setTimeout(()=>famAuto(),1500);
+  /* v5.15: prima il Diario coi dati già salvati sul telefono (subito), poi la sincronizzazione col cloud in sottofondo.
+     Prima l'app aspettava di scaricare TUTTI i dati dal cloud (fino a 10 s) prima di mostrare le calorie. */
+  const syncP=initSync().then(()=>{ renderSync(); setTimeout(()=>famAuto(),1500); }).catch(e=>console.warn("sync",e));
+  const fastBoot=!!localStorage.getItem("diario:profile");
   try{ if(window.claude){ sample=await claude.use("sample"); if(sample){ const lim=await sample.limits().catch(()=>null); imgLimits=(lim&&lim.images)||null; } } }catch{}
+  if(!fastBoot) await syncP;   // telefono nuovo o dati cancellati: servono prima i dati del cloud
   await loadAll(); setTimeout(()=>voiceImport(),2500); setTimeout(()=>fmImport(),4000);
+  if(fastBoot) syncP.then(async()=>{ if(!SY.bootN) return; SY.bootN=0;   // arrivato qualcosa di nuovo da un altro dispositivo: aggiorno senza cambiare pagina
+    try{ const keepView=view, keepMeal=mealPageId, keepWd=progOpenWd; await loadAll(); mealPageId=keepMeal; progOpenWd=keepWd; if(view!==keepView) go(keepView,true); renderAll();
+      if(view==="giorno") renderDayPage(); if(view==="pasto") renderMealPage(); }catch(e){ console.warn("dopo sync",e); } });
   try{ const w=JSON.parse(sessionStorage.getItem("hf:where")||"null");
     if(w&&Date.now()-w.at<30*60e3&&w.v&&w.v!=="diario"&&w.v!=="sessione"){
       if(w.date&&w.date!==state.date&&w.date<=todayISO()){ state.date=w.date; await loadDay(); }
