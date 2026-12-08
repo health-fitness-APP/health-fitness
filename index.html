@@ -2565,7 +2565,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.25 (carrucola alta e bassa tra i tuoi attrezzi; «Da comprare» con 11 voci in ordine: le prime 5 consigliate subito, le altre solo quando servono)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.26 (attrezzatura completa: «Da comprare» in ordine di necessità con a cosa serve, video e dove comprarlo)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -12730,10 +12730,10 @@ const EQ_INFO={
 function eqInfo(n){ return EQ_INFO[n]||null; }
 function eqVideo(q){ return "https://www.youtube.com/results?search_query="+encodeURIComponent(q); }
 function eqHowSheet(n,bought){ const I=eqInfo(n); if(!I) return; let ov=$("strOv"); if(!ov){ ov=el("div","str-ov"); ov.id="strOv"; document.body.appendChild(ov); }
-  ov.innerHTML=`<div class="str-in" style="text-align:left"><p class="str-c"></p><h2 class="str-n" style="text-align:left"></h2><p class="str-tip" style="text-align:left"></p><ol class="eqhow" style="margin:8px 0 0 18px;padding:0;line-height:1.45"></ol><p style="margin:12px 0 0"><a class="gd-donelink" target="_blank" rel="noopener">▶ Guarda il video</a></p><div class="str-b" style="flex-wrap:wrap;margin-top:16px"></div></div>`;
+  ov.innerHTML=`<div class="str-in" style="text-align:left"><p class="str-c"></p><h2 class="str-n" style="text-align:left"></h2><p class="str-tip" style="text-align:left"></p><ol class="eqhow" style="margin:8px 0 0 18px;padding:0;line-height:1.45"></ol><p style="margin:12px 0 0"><a class="gd-donelink eqv" target="_blank" rel="noopener">▶ Guarda il video</a></p><p class="eqbuy" style="margin:8px 0 0"><a class="gd-donelink" target="_blank" rel="noopener">🛒 Vedi dove comprarlo</a></p><div class="str-b" style="flex-wrap:wrap;margin-top:16px"></div></div>`;
   ov.querySelector(".str-c").textContent= bought? "Comprato: ecco come lo usi" : "Da comprare";
   ov.querySelector(".str-n").textContent= n+(I.use? " → "+I.use : ""); ov.querySelector(".str-tip").textContent=I.why;
-  const ol=ov.querySelector(".eqhow"); I.how.forEach(t=>ol.appendChild(el("li",null,t))); ov.querySelector("a").href=eqVideo(I.vq);
+  const ol=ov.querySelector(".eqhow"); I.how.forEach(t=>ol.appendChild(el("li",null,t))); ov.querySelector("a.eqv").href=eqVideo(I.vq); const bl=ov.querySelector(".eqbuy"); if(bought) bl.remove(); else bl.querySelector("a").href="https://www.amazon.it/s?k="+encodeURIComponent(n+(EQ_INFO[n]&&EQ_INFO[n].d? " "+EQ_INFO[n].d : ""));
   const bx=ov.querySelector(".str-b"), ok=el("button","btn ghost","Ho capito"); ok.type="button"; ok.onclick=()=>{ ov.hidden=true; }; bx.appendChild(ok);
   if(bought&&I.use&&sample&&activeProg()){ const re=el("button","btn","Mettilo nella scheda"); re.type="button"; re.onclick=async()=>{ ov.hidden=true; if(!confirm("Il coach rifà la scheda usando "+n+" AL POSTO di un esercizio (stessi esercizi e serie, stesso carico con la corsa). Continuo?")) return; try{ go("allenamento"); setW("chat"); window.__csNoConfirm=true; await $("csGen").onclick(); }catch(e){ console.warn("scheda",e); } finally{ window.__csNoConfirm=false; } }; bx.appendChild(re); }
   ov.hidden=false; }
