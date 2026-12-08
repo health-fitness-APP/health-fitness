@@ -2563,7 +2563,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.16 (attrezzatura di casa già segnata nel profilo: manubri regolabili, panca regolabile, minibands, tappetino, foam roller, sbarra per trazioni e gilet zavorrato)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.17 (attrezzatura di casa completa già segnata nel profilo: aggiunti bilanciere con dischi, rack per squat e cavigliere zavorrate)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -13902,6 +13902,11 @@ async function loadAll(){
     ["Manubri","Panca regolabile","Sbarra per trazioni","Tappetino","Gilet zavorrato"].forEach(n=>{ if(!e.items.includes(n)) e.items.push(n); });
     const oth=String(e.other||"").split(/,\s*/).filter(Boolean); ["Manubri regolabili","Minibands","Foam roller"].forEach(n=>{ if(!oth.some(x=>x.toLowerCase()===n.toLowerCase())) oth.push(n); }); e.other=oth.join(", ");
     p.eqSeed1=1; save("profile",p); }catch(e){ console.warn("attrezzatura",e); } }
+  /* v5.17: il resto dell'attrezzatura di casa (bilanciere con dischi, rack, cavigliere), una volta sola: aggiunge senza togliere niente */
+  if(p&&!p.eqSeed2){ try{ const e=p.equipment=p.equipment||{items:[],other:""}; e.items=Array.isArray(e.items)?e.items:[];
+    ["Bilanciere","Dischi","Rack / gabbia squat"].forEach(n=>{ if(!e.items.includes(n)) e.items.push(n); });
+    const oth=String(e.other||"").split(/,\s*/).filter(Boolean); ["Cavigliere zavorrate"].forEach(n=>{ if(!oth.some(x=>x.toLowerCase()===n.toLowerCase())) oth.push(n); }); e.other=oth.join(", ");
+    p.eqSeed2=1; save("profile",p); }catch(e){ console.warn("attrezzatura",e); } }
   state.profile=p; state.diet=diet; state.program=prog;
   if(prog&&prog.settings){ $("pDays").value=prog.settings.days; $("pPlace").value=prog.settings.place; $("pLevel").value=prog.settings.level; $("pNotes").value=prog.settings.notes||""; $("pGoal").value=prog.settings.spec||""; }
   await loadDay();
