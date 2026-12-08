@@ -2270,7 +2270,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
   <div id="eqGroups" class="eqlist"></div>
   <div id="eqLim" class="card" style="margin-top:14px"></div>
   <div id="eqWish" class="card" style="margin-top:14px"></div>
-  <label class="lab" style="margin:14px 2px 0">Altro (facoltativo)<input class="field" id="eqOther" placeholder="Es. landmine, glute ham raise, manubri fino a 30 kg"></label>
+  <label class="lab" style="margin:14px 2px 0">Altri attrezzi che hai, separati da virgola (si vedono anche in «Selezionate»)<input class="field" id="eqOther" placeholder="Es. landmine, glute ham raise, manubri fino a 30 kg"></label>
   <div class="eqbar" id="eqBar"><div class="th" id="eqThumbs"></div><span id="eqBarN">0 selezionate</span><button class="btn" id="eqDone" type="button">Fatto</button></div>
 </main>
 
@@ -2564,7 +2564,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.18 (in Attrezzatura c'è l'elenco «Da comprare»: tocca «Comprato» e l'attrezzo passa tra quelli che hai)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.19 (in Attrezzatura → «Selezionate» si vedono anche gli attrezzi scritti a mano, come minibands e foam roller)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -12631,14 +12631,19 @@ function renderEquip(){
   const sel=draft.equipment.items, n=sel.length+(draft.equipment.other? draft.equipment.other.split(/,\s*/).filter(Boolean).length : 0);
   $("eqCount").textContent= n? `${n} ${n===1?"selezionata":"selezionate"}` : "Nessuna selezionata";
   const tabs=["Frequenti",...Object.keys(EQUIP),"Selezionate"], tb=$("eqTabs"); tb.innerHTML="";
-  tabs.forEach(t=>{ const b=el("button",null,t+(t==="Selezionate"&&sel.length?` (${sel.length})`:"")); b.type="button"; b.setAttribute("role","tab"); b.setAttribute("aria-selected",t===eqTab); b.onclick=()=>{ eqTab=t; renderEquip(); }; tb.appendChild(b); });
+  tabs.forEach(t=>{ const b=el("button",null,t+(t==="Selezionate"&&n?` (${n})`:"")); b.type="button"; b.setAttribute("role","tab"); b.setAttribute("aria-selected",t===eqTab); b.onclick=()=>{ eqTab=t; renderEquip(); }; tb.appendChild(b); });
   const list= eqTab==="Frequenti"? EQ_FREQ : eqTab==="Selezionate"? sel : (EQUIP[eqTab]||[]);
   const box=$("eqGroups"); box.innerHTML="";
-  if(!list.length) box.appendChild(el("p","note","Ancora niente selezionato: scegli dalle altre schede o usa foto e video."));
+  if(!list.length&&!(eqTab==="Selezionate"&&n)) box.appendChild(el("p","note","Ancora niente selezionato: scegli dalle altre schede o usa foto e video."));
   list.forEach(nm=>{ const b=el("button","eqcard"); b.type="button"; b.setAttribute("aria-pressed",sel.includes(nm));
     b.innerHTML=`<b></b>${eqSvg(nm)}<span class="ck">✓</span>`; b.querySelector("b").textContent=nm;
     b.onclick=()=>{ const cur=draft.equipment.items; draft.equipment.items = cur.includes(nm)? cur.filter(x=>x!==nm) : [...cur,nm]; persistEquip(); renderEquip(); };
     box.appendChild(b); });
+  /* v5.19: in «Selezionate» si vedono anche gli attrezzi scritti in «Altro» (tocco = tolto) */
+  if(eqTab==="Selezionate"){ const oth=draft.equipment.other? draft.equipment.other.split(/,\s*/).filter(Boolean):[];
+    oth.forEach(nm=>{ const b=el("button","eqcard"); b.type="button"; b.setAttribute("aria-pressed","true"); b.innerHTML=`<b></b>${eqSvg(nm)}<span class="ck">✓</span>`; b.querySelector("b").textContent=nm;
+      b.onclick=()=>{ draft.equipment.other=oth.filter(x=>x!==nm).join(", "); persistEquip(); renderEquip(); toast(nm+" tolto (lo trovi anche nel campo «Altri attrezzi» in fondo)"); };
+      box.appendChild(b); }); }
   const th=$("eqThumbs"); th.innerHTML=""; sel.slice(0,5).forEach(nm=>{ const s0=el("span"); s0.innerHTML=eqSvg(nm); s0.title=nm; th.appendChild(s0); });
   $("eqBarN").textContent=`${n} ${n===1?"selezionata":"selezionate"}`;
   renderEqLim(); renderEqWish();
