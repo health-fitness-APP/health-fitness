@@ -2563,7 +2563,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.15 (all'apertura il Diario mostra subito le calorie: la sincronizzazione col cloud continua in sottofondo)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.16 (attrezzatura di casa già segnata nel profilo: manubri regolabili, panca regolabile, minibands, tappetino, foam roller, sbarra per trazioni e gilet zavorrato)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -13897,6 +13897,11 @@ async function loadAll(){
   const pn=await store.getDoc("pantry"); if(pn&&Array.isArray(pn.items)) pantry={items:pn.items,batches:pn.batches||[],staples:pn.staples||[],outToday:pn.outToday||null,noHave:Array.isArray(pn.noHave)?pn.noHave:[]};
   imported=await store.getDoc("programImported"); const tl=await store.getDoc("trainingLog"); if(tl&&Array.isArray(tl.sessions)) tlog=tl;
   if(p){ if(p.goal==="rassodare") p.goal="definito"; if(p.goal==="mantenere") p.goal="salute"; if(!GOALS.find(g=>g.id===p.goal)) p.goal=""; if(!p.meals) p.meals=PRESETS["4 pasti"]; }
+  /* v5.16: attrezzatura di casa di Daniele segnata da sola, una volta sola (bandierina nel profilo, vale per tutti i dispositivi): aggiunge senza togliere niente */
+  if(p&&!p.eqSeed1){ try{ const e=p.equipment=p.equipment||{items:[],other:""}; e.items=Array.isArray(e.items)?e.items:[];
+    ["Manubri","Panca regolabile","Sbarra per trazioni","Tappetino","Gilet zavorrato"].forEach(n=>{ if(!e.items.includes(n)) e.items.push(n); });
+    const oth=String(e.other||"").split(/,\s*/).filter(Boolean); ["Manubri regolabili","Minibands","Foam roller"].forEach(n=>{ if(!oth.some(x=>x.toLowerCase()===n.toLowerCase())) oth.push(n); }); e.other=oth.join(", ");
+    p.eqSeed1=1; save("profile",p); }catch(e){ console.warn("attrezzatura",e); } }
   state.profile=p; state.diet=diet; state.program=prog;
   if(prog&&prog.settings){ $("pDays").value=prog.settings.days; $("pPlace").value=prog.settings.place; $("pLevel").value=prog.settings.level; $("pNotes").value=prog.settings.notes||""; $("pGoal").value=prog.settings.spec||""; }
   await loadDay();
