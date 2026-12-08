@@ -2269,6 +2269,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
   <div class="eqtabs" id="eqTabs" role="tablist"></div>
   <div id="eqGroups" class="eqlist"></div>
   <div id="eqLim" class="card" style="margin-top:14px"></div>
+  <div id="eqWish" class="card" style="margin-top:14px"></div>
   <label class="lab" style="margin:14px 2px 0">Altro (facoltativo)<input class="field" id="eqOther" placeholder="Es. landmine, glute ham raise, manubri fino a 30 kg"></label>
   <div class="eqbar" id="eqBar"><div class="th" id="eqThumbs"></div><span id="eqBarN">0 selezionate</span><button class="btn" id="eqDone" type="button">Fatto</button></div>
 </main>
@@ -2563,7 +2564,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.17 (attrezzatura di casa completa già segnata nel profilo: aggiunti bilanciere con dischi, rack per squat e cavigliere zavorrate)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.18 (in Attrezzatura c'è l'elenco «Da comprare»: tocca «Comprato» e l'attrezzo passa tra quelli che hai)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -12584,7 +12585,7 @@ const EQUIP={
 const ALL_EQ=Object.values(EQUIP).flat();
 function equipText(p){ const e=(p&&p.equipment)||{}, mx=e.max||{}; const lim=Object.keys(mx).filter(k=>+mx[k]>0).map(k=>`${k} al massimo ${mx[k]} kg${e.buy&&e.buy[k]&&e.buy[k].a==="no"?" (non può comprarne di più pesanti: progressione con ripetizioni, tempo e varianti)":""}`);
   return [...(e.items||[]), e.other||"", lim.length? "LIMITI DI CASA: "+lim.join("; ") : ""].filter(Boolean).join(", "); }
-function persistEquip(){ if(state.profile){ const o=state.profile.equipment||{}; state.profile.equipment={items:[...draft.equipment.items],other:draft.equipment.other,max:Object.assign({},o.max),buy:Object.assign({},o.buy)}; save("profile",state.profile); } }
+function persistEquip(){ if(state.profile){ const o=state.profile.equipment||{}; state.profile.equipment={items:[...draft.equipment.items],other:draft.equipment.other,max:Object.assign({},o.max),buy:Object.assign({},o.buy)}; if(Array.isArray(o.wish)) state.profile.equipment.wish=o.wish; save("profile",state.profile); } }
 const EQ_FREQ=["Manubri","Bilanciere","Panca piana","Rack / gabbia squat","Lat machine","Cavi / pulley","Smith machine","Leg press","Tapis roulant","Cyclette","Kettlebell","Elastici"];
 const EQ_ICON={
   barbell:'<line x1="6" y1="20" x2="58" y2="20" stroke-width="2.5"/><rect x="12" y="9" width="5" height="22" rx="1.5" fill="currentColor"/><rect x="47" y="9" width="5" height="22" rx="1.5" fill="currentColor"/><rect x="18" y="12" width="3" height="16" rx="1" fill="currentColor"/><rect x="43" y="12" width="3" height="16" rx="1" fill="currentColor"/>',
@@ -12640,7 +12641,7 @@ function renderEquip(){
     box.appendChild(b); });
   const th=$("eqThumbs"); th.innerHTML=""; sel.slice(0,5).forEach(nm=>{ const s0=el("span"); s0.innerHTML=eqSvg(nm); s0.title=nm; th.appendChild(s0); });
   $("eqBarN").textContent=`${n} ${n===1?"selezionata":"selezionate"}`;
-  renderEqLim();
+  renderEqLim(); renderEqWish();
   if(document.activeElement!==$("eqOther")) $("eqOther").value=draft.equipment.other; $("eqPick").hidden=!imgLimits||!sample;
 }
 function renderEqLim(){ const box=$("eqLim"); if(!box||box.contains(document.activeElement)) return; const e=(state.profile&&state.profile.equipment)||{}, mx=e.max||{};
@@ -12650,6 +12651,19 @@ function renderEqLim(){ const box=$("eqLim"); if(!box||box.contains(document.act
     i.onchange=()=>{ const p=state.profile; if(!p) return; p.equipment=p.equipment||{items:[...draft.equipment.items],other:draft.equipment.other}; const v=Math.max(0,+String(i.value).replace(",",".")||0); eqMaxSet(k,v); r.classList.toggle("on",v>0); if(logCtx){ (logCtx.exercises||[]).forEach(x=>{ if(!x.cmb&&!(x.sets||[]).some(z=>z.done)) applyProg(x); }); saveLive(); }
       toast(v? `${t}: massimo ${fmt(v)} kg` : `${t}: nessun limite`); };
     box.appendChild(r); }); }
+/* v5.18: «Da comprare» = profile.equipment.wish [{n:nome, it:voce dell'elenco attrezzi o ""}]. Il coach non le usa (equipText legge solo items/other); «Comprato» le sposta tra gli attrezzi che hai */
+function renderEqWish(){ const box=$("eqWish"); if(!box) return; const p=state.profile, w=(p&&p.equipment&&Array.isArray(p.equipment.wish))? p.equipment.wish : [];
+  box.innerHTML=`<h2 style="margin:0 0 4px">🛒 Da comprare</h2><p class="note" style="margin:0 0 6px">Attrezzi che non hai ancora: il coach non li usa finché non tocchi «Comprato». Scorri a sinistra per toglierne uno.</p>`;
+  if(!w.length){ box.appendChild(el("p","note","Niente da comprare.")); }
+  w.forEach((x,i)=>{ const r=el("div","vestrow"); r.style.cssText="display:flex;align-items:center;gap:10px"; const t=el("span"); t.style.cssText="flex:1;min-width:0"; const b0=el("b"); b0.textContent=x.n; t.appendChild(b0); if(x.d){ const sm=el("small"); sm.style.cssText="display:block;color:var(--muted);font-weight:400"; sm.textContent=x.d; t.appendChild(sm); }
+    const bt=el("button","btn","Comprato"); bt.type="button"; bt.style.cssText="flex:0 0 auto;width:auto;padding:8px 14px;font-size:14px";
+    bt.onclick=()=>eqWishBought(i); r.append(t,bt);
+    box.appendChild(makeSwipe(r,()=>{ const q=state.profile, ww=q.equipment.wish, it=ww[i]; delUndo("Tolto da comprare: "+it.n,()=>{ ww.splice(i,1); save("profile",q); renderEqWish(); },()=>{ ww.splice(i,0,it); save("profile",q); renderEqWish(); }); },x.n)); }); }
+function eqWishBought(i){ const p=state.profile; if(!p||!p.equipment||!Array.isArray(p.equipment.wish)) return; const x=p.equipment.wish[i]; if(!x) return;
+  p.equipment.wish.splice(i,1);
+  if(x.it&&ALL_EQ.includes(x.it)){ if(!draft.equipment.items.includes(x.it)) draft.equipment.items=[...draft.equipment.items,x.it]; }
+  else { const cur=draft.equipment.other? draft.equipment.other.split(/,\s*/).filter(Boolean):[]; if(!cur.some(c=>c.toLowerCase()===x.n.toLowerCase())) cur.push(x.n); draft.equipment.other=cur.join(", "); }
+  persistEquip(); renderEquip(); toast(x.n+": aggiunto ai tuoi attrezzi, il coach ora può usarlo"); }
 $("eqOpen").onclick=()=>{ renderEquip(); go("attrezzatura"); };
 $("eqBack").onclick=$("eqDone").onclick=()=>{ if(history.state&&history.state.v==="attrezzatura") history.back(); else go("profilo"); };
 let eqT; $("eqOther").addEventListener("input",()=>{ draft.equipment.other=$("eqOther").value.trim(); clearTimeout(eqT); eqT=setTimeout(()=>{ persistEquip(); renderEquip(); },700); });
@@ -13907,6 +13921,10 @@ async function loadAll(){
     ["Bilanciere","Dischi","Rack / gabbia squat"].forEach(n=>{ if(!e.items.includes(n)) e.items.push(n); });
     const oth=String(e.other||"").split(/,\s*/).filter(Boolean); ["Cavigliere zavorrate"].forEach(n=>{ if(!oth.some(x=>x.toLowerCase()===n.toLowerCase())) oth.push(n); }); e.other=oth.join(", ");
     p.eqSeed2=1; save("profile",p); }catch(e){ console.warn("attrezzatura",e); } }
+  /* v5.18: elenco «Da comprare» dell'attrezzatura, una volta sola (non mette quello che c'è già tra gli attrezzi) */
+  if(p&&!p.eqSeed3){ try{ const e=p.equipment=p.equipment||{items:[],other:""}; const has=Array.isArray(e.items)?e.items:[]; const w=Array.isArray(e.wish)?e.wish:[];
+    [{n:"Elastici con maniglie",d:"kit Neolymp con ancoraggio per porta",it:"Elastici"},{n:"Step regolabile",it:"Step"},{n:"Tavoletta propriocettiva",it:""}].forEach(x=>{ if(!(x.it&&has.includes(x.it))&&!w.some(y=>y.n===x.n)) w.push(x); });
+    e.wish=w; p.eqSeed3=1; save("profile",p); }catch(e){ console.warn("da comprare",e); } }
   state.profile=p; state.diet=diet; state.program=prog;
   if(prog&&prog.settings){ $("pDays").value=prog.settings.days; $("pPlace").value=prog.settings.place; $("pLevel").value=prog.settings.level; $("pNotes").value=prog.settings.notes||""; $("pGoal").value=prog.settings.spec||""; }
   await loadDay();
