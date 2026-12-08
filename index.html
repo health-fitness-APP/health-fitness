@@ -2564,7 +2564,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.19 (in Attrezzatura → «Selezionate» si vedono anche gli attrezzi scritti a mano, come minibands e foam roller)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.20 (attrezzatura: aggiunti parallele per dip, bilanciere EZ, pallina per massaggio e ruota per addominali; nuove voci in «Da comprare»)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -13930,6 +13930,14 @@ async function loadAll(){
   if(p&&!p.eqSeed3){ try{ const e=p.equipment=p.equipment||{items:[],other:""}; const has=Array.isArray(e.items)?e.items:[]; const w=Array.isArray(e.wish)?e.wish:[];
     [{n:"Elastici con maniglie",d:"kit Neolymp con ancoraggio per porta",it:"Elastici"},{n:"Step regolabile",it:"Step"},{n:"Tavoletta propriocettiva",it:""}].forEach(x=>{ if(!(x.it&&has.includes(x.it))&&!w.some(y=>y.n===x.n)) w.push(x); });
     e.wish=w; p.eqSeed3=1; save("profile",p); }catch(e){ console.warn("da comprare",e); } }
+  /* v5.20: altri attrezzi di casa (che ha / da comprare), una volta sola, senza togliere niente */
+  if(p&&!p.eqSeed4){ try{ const e=p.equipment=p.equipment||{items:[],other:""}; e.items=Array.isArray(e.items)?e.items:[];
+    ["Parallele (dip)","Bilanciere EZ"].forEach(n=>{ if(!e.items.includes(n)) e.items.push(n); });
+    const oth=String(e.other||"").split(/,\s*/).filter(Boolean), inOth=n=>oth.some(x=>x.toLowerCase()===n.toLowerCase());
+    ["Pallina per massaggio","Ruota per addominali"].forEach(n=>{ if(!inOth(n)) oth.push(n); }); e.other=oth.join(", ");
+    const w=Array.isArray(e.wish)?e.wish:[];
+    [{n:"Corda per saltare",it:"Corda per saltare"},{n:"Slider",d:"dischetti per scivolare sul pavimento",it:""},{n:"Landmine",d:"supporto per il bilanciere",it:""},{n:"Anelli",d:"da appendere alla sbarra",it:"TRX / anelli"},{n:"Pistola massaggiante",it:""}].forEach(x=>{ if(!(x.it&&e.items.includes(x.it))&&!inOth(x.n)&&!w.some(y=>y.n===x.n)) w.push(x); });
+    e.wish=w; p.eqSeed4=1; save("profile",p); }catch(e){ console.warn("attrezzatura",e); } }
   state.profile=p; state.diet=diet; state.program=prog;
   if(prog&&prog.settings){ $("pDays").value=prog.settings.days; $("pPlace").value=prog.settings.place; $("pLevel").value=prog.settings.level; $("pNotes").value=prog.settings.notes||""; $("pGoal").value=prog.settings.spec||""; }
   await loadDay();
