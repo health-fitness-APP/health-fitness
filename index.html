@@ -2566,7 +2566,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.30 (obiettivo maratona ad aprile; dieta in ricomposizione: mai surplus, proteine alte; controllo continuo che tu non prenda grasso)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.31 (pesata più veloce: con l'app Android nuova il peso si vede in diretta mentre sei sulla bilancia e si salva appena la bilancia ha finito, senza aspettare 25 secondi; prima: obiettivo maratona ad aprile; dieta in ricomposizione: mai surplus, proteine alte; controllo continuo che tu non prenda grasso)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -6618,16 +6618,34 @@ function scaleSave(res,auto){ const w=Math.round(res.weight*10)/10;
   toast(`${auto?"⚖️ Pesata presa in automatico":"Pesata salvata"}: ${String(w).replace(".",",")} kg ✓`+(entry.est? ` · grasso ${String(entry.fat).replace(".",",")}% (stima${(est||{}).n? " calibrata" : ""})` : "")); }
 /* pesata automatica: con Corpo aperto (APK, bilancia già associata) resto in ascolto e salvo da solo appena la bilancia dà il peso definitivo */
 var SCA={on:false,last:0,err:false};
+/* v5.30: con l'app Android nuova (plugin v3) la lettura si chiude appena la bilancia dà la pesata completa e il peso si vede in diretta mentre sei sopra */
+var SCV=null; async function scaleNatVer(){ if(SCV!=null) return SCV; try{ const r=await HRN().available(); SCV=+(r&&r.version)||0; }catch{ SCV=0; } return SCV; }
+async function scaleOpts(){ return (await scaleNatVer())>=3? {seconds:60,stopOnFinal:true,live:true} : {seconds:25}; }
+let scaleLiveSub=null; function scaleLiveListen(){ const P=HRN(); if(!P||scaleLiveSub) return; try{ scaleLiveSub=P.addListener("inspectData",e=>scaleLiveLine(e&&e.line)); }catch{} }
+function scaleLiveLine(l){ l=String(l||""); const fw=w=>String(Math.round(w*10)/10).replace(".",",");
+  if(/✓ collegato/.test(l)){ if(!SCA.live) SCA.live={st:"conn"}; }
+  else { const m=l.match(/⇢\s*ffb[23]:\s*([0-9a-f ]+)/i); if(!m) return; const b=m[1].trim().split(/\s+/).map(x=>parseInt(x,16)); SCA.seen=new Date();
+    if(b[3]===0xa2&&b.length>8){ const w=((b[6]<<16)|(b[7]<<8)|b[8])/1000; if(w>20&&w<250) SCA.live={st:b[4]===3?"bia":"w",w}; }
+    else if(b[3]===0xa3&&b[2]===0&&b.length>=19){ const w=((b[5]<<16)|(b[6]<<8)|b[7])/1000; if(w>20&&w<250) SCA.live={st:"fin",w}; }
+    else return; }
+  const lv=SCA.live; ["devWeigh","bScaleBtn"].forEach(id=>{ const x=$(id); if(x&&x.disabled&&lv&&lv.w) x.textContent=`⚖️ ${fw(lv.w)} kg…`; });
+  renderScaleAuto(); }
 function scaleAutoOk(){ return view==="corpo"&&document.visibilityState==="visible"&&!!HRN()&&!!HRN().inspect&&!!localStorage.getItem("hf:scaleAddr")&&!(typeof CD!=="undefined"&&CD&&CD.running)&&!NATHR.on; }
 function renderScaleAuto(){ const n=$("bScaleNote"); if(!n) return;
-  n.innerHTML= SCA.on? (SCA.err? "⚠️ Bilancia non raggiungibile: controlla che il Bluetooth sia acceso. Riprovo da solo." : "🟢 <b>In ascolto</b>: sali sulla bilancia scalzo e resta fermo finché il numero lampeggia, la pesata si salva da sola (l'app Lepulse deve essere chiusa)."+(SCA.seen? ` <span class="muted">Ultimo segnale dalla bilancia alle ${SCA.seen.toLocaleTimeString("it-IT",{hour:"2-digit",minute:"2-digit"})}.</span>` : " <span class=\"muted\">Nessun segnale dalla bilancia per ora.</span>"))
+  const fw=w=>String(Math.round(w*10)/10).replace(".",","), lv=SCA.live, dn=SCA.done&&Date.now()-SCA.done.t<15*60000? SCA.done : null, big=t=>`<span style="font-size:1.35em;font-weight:700">${t}</span>`;
+  if(SCA.on&&!SCA.err&&(lv||dn)){ n.innerHTML= !lv? `✅ ${big("Peso ricevuto: "+fw(dn.w)+" kg")} <span class="muted">alle ${new Date(dn.t).toLocaleTimeString("it-IT",{hour:"2-digit",minute:"2-digit"})}, salvato. Resto in ascolto.</span>`
+      : lv.st==="conn"? "🔵 <b>Bilancia collegata</b>: sali scalzo e resta fermo…"
+      : lv.st==="w"? `⚖️ ${big(fw(lv.w)+" kg")} <span class="muted">· resta fermo, sto leggendo il peso…</span>`
+      : lv.st==="bia"? `⚖️ ${big(fw(lv.w)+" kg")} <span class="muted">· resta fermo ancora qualche secondo: misuro grasso e muscoli…</span>`
+      : `✅ ${big("Peso ricevuto: "+fw(lv.w)+" kg")} <span class="muted">· lo salvo…</span>`; }
+  else n.innerHTML= SCA.on? (SCA.err? "⚠️ Bilancia non raggiungibile: controlla che il Bluetooth sia acceso. Riprovo da solo." : "🟢 <b>Sali sulla bilancia…</b> scalzo, e resta fermo finché il numero lampeggia, la pesata si salva da sola (l'app Lepulse deve essere chiusa)."+(SCA.seen? ` <span class="muted">Ultimo segnale dalla bilancia alle ${SCA.seen.toLocaleTimeString("it-IT",{hour:"2-digit",minute:"2-digit"})}.</span>` : " <span class=\"muted\">Nessun segnale dalla bilancia per ora.</span>"))
     : "Tocca il pulsante e <b>poi</b> sali sulla bilancia, scalzo (chiudi prima l'app Lepulse).";
   if(localStorage.getItem("hf:probe-scale-auto")) n.innerHTML+=' <button class="linkbtn" id="bScaleDiag" type="button">📋 Copia diagnosi per Claude</button>';
   const dg=$("bScaleDiag"); if(dg) dg.onclick=async()=>{ const t="BILANCIA IN ASCOLTO (Corpo):\n"+(localStorage.getItem("hf:probe-scale-auto")||"")+"\n\nBILANCIA (prova):\n"+(localStorage.getItem("hf:probe-scale")||"(non provata)");
     try{ const C=NAT(); if(C&&C.Plugins.Clipboard) await C.Plugins.Clipboard.write({string:t}); else await navigator.clipboard.writeText(t); toast("Copiato: incollalo nella chat con Claude"); }catch{ toast("Fai uno screenshot di questa parte"); } }; }
-async function scaleAutoLoop(){ if(SCA.on||!scaleAutoOk()) return; SCA.on=true; SCA.err=false; renderScaleAuto();
+async function scaleAutoLoop(){ if(SCA.on||!scaleAutoOk()) return; SCA.on=true; SCA.err=false; SCA.live=null; scaleLiveListen(); renderScaleAuto();
   try{ while(scaleAutoOk()){ let res=null;
-      try{ const r0=await HRN().inspect({address:localStorage.getItem("hf:scaleAddr"),seconds:25,profile:scaleProfile()}), lg=(r0&&r0.log)||[]; res=parseScaleLog(lg);
+      try{ const op=await scaleOpts(); const r0=await HRN().inspect({address:localStorage.getItem("hf:scaleAddr"),...op,profile:scaleProfile()}), lg=(r0&&r0.log)||[]; res=parseScaleLog(lg); SCA.live=null;
         // peso in tempo reale fermo per 3 letture di fila: lo prendo anche se il pacchetto finale non è arrivato
         if(res&&!res.final){ const lv=lg.map(l=>String(l).match(/⇢\s*ffb[23]:\s*([0-9a-f ]+)/i)).filter(Boolean).map(m=>m[1].trim().split(/\s+/).map(x=>parseInt(x,16))).filter(b=>b[3]===0xa2&&b.length>8).map(b=>((b[6]<<16)|(b[7]<<8)|b[8])/1000).filter(w=>w>20&&w<250);
           // se la bilancia sta ancora misurando le impedenze (fase 03) aspetto il risultato finale
@@ -6639,16 +6657,16 @@ async function scaleAutoLoop(){ if(SCA.on||!scaleAutoOk()) return; SCA.on=true; 
       catch{ if(!SCA.err){ SCA.err=true; renderScaleAuto(); } await new Promise(r=>setTimeout(r,4000)); continue; }
       // se prima avevo solo il peso e ora arrivano anche le impedenze, aggiorno la pesata di oggi
       if(res&&res.weight&&res.final&&view==="corpo"){ const hasImp=!!(res.imp&&res.imp.length);
-        if(Date.now()-SCA.last>90000||(hasImp&&!SCA.lastImp)){ SCA.last=Date.now(); SCA.lastImp=hasImp; scaleSave(res,true); res.saved=true; } }
+        if(Date.now()-SCA.last>90000||(hasImp&&!SCA.lastImp)){ SCA.last=Date.now(); SCA.lastImp=hasImp; scaleSave(res,true); res.saved=true; SCA.done={w:res.weight,t:Date.now()}; renderScaleAuto(); } }
       // diagnosi: tengo gli ultimi 3 collegamenti con la bilancia, solo i dati scambiati e l'esito
       if(SCA.lg) try{ const fmtW=v=>String(v).replace(".",","), esito= !res||!res.weight? "nessun peso" : `peso ${fmtW(res.weight)} kg${res.stored?" (dalla memoria della bilancia)":""}, ${res.final?"definitivo":"non definitivo"}, impedenze ${res.imp?res.imp.length:0}, ${res.saved?"SALVATA":"non salvata"}`;
         const txt=new Date().toLocaleString("it-IT")+" · "+esito+"\n"+SCA.lg.filter(l=>/⇢|⇠|scollegato|annuncio/.test(String(l))).join("\n");
         const old=(localStorage.getItem("hf:probe-scale-auto")||"").split("\n\n=====\n").filter(Boolean).slice(0,2); localStorage.setItem("hf:probe-scale-auto",[txt,...old].join("\n\n=====\n")); }catch{} } }
-  finally{ SCA.on=false; renderScaleAuto(); } }
+  finally{ SCA.on=false; SCA.live=null; renderScaleAuto(); } }
 document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible"&&view==="corpo") scaleAutoLoop(); });
 async function scaleWeigh(){ if(SCA.on){ toast("Sali pure sulla bilancia: con Corpo aperto la pesata si salva da sola"); return; } const P=HRN(), addr=localStorage.getItem("hf:scaleAddr"); if(!P||!P.inspect||!addr){ toast("Serve l'app Android aggiornata e la prova della bilancia"); return; }
   const btn=$("devWeigh"); btn.disabled=true; btn.textContent="⏳ Sali sulla bilancia…"; toast("Sali ora sulla bilancia, scalzo, e resta fermo");
-  try{ const r0=await P.inspect({address:addr,seconds:25,profile:scaleProfile()}); const res=parseScaleLog((r0&&r0.log)||[]);
+  try{ scaleLiveListen(); const r0=await P.inspect({address:addr,...(await scaleOpts()),profile:scaleProfile()}); const res=parseScaleLog((r0&&r0.log)||[]);
     if(!res.weight){ toast("Non ho ricevuto il peso: riprova salendo subito dopo aver toccato il pulsante"); return; }
     const w=Math.round(res.weight*10)/10;
     if(!confirm(`La bilancia dice ${String(w).replace(".",",")} kg${res.final?"":" (lettura non definitiva)"}.\nÈ il numero sul display? Salvo la pesata di oggi?`)) return;
