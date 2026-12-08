@@ -2566,7 +2566,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.31 (pesata più veloce: con l'app Android nuova il peso si vede in diretta mentre sei sulla bilancia e si salva appena la bilancia ha finito, senza aspettare 25 secondi; prima: obiettivo maratona ad aprile; dieta in ricomposizione: mai surplus, proteine alte; controllo continuo che tu non prenda grasso)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.32 (palestra e corsa: il pulsante «Sistema la settimana» sposta davvero la forza delle gambe lontano dalle corse dure, e gli esercizi leggeri per le ginocchia non contano più come gambe pesanti; prima: pesata più veloce: con l'app Android nuova il peso si vede in diretta mentre sei sulla bilancia e si salva appena la bilancia ha finito, senza aspettare 25 secondi; prima: obiettivo maratona ad aprile; dieta in ricomposizione: mai surplus, proteine alte; controllo continuo che tu non prenda grasso)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -3485,13 +3485,22 @@ const LEG_M=["quadricipiti","femorali","glutei","polpacci"], WD_IT=["domenica","
 function legLoad(d){ if(!d||d.kind==="run") return 0;
   const exs= d.kind==="circuit"&&d.circuit? (d.circuit.exercises||[]).map(n=>typeof n==="string"? {name:n,sets:2} : n) : (d.exercises||[]);
   let n=0, sets=0, heavy=false;
+  let lightN=0;
   exs.forEach(x=>{ if(!x||!x.name||/corsa|tapis|bike|cyclette|ellittic|vogat|camminat|stretch|mobilit/i.test(x.name)) return;
-    if(exMuscles(x).some(m=>LEG_M.includes(m))){ n++; sets+= +x.sets||3; if(/squat|stacco|deadlift|rumeno|leg press|pressa|affond|lunge|bulgar|hack|step.?up|thrust/i.test(x.name)) heavy=true; } });
-  if(!n) return /gamb|leg|lower|inferior/i.test(d.title||"")? 2 : 0;
+    if(exMuscles(x).some(m=>LEG_M.includes(m))){
+      // v5.32: esercizi di prevenzione a corpo libero (ponte, abduzioni, equilibrio, polpacci, clamshell…) non stancano le gambe per la corsa
+      if(legLight(x)){ lightN++; return; }
+      n++; sets+= +x.sets||3; if(/squat|stacco|deadlift|rumeno|leg press|pressa|affond|lunge|bulgar|hack|step.?up|thrust/i.test(x.name)) heavy=true; } });
+  if(!n) return lightN? 1 : !exs.length&&/gamb|leg day|lower|inferior/i.test(d.title||"")? 2 : 0;
   return (heavy&&sets>=4)||sets>=9||n>=3||/gamb|leg day|lower|inferior/i.test(d.title||"")? 2 : 1; }
+function legLight(x){ const nm=x.name||""; let bw=false; try{ bw=isBodyweight(x); }catch{}
+  if(/pistol|jump|salt|balz|pliometr|box|bulgar/i.test(nm)) return false;
+  if(/ponte|bridge|abduz|addutt|clam|conchiglia|monster|mostro|equilibri|propriocett|tavolett|side.?plank|plank laterale|polpacc|calf|tibial|dorsiflession|caviglia|ginocch|isometr|wall.?sit|spanish|elastic|band|miniband/i.test(nm))
+    return bw||!/bilanciere|manubr|kettlebell|macchin|machine|smith|pressa|disch|gilet|zavorr/i.test(nm+" "+(x.equip||""));
+  return false; }
 // corsa "dura": lavoro chiave che vuole gambe fresche
 function isKeyRun(d){ return !!d&&d.kind==="run"&&(/ripetut|soglia|fartlek|progress|ritmo gara|gara|lungo|tempo run|interval/i.test((d.runType||"")+" "+(d.title||""))||+d.intensity>=4); }
-function weekCombo(){ let a=null; try{ a=activeProg(); }catch{} const pr=a&&a.pr; if(!pr||!pr.weekMap||!Array.isArray(pr.days)) return null;
+function weekCombo(pr0){ let a=null; if(!pr0) try{ a=activeProg(); }catch{} const pr=pr0||(a&&a.pr); if(!pr||!pr.weekMap||!Array.isArray(pr.days)) return null;
   const dayOf1=wd=>{ const i=pr.weekMap[wd]; return i!=null? pr.days[i]||null : null; }, extraOf=wd=>{ const i=(pr.extraMap||{})[wd]; return i!=null? pr.days[i]||null : null; };
   const dayOf=wd=>{ const a0=dayOf1(wd), b0=extraOf(wd); if(!b0) return a0; if(!a0) return b0; return a0.kind==="run"? a0 : b0.kind==="run"? b0 : (legLoad(b0)>legLoad(a0)? b0 : a0); };
   const rows=[], conflicts=[]; let runKm=0, runN=0, gymN=0, legHeavy=0;
@@ -3508,6 +3517,36 @@ function weekCombo(){ let a=null; try{ a=activeProg(); }catch{} const pr=a&&a.pr
     if(/lungo/i.test((d.runType||"")+" "+(d.title||""))){ const nx=(wd+1)%7, nd=[dayOf1(nx),extraOf(nx)].filter(Boolean).find(x=>legLoad(x)===2); if(nd) conflicts.push({wd:nx,run:wd,text:`gambe pesanti ${WD_IT[nx]} (${nd.title||"forza"}) il giorno dopo il lungo`}); } });
   const rest=[0,1,2,3,4,5,6].filter(wd=>!dayOf(wd)).length;
   return {rows,conflicts,runKm:Math.round(runKm*10)/10,runN,gymN,legHeavy,rest}; }
+/* v5.32: «Sistema la settimana» senza chiedere al coach: scambio i giorni di palestra tra loro (stessi giorni scelti, corse ferme);
+   se non basta, sposto gli esercizi pesanti delle gambe in un altro giorno di palestra che non tocca le corse dure */
+function comboFix(){ let a=null; try{ a=activeProg(); }catch{} const pr=a&&a.pr; if(!pr||!pr.weekMap) return {ok:false};
+  const c0=(weekCombo(pr)||{}).conflicts||[]; if(!c0.length) return {ok:true,none:true};
+  const clone=o=>JSON.parse(JSON.stringify(o)), WDS=[0,1,2,3,4,5,6];
+  // posti palestra: giorno principale se non è corsa, altrimenti il 2° allenamento
+  const slots=p=>WDS.map(wd=>{ const i=p.weekMap[wd]; if(i!=null&&p.days[i]&&p.days[i].kind!=="run") return {wd,map:"weekMap",i};
+      const j=(p.extraMap||{})[wd]; if(j!=null&&p.days[j]&&p.days[j].kind!=="run") return {wd,map:"extraMap",i:j}; return null; }).filter(Boolean);
+  const sl=slots(pr), idx=sl.map(x=>x.i); let best=null;
+  const perms=arr=>arr.length<=1? [arr] : arr.flatMap((x,k)=>perms(arr.slice(0,k).concat(arr.slice(k+1))).map(r=>[x].concat(r)));
+  if(sl.length>=2&&sl.length<=6) perms(idx).forEach(pm=>{ const p=clone(pr); sl.forEach((s0,k)=>{ p[s0.map][s0.wd]=pm[k]; });
+      const cf=(weekCombo(p)||{}).conflicts||[], mv=pm.filter((x,k)=>x!==idx[k]).length, sc=cf.length*100+mv;
+      if(!best||sc<best.sc) best={sc,cf,pm,mv}; });
+  const retitle=(d,wd)=>{ if(d&&d.title) d.title=d.title.replace(/\b(luned[iì]|marted[iì]|mercoled[iì]|gioved[iì]|venerd[iì]|sabato|domenica)\b/i,m=>{ const n=WD_IT[wd]; return m[0]===m[0].toUpperCase()? n.charAt(0).toUpperCase()+n.slice(1) : n; }); };
+  if(best&&!best.cf.length&&best.mv){ const moved=[]; sl.forEach((s0,k)=>{ pr[s0.map][s0.wd]=best.pm[k]; if(best.pm[k]!==idx[k]){ retitle(pr.days[best.pm[k]],s0.wd); moved.push(s0.wd); } });
+    saveActive(a); return {ok:true,how:"scambio",days:moved}; }
+  // scambiare non basta: parto dallo scambio migliore (se aiuta), poi tolgo dai giorni in conflitto gli esercizi che caricano le gambe e li metto nel giorno di palestra che non crea nuovi conflitti
+  const p=clone(pr), moved=[], left=[], swapped=[]; let guard=0; const nCf=q=>((weekCombo(q)||{}).conflicts||[]).length;
+  if(best&&best.mv&&best.cf.length<c0.length) sl.forEach((s0,k)=>{ p[s0.map][s0.wd]=best.pm[k]; if(best.pm[k]!==idx[k]){ retitle(p.days[best.pm[k]],s0.wd); swapped.push(s0.wd); } });
+  const done=new Set();
+  while(guard++<8){ const cf=((weekCombo(p)||{}).conflicts||[]).filter(x=>!done.has(x.wd)); if(!cf.length) break; const wd=cf[0].wd; done.add(wd); const ss=slots(p).find(x=>x.wd===wd); if(!ss) continue;
+    const d=p.days[ss.i], legs=(d.exercises||[]).filter(x=>x&&exMuscles(x).some(m=>LEG_M.includes(m))&&!legLight(x)); if(!legs.length) continue;
+    d.exercises=d.exercises.filter(x=>!legs.includes(x)); const base=nCf(p);
+    let tgt=null, tn=1e9; slots(p).filter(x=>x.wd!==wd&&p.days[x.i].kind!=="circuit"&&!done.has(x.wd)).forEach(t=>{ const q=clone(p), td=q.days[t.i]; td.exercises=(td.exercises||[]).concat(clone(legs));
+      const n=nCf(q); if(n<=base&&n<tn){ tn=n; tgt=t; } });
+    if(tgt){ p.days[tgt.i].exercises=(p.days[tgt.i].exercises||[]).concat(legs); moved.push({from:wd,to:tgt.wd,n:legs.length}); }
+    else left.push({from:wd,names:legs.map(x=>x.name)}); }
+  if(!moved.length&&!left.length&&!swapped.length) return {ok:false};
+  ["weekMap","extraMap"].forEach(k=>{ if(p[k]) pr[k]=p[k]; });
+  pr.days=p.days; saveActive(a); return {ok:!((weekCombo(pr)||{}).conflicts||[]).length,how:"esercizi",moved,left,swapped}; }
 function raceWeekText(){ try{ const pl=race&&race.plan, g=race&&race.goal; if(!pl) return ""; const i=raceWeekIdx(), w=pl.weeks[i], nx=pl.weeks[i+1];
   if(!w) return ""; const toRace= g&&g.date? Math.ceil((new Date(g.date+"T12:00:00")-new Date(todayISO()+"T12:00:00"))/864e5) : null;
   return `Piano gara attivo${g? " ("+(g.name||raceLabel(g.km))+" del "+g.date+(toRace!=null&&toRace>=0?", tra "+toRace+" giorni":"")+")" : ""}: settimana ${i+1} di ${pl.weeks.length}, fase ${w.phase||"?"}, ${fmt(+w.km||0)} km previsti${w.note?" ("+w.note+")":""}${nx? "; la prossima: fase "+(nx.phase||"?")+", "+fmt(+nx.km||0)+" km" : ""}.`; }catch{ return ""; } }
@@ -6055,9 +6094,16 @@ function renderProgram(){ try{ renderRaceRow(); }catch(e){ console.warn("gara",e
   box.prepend(tg, progView==="mese"? buildMonth(a,pr,names,doneOn) : wk);
   try{ const cf=(weekCombo()||{}).conflicts||[]; if(cf.length){ const wn=el("div","card combo-warn");
       wn.appendChild(el("b",null,"⚠️ Palestra e corsa si pestano i piedi")); cf.forEach(x=>wn.appendChild(el("p","note",x.text.charAt(0).toUpperCase()+x.text.slice(1)+".")));
-      wn.appendChild(el("p","note","Le gambe stanche rovinano la corsa dura: sposta la forza delle gambe o chiedi al coach di sistemare la settimana."));
-      const fx=el("button","btn","Chiedi al coach di sistemare"); fx.type="button";
-      fx.onclick=()=>{ go("allenamento"); setW("chat"); $("chatIn").value="Sistemami la scheda della palestra in modo che non si scontri con la corsa: "+cf.map(x=>x.text).join("; ")+". Tieni le corse dove sono e sposta o alleggerisci le gambe."; $("chatSend").click(); };
+      wn.appendChild(el("p","note","Le gambe stanche rovinano la corsa dura: con un tocco sposto la forza delle gambe in un altro tuo giorno di palestra, le corse restano dove sono."));
+      const fx=el("button","btn","Sistema la settimana"); fx.type="button";
+      fx.onclick=()=>{ let r={ok:false}; try{ r=comboFix(); }catch(e){ console.warn("sistema",e); }
+        const cap=wd=>WD_IT[wd].charAt(0).toUpperCase()+WD_IT[wd].slice(1);
+        if(r.how==="scambio") toast(`Fatto ✓ Ho scambiato i giorni di palestra (${r.days.map(cap).join(", ")}): le corse restano dove sono e le gambe pesanti non cadono più prima delle corse dure.`);
+        else if(r.how==="esercizi"&&r.moved.length) toast(`Fatto ✓ `+(r.swapped.length?`Giorni di palestra scambiati (${r.swapped.map(cap).join(", ")}). `:"")+`Esercizi delle gambe spostati: ${r.moved.map(m=>cap(m.from)+" → "+cap(m.to)).join(", ")}. Le corse restano dove sono.`+(r.left.length?` Non ho trovato posto per: ${r.left.flatMap(m=>m.names).join(", ")} (tolti da ${r.left.map(m=>WD_IT[m.from]).join(", ")}).`:""));
+        else if(r.how==="esercizi") toast(`Ho tolto ${r.left.flatMap(m=>m.names).join(", ")} da ${r.left.map(m=>WD_IT[m.from]).join(", ")}: con i tuoi giorni non c'è un altro giorno di palestra lontano dalle corse dure.`);
+        if(r.ok||r.how){ renderProgram(); return; }
+        // ultimo tentativo: il coach
+        go("allenamento"); setW("chat"); $("chatIn").value="Sistemami la scheda della palestra in modo che non si scontri con la corsa: "+cf.map(x=>x.text).join("; ")+". Tieni le corse dove sono e sposta o alleggerisci le gambe. Riscrivi la scheda completa con <<SCHEDA>>."; $("chatSend").click(); };
       wn.appendChild(fx); tg.after(wn); } }catch(e){ console.warn("palestra+corsa",e); }
   _prog={a,pr,renderDayInto,names,doneOn,isoOf};
   if(view==="giorno") renderDayPage();
