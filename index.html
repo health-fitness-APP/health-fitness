@@ -2564,7 +2564,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.20 (attrezzatura: aggiunti parallele per dip, bilanciere EZ, pallina per massaggio e ruota per addominali; nuove voci in «Da comprare»)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.21 («Da comprare» numerato in ordine; il coach usa tutta l'attrezzatura di casa, anche quella scritta a mano, con consigli su minibands, foam roller e pallina nelle routine guidate)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -6681,7 +6681,7 @@ function pfSubtitle(k){ const p=state.profile||{}, d=typeof draft!=="undefined"&
     case "pasti": { const ml=mealList(); const out=ml.filter(m=>m.where&&m.where!=="casa"); return `${ml.length} pasti`+(out.length? " · "+out.map(m=>m.name.toLowerCase()+" "+(m.where==="fuori"?"fuori":"in schiscetta")).join(", ") : ""); }
     case "supp": { const n=(p.supplements||[]).filter(x=>x&&x.name); return n.length? n.map(x=>x.name.split(" ")[0]).join(", ") : "Nessuno"; }
     case "train": { const t=trainOf(p); const days=[...new Set(t.sessions.flatMap(x=>x.days))]; return days.length? days.map(x=>["Dom","Lun","Mar","Mer","Gio","Ven","Sab"][x]).join(", ") : "Giorni e orari"; }
-    case "eq": { const n=((p.equipment&&p.equipment.items)||[]).length; return n? n+" attrezzi" : "Nessuno selezionato"; }
+    case "eq": { const n=eqAll(p.equipment||{}).length; return n? n+" attrezzi" : "Nessuno selezionato"; }
     case "dev": return [localStorage.getItem("hf:hrName")||"", localStorage.getItem("hf:hcOn")==="1"? "Samsung Health" : ""].filter(Boolean).join(" · ")||"Fascia, Galaxy Watch, bilancia";
     case "salute": { const h=p.health||{}, L={diab:"diabete",back:"schiena",press:"pressione",heart:"cuore",joint:"articolazioni",kid:"reni"}; const t=Object.keys(L).filter(x=>h[x]).map(x=>L[x]); return (t.length? t.join(", ") : "Diabete, schiena, pressione…")+(simpleOn()?" · modalità semplice":""); }
     case "look": return "Colori e tema";
@@ -8521,7 +8521,19 @@ function renderStretchCard(){ const host=$("stretchBox"); if(!host) return; host
   const d=el("details","cs-race"); d.appendChild(el("summary",null,"💡 Consigli sullo stretching ›")); STRETCH_TIPS.forEach(t=>{ const r0=el("div","pline"); r0.append(el("span","ic","•"),el("span",null,t)); d.appendChild(r0); }); c.appendChild(d);
   host.appendChild(c); }
 let STR=null;
-function startStretch(k,opt){ const R=STRETCH[k]; if(!R) return; const steps=[]; if(opt&&opt.steps) steps.push(...opt.steps); else R.ex.forEach(([n,tip,sec,sides])=>{ if(sides){ steps.push({n,tip,sec,side:"lato destro"}); steps.push({n,tip,sec,side:"lato sinistro"}); } else steps.push({n,tip,sec,side:""}); });
+/* v5.21: consigli con l'attrezzatura di casa dentro le routine guidate (minibands, foam roller, pallina) */
+function eqStrTip(k,n){ try{ const mb=eqHas(/miniband|mini band/), fr=eqHas(/foam roller/), pa=eqHas(/pallina/);
+  if(mb&&(k==="ginocchia"||k==="riscaldamento")){ if(/^Abduzioni in piedi/.test(n)) return "\nCon la miniband attorno alle caviglie: più resistenza.";
+    if(/^Squat al muro|^Squat a corpo libero/.test(n)) return "\nCon la miniband sopra le ginocchia: spingi le ginocchia verso fuori.";
+    if(/^Ponte/.test(n)) return "\nCon la miniband sopra le ginocchia: tienile aperte mentre sali.";
+    if(/^Passi laterali/.test(n)) return "\nCon la miniband attorno alle caviglie o sopra le ginocchia."; }
+  if(k==="corsa"||k==="riposo"||k==="palestra"||k==="sci"){
+    if(fr&&/^Polpacci/.test(n)) return "\nPrima 1 minuto di foam roller sui polpacci, poi l'allungamento.";
+    if(fr&&/^Quadricipiti/.test(n)) return "\nPrima 1 minuto di foam roller sulle cosce, poi l'allungamento.";
+    if(pa&&/^Glutei a figura 4|^Piriforme/.test(n)) return "\nPrima 1 minuto con la pallina per massaggio sotto il gluteo, poi l'allungamento.";
+    if(fr&&/^Dorsali in ginocchio/.test(n)) return "\nPrima 1 minuto di foam roller sulla schiena alta, poi l'allungamento."; }
+  }catch{} return ""; }
+function startStretch(k,opt){ const R=STRETCH[k]; if(!R) return; const steps=[]; if(opt&&opt.steps) steps.push(...opt.steps); else R.ex.map(([n,tip,sec,sides])=>[n,tip+eqStrTip(k,n),sec,sides]).forEach(([n,tip,sec,sides])=>{ if(sides){ steps.push({n,tip,sec,side:"lato destro"}); steps.push({n,tip,sec,side:"lato sinistro"}); } else steps.push({n,tip,sec,side:""}); });
   let ov=$("strOv"); if(!ov){ ov=el("div","str-ov"); ov.id="strOv"; document.body.appendChild(ov); }
   STR={k,steps,i:0,left:steps[0].sec,run:true,t0:Date.now(),prep:5,...(opt||{})}; ov.hidden=false; try{ screenNative("str",true); audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)(); audioCtx.resume&&audioCtx.resume(); }catch{} strDraw(); clearInterval(strDraw.t); strDraw.t=setInterval(strTick,1000); try{ navigator.wakeLock&&navigator.wakeLock.request("screen").then(l=>STR.wl=l).catch(()=>{}); }catch{} }
 function strSay(m){ try{ if(!STRETCH[STR.k].voice||!m) return; speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance(m); u.lang="it-IT"; speechSynthesis.speak(u); }catch{} }
@@ -9733,6 +9745,16 @@ function gymStart(a,di){ const d=a&&a.pr&&a.pr.days[di]; let done="",off="";
   ov.querySelector('[data-a="mai"]').onclick=()=>{ ov.hidden=true; try{ localStorage.setItem("hf:warmOff","1"); }catch{} toast("Ok, non te lo chiedo più. Il pulsante 🔥 resta sotto INIZIA."); openLogger(a,di); };
 }
 /* v3.84: a fine seduta propone lo stretching con la stessa finestra del riscaldamento (prima era un avviso di 15 s facile da perdere) */
+/* v5.21: una volta sola, chiede (non fa da solo) se rifare la scheda con l'attrezzatura di casa aggiornata */
+function eqRedoAsk(){ try{ if(localStorage.getItem("hf:eqRedoAsk")) return; const p=state.profile; if(!p||!p.eqSeed4||!sample||!activeProg()) return;
+  if(logCtx&&logCtx.live) return; const o=$("strOv"); if(o&&!o.hidden) return;
+  localStorage.setItem("hf:eqRedoAsk",todayISO());
+  let ov=$("strOv"); if(!ov){ ov=el("div","str-ov"); ov.id="strOv"; document.body.appendChild(ov); }
+  ov.innerHTML=`<div class="str-in"><p class="str-c">Attrezzatura di casa aggiornata</p><h2 class="str-n">Rifaccio la scheda? 🏋️</h2><p class="str-tip">Ora so tutto quello che hai a casa (parallele, bilanciere EZ, ruota per addominali, minibands, foam roller…). Il coach può preparare una scheda nuova che li usa. La scheda attuale viene sostituita.</p><div class="str-b" style="flex-wrap:wrap"><button type="button" class="btn ghost" data-a="no">No, tengo questa</button><button type="button" class="btn" data-a="si">Sì, rifalla</button></div></div>`;
+  ov.hidden=false;
+  ov.querySelector('[data-a="no"]').onclick=()=>{ ov.hidden=true; toast("Ok. Quando vuoi: Allenamento → Coach → Genera la scheda"); };
+  ov.querySelector('[data-a="si"]').onclick=async()=>{ ov.hidden=true; try{ go("allenamento"); setW("chat"); window.__csNoConfirm=true; await $("csGen").onclick(); }catch(e){ console.warn("scheda",e); } finally{ window.__csNoConfirm=false; } };
+  }catch(e){ console.warn("rifai scheda",e); } }
 function stretchAsk(k,mins,head){ let ov=$("strOv"); if(!ov){ ov=el("div","str-ov"); ov.id="strOv"; document.body.appendChild(ov); }
   ov.innerHTML=`<div class="str-in"><p class="str-c"></p><h2 class="str-n">Ora lo stretching? 🧘</h2><p class="str-tip"></p><div class="str-b" style="flex-wrap:wrap"><button type="button" class="btn ghost" data-a="no">Non oggi</button><button type="button" class="btn" data-a="si">Sì, stretching</button></div><p class="note" style="text-align:center;margin-top:14px"><button type="button" class="gd-donelink" data-a="mai">Non chiederlo più</button></p></div>`;
   ov.querySelector(".str-c").textContent=head||""; ov.querySelector(".str-tip").textContent=`${mins} minuti guidati per i muscoli che hai appena lavorato: aiuta a sciogliere i muscoli e a recuperare meglio per la prossima seduta.`;
@@ -12584,7 +12606,21 @@ const EQUIP={
 };
 const ALL_EQ=Object.values(EQUIP).flat();
 function equipText(p){ const e=(p&&p.equipment)||{}, mx=e.max||{}; const lim=Object.keys(mx).filter(k=>+mx[k]>0).map(k=>`${k} al massimo ${mx[k]} kg${e.buy&&e.buy[k]&&e.buy[k].a==="no"?" (non può comprarne di più pesanti: progressione con ripetizioni, tempo e varianti)":""}`);
-  return [...(e.items||[]), e.other||"", lim.length? "LIMITI DI CASA: "+lim.join("; ") : ""].filter(Boolean).join(", "); }
+  const use=eqUseHints(e);
+  return [...(e.items||[]), e.other||"", lim.length? "LIMITI DI CASA: "+lim.join("; ") : "", use? "COME USARLA: "+use : ""].filter(Boolean).join(", "); }
+/* v5.21: tutti gli attrezzi che ha (elenco + scritti a mano), in minuscolo; e come il coach deve usarli davvero */
+function eqAll(e){ e=e||((state.profile&&state.profile.equipment)||{}); return [...(e.items||[]),...String(e.other||"").split(/,\s*/)].filter(Boolean).map(x=>x.toLowerCase()); }
+function eqHas(re,e){ return eqAll(e).some(x=>re.test(x)); }
+function eqUseHints(e){ const h=[];
+  if(eqHas(/miniband|mini band/,e)) h.push("minibands nel riscaldamento (attivazione glutei: passi laterali, ponte e squat con banda sopra le ginocchia) e negli esercizi per le ginocchia");
+  if(eqHas(/ruota/,e)) h.push("ruota per addominali nel lavoro del core (rollout dalle ginocchia)");
+  if(eqHas(/parallele|dip/,e)) h.push("parallele per dip per petto e tricipiti (e dip zavorrati col gilet)");
+  if(eqHas(/\bez\b/,e)) h.push("bilanciere EZ per curl e french press");
+  if(eqHas(/sbarra/,e)) h.push("sbarra per trazioni e sollevamenti delle gambe alla sbarra");
+  if(eqHas(/cavigliere/,e)) h.push("cavigliere zavorrate per slanci e abduzioni dei glutei");
+  if(eqHas(/foam roller|pallina/,e)) h.push("foam roller e pallina per massaggio nel recupero dopo palestra e corsa (1-2 min per muscolo)");
+  if(eqHas(/rack/,e)&&eqHas(/^bilanciere$/,e)) h.push("bilanciere sul rack per squat, panca e military press");
+  return h.join("; "); }
 function persistEquip(){ if(state.profile){ const o=state.profile.equipment||{}; state.profile.equipment={items:[...draft.equipment.items],other:draft.equipment.other,max:Object.assign({},o.max),buy:Object.assign({},o.buy)}; if(Array.isArray(o.wish)) state.profile.equipment.wish=o.wish; save("profile",state.profile); } }
 const EQ_FREQ=["Manubri","Bilanciere","Panca piana","Rack / gabbia squat","Lat machine","Cavi / pulley","Smith machine","Leg press","Tapis roulant","Cyclette","Kettlebell","Elastici"];
 const EQ_ICON={
@@ -12658,9 +12694,9 @@ function renderEqLim(){ const box=$("eqLim"); if(!box||box.contains(document.act
     box.appendChild(r); }); }
 /* v5.18: «Da comprare» = profile.equipment.wish [{n:nome, it:voce dell'elenco attrezzi o ""}]. Il coach non le usa (equipText legge solo items/other); «Comprato» le sposta tra gli attrezzi che hai */
 function renderEqWish(){ const box=$("eqWish"); if(!box) return; const p=state.profile, w=(p&&p.equipment&&Array.isArray(p.equipment.wish))? p.equipment.wish : [];
-  box.innerHTML=`<h2 style="margin:0 0 4px">🛒 Da comprare</h2><p class="note" style="margin:0 0 6px">Attrezzi che non hai ancora: il coach non li usa finché non tocchi «Comprato». Scorri a sinistra per toglierne uno.</p>`;
+  box.innerHTML=`<h2 style="margin:0 0 4px">🛒 Da comprare</h2><p class="note" style="margin:0 0 6px">Attrezzi che non hai ancora, in ordine di utilità (prima il n. 1): il coach non li usa finché non tocchi «Comprato». Scorri a sinistra per toglierne uno.</p>`;
   if(!w.length){ box.appendChild(el("p","note","Niente da comprare.")); }
-  w.forEach((x,i)=>{ const r=el("div","vestrow"); r.style.cssText="display:flex;align-items:center;gap:10px"; const t=el("span"); t.style.cssText="flex:1;min-width:0"; const b0=el("b"); b0.textContent=x.n; t.appendChild(b0); if(x.d){ const sm=el("small"); sm.style.cssText="display:block;color:var(--muted);font-weight:400"; sm.textContent=x.d; t.appendChild(sm); }
+  w.forEach((x,i)=>{ const r=el("div","vestrow"); r.style.cssText="display:flex;align-items:center;gap:10px"; const t=el("span"); t.style.cssText="flex:1;min-width:0"; const b0=el("b"); b0.textContent=(i+1)+". "+x.n; t.appendChild(b0); if(x.d){ const sm=el("small"); sm.style.cssText="display:block;color:var(--muted);font-weight:400"; sm.textContent=x.d; t.appendChild(sm); }
     const bt=el("button","btn","Comprato"); bt.type="button"; bt.style.cssText="flex:0 0 auto;width:auto;padding:8px 14px;font-size:14px";
     bt.onclick=()=>eqWishBought(i); r.append(t,bt);
     box.appendChild(makeSwipe(r,()=>{ const q=state.profile, ww=q.equipment.wish, it=ww[i]; delUndo("Tolto da comprare: "+it.n,()=>{ ww.splice(i,1); save("profile",q); renderEqWish(); },()=>{ ww.splice(i,0,it); save("profile",q); renderEqWish(); }); },x.n)); }); }
@@ -13146,7 +13182,7 @@ function renderCg(){
       const res=await sample.json(
 `Sei un coach esperto di ricomposizione corporea, corsa/endurance, forza e nutrizione. Hai già valutato l'obiettivo fisico della persona: ${JSON.stringify(prev)}.
 Ora vuole AGGIUNGERE questi obiettivi, da perseguire insieme al fisico: "${add.replace(/"/g,"'")}".
-Dati: ${p.sex==="f"?"donna":"uomo"}, ${p.age||"?"} anni, ${p.height||"?"} cm, ${p.weight||"?"} kg. Disponibilità di allenamento: ${trainText(p)}. Attrezzatura: ${(p.equipment&&p.equipment.items||[]).join(", ")||"non indicata"}. Corse recenti: ${runsRecent()}.
+Dati: ${p.sex==="f"?"donna":"uomo"}, ${p.age||"?"} anni, ${p.height||"?"} cm, ${p.weight||"?"} kg. Disponibilità di allenamento: ${trainText(p)}. Attrezzatura: ${equipText(p)||"non indicata"}. Corse recenti: ${runsRecent()}.
 Incrocia TUTTI gli obiettivi (quelli già presenti in "extra" più i nuovi): individua sinergie e conflitti (es. deficit calorico vs carichi della maratona, volume di corsa vs ipertrofia), stabilisci le priorità e le fasi con date o durate realistiche, come organizzare la settimana e come cambiano calorie e proteine. Scegli di nuovo l'obiettivo di base per calorie e proteine tra: ${GOALS.map(g=>g.id+" ("+g.t+")").join(", ")}.
 Rispondi SOLO con JSON in italiano:
 {"baseGoal":"id","title":"nome breve che unisce gli obiettivi, max 6 parole","summary":"valutazione complessiva in 2-3 frasi con tempi realistici","phases":["fase con durata e priorità"],"extra":["ogni obiettivo aggiuntivo in forma breve, es. Maratona ad aprile"],"weekly":"come organizzare la settimana, es. 3 corse (una lunga) + 2 forza","conflicts":"come conciliare gli obiettivi, 1-2 frasi","training":"come allenarsi, 1-2 frasi","nutrition":"come mangiare, 1-2 frasi","programGoal":"una frase da usare per generare il programma di allenamento che li incrocia tutti"}`,{modelTier:"default"});
@@ -13938,6 +13974,9 @@ async function loadAll(){
     const w=Array.isArray(e.wish)?e.wish:[];
     [{n:"Corda per saltare",it:"Corda per saltare"},{n:"Slider",d:"dischetti per scivolare sul pavimento",it:""},{n:"Landmine",d:"supporto per il bilanciere",it:""},{n:"Anelli",d:"da appendere alla sbarra",it:"TRX / anelli"},{n:"Pistola massaggiante",it:""}].forEach(x=>{ if(!(x.it&&e.items.includes(x.it))&&!inOth(x.n)&&!w.some(y=>y.n===x.n)) w.push(x); });
     e.wish=w; p.eqSeed4=1; save("profile",p); }catch(e){ console.warn("attrezzatura",e); } }
+  /* v5.21: «Da comprare» in ordine di priorità, una volta sola (le voci non in elenco restano in fondo) */
+  if(p&&!p.eqSeed5){ try{ const e=p.equipment; if(e&&Array.isArray(e.wish)){ const ord=["Elastici con maniglie","Corda per saltare","Slider","Step regolabile","Landmine","Tavoletta propriocettiva","Anelli","Pistola massaggiante"], ix=x=>{ const i=ord.indexOf(x.n); return i<0? 99 : i; };
+    e.wish=e.wish.map((x,i)=>[x,i]).sort((a,b)=>ix(a[0])-ix(b[0])||a[1]-b[1]).map(a=>a[0]); } p.eqSeed5=1; save("profile",p); }catch(e){ console.warn("da comprare",e); } }
   state.profile=p; state.diet=diet; state.program=prog;
   if(prog&&prog.settings){ $("pDays").value=prog.settings.days; $("pPlace").value=prog.settings.place; $("pLevel").value=prog.settings.level; $("pNotes").value=prog.settings.notes||""; $("pGoal").value=prog.settings.spec||""; }
   await loadDay();
@@ -13969,6 +14008,7 @@ async function loadAll(){
   setTimeout(()=>{ try{ window.__dietBefore=state.diet&&state.diet.plan; window.__wdr=weeklyDietRefresh(); }catch{} },4000);
   setTimeout(()=>{ proRefresh().catch(e=>console.warn("proRefresh",e)); },12000);
   setTimeout(()=>{ try{ spiderPresetOffer(); }catch{} },1500);
+  setTimeout(()=>eqRedoAsk(),9000);
   if(NAT()){ document.body.classList.add("native"); $("hcCard").hidden=false; $("devHcWeb").hidden=true; renderDevices();
     [["W","hcW"],["A","hcA"],["S","hcS"],["B","hcB"]].forEach(([k,id])=>{ $(id).checked=hcOpt(k); $(id).onchange=()=>{ localStorage.setItem("hf:hc"+k,$(id).checked?"1":"0"); }; });
     hcRenderState();
