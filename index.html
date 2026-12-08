@@ -5809,7 +5809,8 @@ function renderBfCard(){ const c=$("bfCard"); if(!c) return; c.hidden=true; retu
 /* v5.30: obiettivo maratona ad aprile 2027 senza data esatta (profile.marGoal) e ricomposizione (profile.recomp) */
 function marText(){ const p=state.profile||{}; const R=[];
   if(p.marGoal) R.push("OBIETTIVO DI CORSA: essere pronto per una MARATONA ad aprile 2027 (data esatta da scegliere; nessuna gara prima). Fasi: fino a metà gennaio BASE E FISICO (corse quasi tutte facili, km settimanali che salgono al massimo del 10% a settimana con una settimana più leggera ogni 3-4, lungo che arriva a 16-18 km; palestra 3 sedute con priorità a ipertrofia e forza); da metà gennaio BLOCCO MARATONA di circa 14 settimane (lungo fino a 30-32 km, lavori a ritmo maratona, palestra 2 sedute di mantenimento con la parte alta in ipertrofia, gambe 2-3 serie pesanti); ultime 2-3 settimane scarico. Quando sceglie la gara va impostata nell'Allenatore gara.");
-  if(p.recomp) R.push("COMPOSIZIONE: non deve ingrassare, solo prendere muscolo e perdere grasso (ricomposizione): mai surplus calorico, al massimo un leggero deficit, proteine alte (circa 2 g per kg), carboidrati legati ai giorni di corsa e ai lunghi.");
+  try{ const g=race&&race.goal; if(p.marGoal&&g&&g.date&&g.date>=todayISO()&&g.date<"2027-04-01") R.push(p.raceConfirm===g.date? "Ha confermato che farà anche la gara del "+g.date+" ("+(g.name||raceLabel(g.km))+") come tappa verso la maratona." : "ATTENZIONE: nel piano gara c'è ancora una gara il "+g.date+" ("+(g.name||raceLabel(g.km))+"), ma la persona ha detto di NON avere gare prima di aprile: non darla per scontata, chiedile se è ancora valida (l'app glielo chiede anche all'apertura)."); }catch{}
+  if(p.recomp) R.push("COMPOSIZIONE: non deve ingrassare, solo prendere muscolo e perdere grasso (ricomposizione): mai surplus calorico, al massimo un leggero deficit, proteine alte (circa 2 g per kg). Carboidrati PERIODIZZATI: tanti nei giorni dei lunghi e dei lavori (e il giorno prima del lungo), meno nei giorni di riposo; durante i lunghi gel ed elettroliti. Non dire mai di mangiare senza limiti: le calorie in più arrivano solo dagli allenamenti fatti e l'app le calcola già.");
   return R.join(" "); }
 function absText(){ const p=state.profile||{}; if(!p.absBlock) return ""; return "ADDOMINALI (decisione dell'allenatore, la persona fa solo quello che c'è in scheda): in 2 sedute di palestra a settimana metti IN FONDO un blocco addominali di 2 esercizi, 6-8 minuti, 2-3 serie ciascuno, con progressione come gli altri esercizi, scelti tra gli attrezzi che ha: ruota per addominali (rollout dalle ginocchia), crunch alla carrucola in ginocchio, sollevamento delle gambe alla sbarra o alle parallele, Pallof press al cavo. Per non aggiungere carico TOGLI UNA SERIE da un esercizio accessorio della stessa seduta: tempo totale simile, corsa e recupero non ne risentono. Nel nome del giorno o nelle note scrivi che c'è il blocco addominali."; }
 function bfText(){ if(!bfOn()) return ""; return "SCHIENA: fastidio LIEVE solo quando solleva e porta in braccio la figlia piccola; di solito nessun dolore, quindi NON togliere né alleggerire esercizi della scheda per questo. Il riscaldamento guidato a inizio palestra contiene già 5 minuti di core anti-flessione e anti-rotazione, glutei e hip hinge (dead bug, bird dog, plank laterale, ponte, inchino dall'anca, camminata con un manubrio; fatto "+bfN(7)+" volte negli ultimi 7 giorni): quello è solo attivazione; il lavoro diretto sugli addominali lo dà il blocco ADDOMINALI della scheda (vedi sotto), non aggiungere altro core; il carico settimanale palestra più corsa e gli obiettivi di corsa e di fisico restano la priorità. Consigli su come sollevare: anche e ginocchia piegate, schiena dritta, bimba vicina al corpo, cambiare lato. Se il dolore diventa frequente, si irradia alla gamba o dà formicolii: sentire il medico."; }
@@ -9807,6 +9808,17 @@ function eqRedoAsk(){ try{ if(localStorage.getItem("hf:eqRedoAsk")) return; cons
   ov.querySelector('[data-a="no"]').onclick=()=>{ ov.hidden=true; toast("Ok. Quando vuoi: Allenamento → Coach → Genera la scheda"); };
   ov.querySelector('[data-a="si"]').onclick=async()=>{ ov.hidden=true; try{ go("allenamento"); setW("chat"); window.__csNoConfirm=true; await $("csGen").onclick(); }catch(e){ console.warn("scheda",e); } finally{ window.__csNoConfirm=false; } };
   }catch(e){ console.warn("rifai scheda",e); } }
+/* v5.31: gara vecchia nel piano gara prima della maratona di aprile: chiedo una volta se è ancora valida */
+function raceCheckAsk(){ try{ const p=state.profile, g=race&&race.goal; if(!p||!p.marGoal||!g||!g.date||g.date<todayISO()||g.date>="2027-04-01"||p.raceConfirm===g.date) return;
+  const k="hf:raceAsk:"+g.date; if(localStorage.getItem(k)) return; const o=$("strOv"); if(o&&!o.hidden) return; localStorage.setItem(k,"1");
+  let ov=$("strOv"); if(!ov){ ov=el("div","str-ov"); ov.id="strOv"; document.body.appendChild(ov); }
+  const nm=g.name||raceLabel(g.km), dl=new Date(g.date+"T12:00:00").toLocaleDateString("it-IT",{day:"numeric",month:"long"});
+  ov.innerHTML=`<div class="str-in"><p class="str-c">Piano gara</p><h2 class="str-n"></h2><p class="str-tip"></p><div class="str-b" style="flex-wrap:wrap"><button type="button" class="btn ghost" data-a="no">No, toglila</button><button type="button" class="btn" data-a="si">Sì, la faccio</button></div></div>`;
+  ov.querySelector(".str-n").textContent=`Fai ancora «${nm}» il ${dl}?`; ov.querySelector(".str-tip").textContent="Mi hai detto che non hai gare prima della maratona di aprile, ma questa è ancora nel piano gara. Se la fai, la uso come tappa verso la maratona; se no la tolgo e il coach prepara tutto verso aprile.";
+  ov.hidden=false;
+  ov.querySelector('[data-a="si"]').onclick=()=>{ ov.hidden=true; p.raceConfirm=g.date; save("profile",p); toast("Ok, la tengo come tappa verso la maratona"); };
+  ov.querySelector('[data-a="no"]').onclick=()=>{ ov.hidden=true; race={...race,old:{goal:race.goal,plan:race.plan,removed:todayISO()}}; delete race.goal; race.plan=null; race.applied=null; save("race",race); try{ renderProgram(); }catch{} try{ localStorage.removeItem("hf:eqRedoAsk"); }catch{} toast("Gara tolta: ora rifai la scheda verso la maratona",5000); setTimeout(()=>eqRedoAsk(),800); };
+  }catch(e){ console.warn("gara",e); } }
 function stretchAsk(k,mins,head){ let ov=$("strOv"); if(!ov){ ov=el("div","str-ov"); ov.id="strOv"; document.body.appendChild(ov); }
   ov.innerHTML=`<div class="str-in"><p class="str-c"></p><h2 class="str-n">Ora lo stretching? 🧘</h2><p class="str-tip"></p><div class="str-b" style="flex-wrap:wrap"><button type="button" class="btn ghost" data-a="no">Non oggi</button><button type="button" class="btn" data-a="si">Sì, stretching</button></div><p class="note" style="text-align:center;margin-top:14px"><button type="button" class="gd-donelink" data-a="mai">Non chiederlo più</button></p></div>`;
   ov.querySelector(".str-c").textContent=head||""; ov.querySelector(".str-tip").textContent=`${mins} minuti guidati per i muscoli che hai appena lavorato: aiuta a sciogliere i muscoli e a recuperare meglio per la prossima seduta.`;
@@ -14117,6 +14129,9 @@ async function loadAll(){
   if(p&&!p.absSeed1&&hfMine(p)){ try{ p.absBlock=1; p.absSeed1=1; save("profile",p); try{ localStorage.removeItem("hf:eqRedoAsk"); }catch{} }catch(e){ console.warn("addominali",e); } }
   /* v5.30: maratona ad aprile 2027 e ricomposizione, una volta sola (richiesta di Daniele) */
   if(p&&!p.marSeed1&&hfMine(p)){ try{ p.marGoal="2027-04"; p.recomp=1; p.marSeed1=1; save("profile",p); }catch(e){ console.warn("maratona",e); } }
+  /* v5.31: Daniele non fa la gara di dicembre: tolta dal piano gara una volta sola (copia in race.old); le corse già nella scheda restano come allenamento normale, poi si rifà la scheda verso la maratona di aprile */
+  if(p&&!p.raceDrop1&&hfMine(p)){ try{ const g=race&&race.goal; if(g&&g.date&&g.date>=todayISO()&&g.date<"2027-04-01"){ race={...race,old:{goal:race.goal,plan:race.plan,removed:todayISO()}}; delete race.goal; race.plan=null; race.applied=null; save("race",race); try{ localStorage.removeItem("hf:eqRedoAsk"); }catch{} }
+    p.raceDrop1=1; save("profile",p); }catch(e){ console.warn("gara",e); } }
   state.profile=p; state.diet=diet; state.program=prog;
   if(prog&&prog.settings){ $("pDays").value=prog.settings.days; $("pPlace").value=prog.settings.place; $("pLevel").value=prog.settings.level; $("pNotes").value=prog.settings.notes||""; $("pGoal").value=prog.settings.spec||""; }
   await loadDay();
@@ -14149,7 +14164,7 @@ async function loadAll(){
   setTimeout(()=>{ try{ window.__dietBefore=state.diet&&state.diet.plan; window.__wdr=weeklyDietRefresh(); }catch{} },4000);
   setTimeout(()=>{ proRefresh().catch(e=>console.warn("proRefresh",e)); },12000);
   setTimeout(()=>{ try{ spiderPresetOffer(); }catch{} },1500);
-  setTimeout(()=>eqRedoAsk(),9000);
+  setTimeout(()=>{ raceCheckAsk(); const o=$("strOv"); if(!o||o.hidden) eqRedoAsk(); },9000);
   if(NAT()){ document.body.classList.add("native"); $("hcCard").hidden=false; $("devHcWeb").hidden=true; renderDevices();
     [["W","hcW"],["A","hcA"],["S","hcS"],["B","hcB"]].forEach(([k,id])=>{ $(id).checked=hcOpt(k); $(id).onchange=()=>{ localStorage.setItem("hf:hc"+k,$(id).checked?"1":"0"); }; });
     hcRenderState();
