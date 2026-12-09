@@ -2566,7 +2566,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.34 (foto del fisico: tocca la foto per vederla a schermo intero e ingrandirla)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.35 (palestra: con «Resta» le ripetizioni proposte vanno già verso l'obiettivo, es. 6 → 8)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -5701,6 +5701,12 @@ function isBodyweight(x){ const eq=(x.equip||"").toLowerCase(), nm=x.name||"", w
 function liveProg(x){ if(!x) return null; const rr=x.rr, reps= x.reps || (rr? (rr[0]===rr[1]? String(rr[0]) : rr[0]+"-"+rr[1]) : x.repsLabel||"");
   return progFor(Object.assign({},x,{reps, sets: x.planSets || (Array.isArray(x.sets)? x.sets.length : x.sets)})); }
 /* consiglio ricalcolato ad allenamento aperto: peso, gilet e ripetizioni delle serie non ancora fatte seguono il consiglio */
+/* v5.35: con «Resta» le ripetizioni proposte vanno verso l'obiettivo della scheda: ultima volta +2, mai oltre il massimo (6·6·6 → 8) */
+function repGoal(rr,lr){ lr=+lr||0; if(!rr) return lr||""; const [lo,hi]=rr; return lr? Math.min(hi,Math.max(lo,lr+2)) : hi; }
+/* allenamento già aperto con le ripetizioni copiate dall'ultima volta: una volta sola le porto all'obiettivo (se non le hai cambiate tu) */
+function repSync(x){ try{ if(!x||x.repFix||x.cardio||x.cmb||x.timed||x.custom||!x.rr) return; x.repFix=1; if((x.sets||[]).some(z=>z.done)) return;
+  const pg=x.prog||liveProg(x); if(!pg||pg.kind!=="hold") return; const l=lastFor(x.name); if(!l) return; const ls=l.ex.sets||[];
+  if(!x.sets.every((z,i)=>ls[i]&&+z.reps===+ls[i].reps)) return; x.sets.forEach((z,i)=>{ z.reps=repGoal(x.rr,ls[i].reps); }); }catch(e){} }
 function applyProg(x){ const pg=x.prog=liveProg(x); if(!pg||x.timed||x.cardio) return; const kg= pg.kg!=null&&pg.kind!=="new"? pg.kg : null;
   const reps= pg.kind==="cap"&&pg.reps? pg.reps : pg.kind==="up"&&x.rr? x.rr[0] : null;
   (x.sets||[]).forEach(z=>{ if(z.done) return; if(kg!=null) z.kg=kg; if(reps) z.reps=reps; }); if(x.bw&&kg!=null) x.vest=kg; x.vestAuto=1; }
@@ -9888,7 +9894,7 @@ function openLogger(a,di){
           sets:Array.from({length:n},()=>({kg:"",reps:"",text:"",done:false}))};
         return {name:x.name,equip:exEquip(x),muscles:exMuscles(x),target:exTarget(x),rest:restFor(x),timed,repsLabel:timed? String(x.reps).trim() : "",reps:x.reps||"",planSets:+x.sets||0,prog:pg,bw,vest:lv,rr,
           sets:Array.from({length:n},(_,i)=>{ const ls=last&&last.ex.sets[i]; let kg= bw? (lv||"") : pg&&pg.kg!=null&&pg.kind!=="hold"? pg.kg : (ls&&ls.kg!=null? ls.kg:""); if(dl&&!bw&&+kg>0&&!(pg&&pg.deload)) kg=r25(+(ls&&ls.kg||kg)*0.9);
-            const reps= timed? String(x.reps).trim() : (pg&&pg.kind==="cap"&&pg.reps? pg.reps : pg&&pg.kind==="up"&&rr? rr[0] : (ls&&ls.reps? ls.reps : firstNum(x.reps))); return {kg, reps, done:false}; })};
+            const reps= timed? String(x.reps).trim() : (pg&&pg.kind==="cap"&&pg.reps? pg.reps : pg&&pg.kind==="up"&&rr? rr[0] : pg&&pg.kind==="hold"&&rr&&ls&&+ls.reps>0? repGoal(rr,ls.reps) : (ls&&ls.reps? ls.reps : firstNum(x.reps))); return {kg, reps, done:false}; })};
       })};
   }
   /* v5.14: allenamento già aperto prima della correzione dei nomi: gli esercizi rimasti senza kg (consiglio «Prima volta») riprendono il consiglio dallo storico */
@@ -10115,7 +10121,7 @@ function renderLogger(){ try{ setTimeout(renderSesCoach,0); }catch{}
     const body=el("div","sx-body");
     if(logCtx.rf&&isLegEx(x)) body.appendChild(el("div","note","🏃 Versione amica della corsa: lascia 2-3 ripetizioni di margine in ogni serie, niente cedimento, scendi controllato."));
     if(!x.custom&&!x.cardio) body.appendChild(memBox(x)); else { const lt=lastText(x.name); if(lt&&!x.custom) body.appendChild(el("div","sx-last",lt)); }
-    vestSync(x);
+    vestSync(x); repSync(x);
     if((x.bw||x.custom)&&!x.timed&&!exRoutine(x.name)){ const v=el("div","vestrow"+(+x.vest>0?" on":""));
       v.innerHTML=`<span>🦺 Gilet zavorrato</span><input type="number" inputmode="decimal" step="0.5" min="0" placeholder="0" aria-label="Kg del gilet"><span class="u">kg</span>`;
       const vi=v.querySelector("input"); vi.value= +x.vest>0? x.vest : "";
