@@ -1007,7 +1007,7 @@ details.stfold[open]>summary .chev{transform:rotate(90deg)}
 .gel-chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 6px}.gel-chips button{border:1px solid var(--line);background:none;color:var(--muted);border-radius:16px;padding:5px 11px;font:inherit;font-size:.86rem;cursor:pointer}.gel-chips button.on{border-color:#F5B841;background:#FFF4D6;color:#3a2a00}
 .gel-card .warnt{display:block;margin:6px 0;color:#C2410C;font-size:.9rem}.gel-card .note{margin:6px 0 0}
 .cs-pred{display:grid;grid-template-columns:1fr 1fr;gap:10px}.cs-pred div{background:var(--chip,rgba(0,0,0,.04));border-radius:12px;padding:10px}.cs-pred span{display:block;font-size:.8rem;opacity:.75}.cs-pred b{display:block;font-size:1.25rem}.cs-pred small{font-size:.75rem;opacity:.75}
-.ss-tog{width:100%}.bp-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.bp-one img{width:min(100%,260px);aspect-ratio:3/4;object-fit:cover;border-radius:12px;background:var(--line);display:block}.bp-one .note{margin:6px 0}.bp-miss{width:100%;aspect-ratio:3/4;border-radius:12px;background:var(--line);margin-top:6px;display:flex;align-items:center;justify-content:center;text-align:center;padding:12px;font-size:13px;opacity:.75;box-sizing:border-box}.bp-c img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:12px;background:var(--line);margin-top:6px;display:block}.pain-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}.pain-row:first-child{border-top:0}.pain-row small{display:block;opacity:.75}.pain-b{display:flex;gap:8px;align-items:center}.ss-tog.on{border-color:var(--basil);color:var(--basil)}
+.ss-tog{width:100%}.bp-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.bpz{position:fixed;inset:0;z-index:9999;background:#000;display:flex;align-items:center;justify-content:center;touch-action:none;overflow:hidden}.bpz img{width:100%;height:100%;object-fit:contain;transform-origin:center center;user-select:none;-webkit-user-drag:none}.bpz-x{position:absolute;top:calc(12px + env(safe-area-inset-top));right:12px;width:44px;height:44px;border-radius:50%;border:0;background:rgba(255,255,255,.18);color:#fff;font-size:22px}.bp-one img{width:min(100%,260px);aspect-ratio:3/4;object-fit:cover;border-radius:12px;background:var(--line);display:block}.bp-one .note{margin:6px 0}.bp-miss{width:100%;aspect-ratio:3/4;border-radius:12px;background:var(--line);margin-top:6px;display:flex;align-items:center;justify-content:center;text-align:center;padding:12px;font-size:13px;opacity:.75;box-sizing:border-box}.bp-c img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:12px;background:var(--line);margin-top:6px;display:block}.pain-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}.pain-row:first-child{border-top:0}.pain-row small{display:block;opacity:.75}.pain-b{display:flex;gap:8px;align-items:center}.ss-tog.on{border-color:var(--basil);color:var(--basil)}
 .cs-shoe{padding:10px 0;border-top:1px solid var(--line)}.cs-shoe:first-child{border-top:0}.cs-shoe.ret{opacity:.55}
 .cs-shoe .h{display:flex;justify-content:space-between;gap:8px;font-size:.92rem}
 .cs-shoe .b{height:8px;background:var(--line);border-radius:5px;overflow:hidden;margin:6px 0}.cs-shoe .b i{display:block;height:100%;background:var(--basil)}.cs-shoe .b i.warn{background:#E5484D}
@@ -2566,7 +2566,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.33 (foto del fisico: la foto si vede subito, con una sola foto niente confronto doppio)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.34 (foto del fisico: tocca la foto per vederla a schermo intero e ingrandirla)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -11740,7 +11740,23 @@ async function bpImg(id){ if(bpCache[id]) return bpCache[id]; const k="bphoto-"+
   try{ const d=await store.getDoc(k); if(d&&d.img) return bpCache[id]=d.img; }catch{}
   try{ if(SY.user&&SY.client){ const {data}=await SY.client.from("kv").select("value").eq("key",k).maybeSingle(); const im=data&&data.value&&data.value.img; if(im){ bpCache[id]=im; try{ localStorage.setItem("diario:"+k,JSON.stringify({img:im})); }catch{} return im; } } }catch(e){ console.warn("foto fisico online",e); }
   return ""; }
-function bpShow(im,id){ bpImg(id).then(src=>{ if(src){ im.onerror=()=>bpMissing(im); im.src=src; } else bpMissing(im); }); }
+function bpShow(im,id){ bpImg(id).then(src=>{ if(src){ im.onerror=()=>bpMissing(im); im.src=src; im.style.cursor="zoom-in"; im.onclick=()=>bpZoom(src); } else bpMissing(im); }); }
+/* v5.34: tocco sulla foto → schermo intero; due dita per ingrandire, un dito per spostare, doppio tocco ingrandisce/rimpicciolisce, ✕ o Indietro chiude */
+function bpZoom(src){ const ov=el("div","bpz"), im=el("img"), x=el("button","bpz-x","✕"); x.type="button"; im.src=src; im.alt="Foto del fisico"; ov.append(im,x); document.body.appendChild(ov);
+  let sc=1,tx=0,ty=0,p0=null,last=0; const pts=new Map();
+  const draw=()=>{ im.style.transform=`translate(${tx}px,${ty}px) scale(${sc})`; };
+  const clamp=()=>{ if(sc<=1){ sc=1; tx=0; ty=0; return; } const r=im.getBoundingClientRect(), w=r.width/sc, h=r.height/sc, mx=Math.max(0,(w*sc-innerWidth)/2), my=Math.max(0,(h*sc-innerHeight)/2); tx=Math.max(-mx-20,Math.min(mx+20,tx)); ty=Math.max(-my-20,Math.min(my+20,ty)); };
+  const close=()=>{ ov.remove(); removeEventListener("popstate",onPop); }; const onPop=()=>close();
+  try{ history.pushState({bpz:1},""); }catch{} addEventListener("popstate",onPop);
+  x.addEventListener("pointerdown",e=>e.stopPropagation()); x.onclick=e=>{ e.stopPropagation(); close(); try{ if(history.state&&history.state.bpz) history.back(); }catch{} };
+  ov.addEventListener("pointerdown",e=>{ pts.set(e.pointerId,{x:e.clientX,y:e.clientY}); ov.setPointerCapture(e.pointerId);
+    if(pts.size===2){ const [a,b]=[...pts.values()]; p0={d:Math.hypot(a.x-b.x,a.y-b.y),sc,tx,ty,cx:(a.x+b.x)/2,cy:(a.y+b.y)/2}; }
+    else if(pts.size===1){ const now=Date.now(); if(now-last<300){ if(sc>1){ sc=1; tx=0; ty=0; } else { sc=2.5; tx=(innerWidth/2-e.clientX)*1.5; ty=(innerHeight/2-e.clientY)*1.5; } clamp(); im.style.transition="transform .2s"; draw(); setTimeout(()=>im.style.transition="",220); last=0; } else last=now; p0={x:e.clientX,y:e.clientY,tx,ty}; } });
+  ov.addEventListener("pointermove",e=>{ if(!pts.has(e.pointerId)) return; pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(pts.size===2&&p0&&p0.d){ const [a,b]=[...pts.values()], d=Math.hypot(a.x-b.x,a.y-b.y), cx=(a.x+b.x)/2, cy=(a.y+b.y)/2; sc=Math.max(1,Math.min(6,p0.sc*d/p0.d)); tx=p0.tx+(cx-p0.cx); ty=p0.ty+(cy-p0.cy); draw(); }
+    else if(pts.size===1&&p0&&p0.x!=null&&sc>1){ tx=p0.tx+e.clientX-p0.x; ty=p0.ty+e.clientY-p0.y; draw(); } });
+  const up=e=>{ pts.delete(e.pointerId); if(pts.size===0){ clamp(); draw(); p0=null; } else if(pts.size===1){ const [a]=[...pts.values()]; p0={x:a.x,y:a.y,tx,ty}; } };
+  ov.addEventListener("pointerup",up); ov.addEventListener("pointercancel",up); }
 function bpMissing(im){ const d=el("div","bp-miss","Foto non trovata su questo telefono"); im.replaceWith(d); }
 async function renderBPhotos(){ const box=$("bpCmp"); if(!box) return; box.innerHTML=""; const L=(bphotos.list||[]).slice().sort((a,b)=>a.date<b.date?-1:1);
   const last=L[L.length-1], days= last? Math.round((new Date(todayISO()+"T12:00:00")-new Date(last.date+"T12:00:00"))/864e5) : null;
