@@ -5715,8 +5715,8 @@ function applyProg(x){ const pg=x.prog=liveProg(x); if(!pg||x.timed||x.cardio) r
   (x.sets||[]).forEach(z=>{ if(z.done) return; if(kg!=null) z.kg=kg; if(reps) z.reps=reps; }); if(x.bw&&kg!=null) x.vest=kg; x.vestAuto=1; }
 function vestSync(x){ try{ if(!x||!x.bw||x.vestAuto||!(+x.vest>0)||(x.sets||[]).some(z=>z.done)) return; const pg=x.prog||liveProg(x), lv=lastVest(x.name);
   if(pg&&pg.kind==="up"&&+pg.kg>+x.vest&&+x.vest===lv){ x.vest=+pg.kg; x.sets.forEach(z=>{ if(!z.done&&(z.kg===""||+z.kg===lv)) z.kg=x.vest; }); } x.vestAuto=1; }catch(e){} }
-/* v5.36: gilet usato in una delle ultime 3 sedute (entro 8 settimane): una seduta senza gilet non lo fa dimenticare */
-function vestRef(name){ const h=exHistory(name,3); for(const e of h){ if((new Date(todayISO())-new Date(e.date))/864e5>56) break; const v=e.sets.find(z=>z.vest&&+z.kg>0); if(v) return {date:e.date,kg:+v.kg,sets:e.sets,skipped:e!==h[0]}; } return null; }
+/* v5.36: gilet usato in una delle ultime 2 sedute (entro 8 settimane): UNA seduta senza gilet non lo fa dimenticare, due sì (scelta di ripartire senza) */
+function vestRef(name){ const h=exHistory(name,2); for(const e of h){ if((new Date(todayISO())-new Date(e.date))/864e5>56) break; const v=e.sets.find(z=>z.vest&&+z.kg>0); if(v) return {date:e.date,kg:+v.kg,sets:e.sets,skipped:e!==h[0]}; } return null; }
 function lastVest(name){ const r=vestRef(name); return r? r.kg : 0; }
 const hasVestEq=()=>{ try{ return trainOf? !!((state.profile&&state.profile.equipment&&state.profile.equipment.items)||[]).includes("Gilet zavorrato") : false; }catch{ return false; } };
 function isTimed(x){ return /\d\s*(s|sec|secondi|min|')\b|:\d/i.test(String(x.reps||"")); }
