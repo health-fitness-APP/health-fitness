@@ -2566,7 +2566,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.35 (palestra: con «Resta» le ripetizioni proposte vanno già verso l'obiettivo, es. 6 → 8)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.36 (palestra: ripetizioni verso l'obiettivo e gilet ricordato dalle sedute prima, anche se l'esercizio ha cambiato nome)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -5681,7 +5681,8 @@ function looseEx(a,b){ const ka=exLooseKey(a), kb=exLooseKey(b); if(!ka||!kb) re
 const exMatchC={};
 function exMatcher(name){ const k=String(name||"")+"|"+tlog.sessions.length; if(exMatchC[k]) return exMatchC[k];
   const strict=e=>sameEx(e.name,name), any=tlog.sessions.some(s=>(s.exercises||[]).some(e=>strict(e)&&e.sets&&e.sets.length));
-  return exMatchC[k]= any? strict : (e=>looseEx(e.name,name)); }
+  /* v5.36: anche se il nome nuovo è già nello storico, contano pure le sedute col nome vecchio (Pull-up → Trazioni alla sbarra), altrimenti si perde il gilet */
+  return exMatchC[k]= any? (e=>strict(e)||looseEx(e.name,name)) : (e=>looseEx(e.name,name)); }
 function lastFor(name){ const m=exMatcher(name);
   for(let i=tlog.sessions.length-1;i>=0;i--){ const ex=(tlog.sessions[i].exercises||[]).find(m); if(ex) return {date:tlog.sessions[i].date, ex}; } return null; }
 function exHistory(name,max=6){ const out=[], m=exMatcher(name);
@@ -5704,15 +5705,19 @@ function liveProg(x){ if(!x) return null; const rr=x.rr, reps= x.reps || (rr? (r
 /* v5.35: con «Resta» le ripetizioni proposte vanno verso l'obiettivo della scheda: ultima volta +2, mai oltre il massimo (6·6·6 → 8) */
 function repGoal(rr,lr){ lr=+lr||0; if(!rr) return lr||""; const [lo,hi]=rr; return lr? Math.min(hi,Math.max(lo,lr+2)) : hi; }
 /* allenamento già aperto con le ripetizioni copiate dall'ultima volta: una volta sola le porto all'obiettivo (se non le hai cambiate tu) */
-function repSync(x){ try{ if(!x||x.repFix||x.cardio||x.cmb||x.timed||x.custom||!x.rr) return; x.repFix=1; if((x.sets||[]).some(z=>z.done)) return;
-  const pg=x.prog||liveProg(x); if(!pg||pg.kind!=="hold") return; const l=lastFor(x.name); if(!l) return; const ls=l.ex.sets||[];
+function repSync(x){ try{ if(!x||x.repFix2||x.cardio||x.cmb||x.timed||x.custom||!x.rr) return; x.repFix2=1; if((x.sets||[]).some(z=>z.done)) return;
+  const vR= x.bw? vestRef(x.name) : null; if(vR&&!(+x.vest>0)&&x.sets.every(z=>!(+z.kg>0))){ x.vest=vR.kg; x.sets.forEach(z=>{ z.kg=vR.kg; }); }
+  const pg=x.prog=liveProg(x); if(!pg||pg.kind!=="hold") return; const l=vR&&vR.skipped? {ex:{sets:vR.sets}} : lastFor(x.name); if(!l) return; const ls=l.ex.sets||[];
+  if(vR&&vR.skipped&&x.sets.every(z=>+z.reps===+(lastFor(x.name).ex.sets[0]||{}).reps)){ x.sets.forEach((z,i)=>{ z.reps=repGoal(x.rr,(ls[i]||ls[0]).reps); }); return; }
   if(!x.sets.every((z,i)=>ls[i]&&+z.reps===+ls[i].reps)) return; x.sets.forEach((z,i)=>{ z.reps=repGoal(x.rr,ls[i].reps); }); }catch(e){} }
 function applyProg(x){ const pg=x.prog=liveProg(x); if(!pg||x.timed||x.cardio) return; const kg= pg.kg!=null&&pg.kind!=="new"? pg.kg : null;
   const reps= pg.kind==="cap"&&pg.reps? pg.reps : pg.kind==="up"&&x.rr? x.rr[0] : null;
   (x.sets||[]).forEach(z=>{ if(z.done) return; if(kg!=null) z.kg=kg; if(reps) z.reps=reps; }); if(x.bw&&kg!=null) x.vest=kg; x.vestAuto=1; }
 function vestSync(x){ try{ if(!x||!x.bw||x.vestAuto||!(+x.vest>0)||(x.sets||[]).some(z=>z.done)) return; const pg=x.prog||liveProg(x), lv=lastVest(x.name);
   if(pg&&pg.kind==="up"&&+pg.kg>+x.vest&&+x.vest===lv){ x.vest=+pg.kg; x.sets.forEach(z=>{ if(!z.done&&(z.kg===""||+z.kg===lv)) z.kg=x.vest; }); } x.vestAuto=1; }catch(e){} }
-function lastVest(name){ const l=lastFor(name); if(!l) return 0; const v=(l.ex.sets||[]).find(z=>z.vest&&+z.kg>0); return v? +v.kg : 0; }
+/* v5.36: gilet usato in una delle ultime 3 sedute (entro 8 settimane): una seduta senza gilet non lo fa dimenticare */
+function vestRef(name){ const h=exHistory(name,3); for(const e of h){ if((new Date(todayISO())-new Date(e.date))/864e5>56) break; const v=e.sets.find(z=>z.vest&&+z.kg>0); if(v) return {date:e.date,kg:+v.kg,sets:e.sets,skipped:e!==h[0]}; } return null; }
+function lastVest(name){ const r=vestRef(name); return r? r.kg : 0; }
 const hasVestEq=()=>{ try{ return trainOf? !!((state.profile&&state.profile.equipment&&state.profile.equipment.items)||[]).includes("Gilet zavorrato") : false; }catch{ return false; } };
 function isTimed(x){ return /\d\s*(s|sec|secondi|min|')\b|:\d/i.test(String(x.reps||"")); }
 function restFor(x){ if(x.rest) return x.rest; const rr=repRange(x.reps), hi=rr? rr[1] : 10, n=(x.name||"").toLowerCase();
@@ -5757,15 +5762,16 @@ function progBase(x){
   const n=String(x.name||"").toLowerCase().trim(), hist2=[], exm=exMatcher(x.name);
   for(let i=tlog.sessions.length-1;i>=0&&hist2.length<3;i--){ const ex=(tlog.sessions[i].exercises||[]).find(exm); if(ex&&ex.sets&&ex.sets.length&&!ex.sets[0].text) hist2.push({date:tlog.sessions[i].date,sets:ex.sets,eff:ex.eff||""}); }
   if(!hist2.length) return {kind:"new",text: isBodyweight({name:x.name,equip:x.equip||exEquip(x)})? "Prima volta: a corpo libero, niente pesi. Fai le ripetizioni indicate con la tecnica giusta, lasciandone 1-2 di margine." : "Prima volta: scegli un peso che ti lasci 1-2 ripetizioni di margine a fine serie."};
-  const rr=repRange(x.reps)||[8,12], [lo,hi]=rr, last=hist2[0], kgs=last.sets.map(s=>+s.kg||0), top=Math.max(...kgs);
+  const vRef= isBodyweight({name:x.name,equip:x.equip||exEquip(x)})? vestRef(x.name) : null, rr=repRange(x.reps)||[8,12], [lo,hi]=rr, last= vRef&&vRef.skipped? {date:vRef.date,sets:vRef.sets} : hist2[0], kgs=last.sets.map(s=>+s.kg||0), top=Math.max(...kgs);
   const target=+x.sets||last.sets.length, work=last.sets.filter(s=>(+s.kg||0)===top), reps=work.map(s=>+s.reps||0);
   const step=kgStep(x.name);
   if(top&&last.sets.some(z=>z.vest)){ const allTopV= work.length>=target && reps.every(v=>v>=hi);
     if(allTopV&&eqMax("Gilet zavorrato")) return capProg({kind:"up",kg:r25(top+2),text:`Con il gilet da ${fmt(top)} kg hai chiuso tutte le serie a ${hi}: oggi metti ${fmt(r25(top+2))} kg e fai ${target} serie da ${lo} ripetizioni.`},x,top,"Gilet zavorrato",hi,lo,target,reps);
-    return allTopV? {kind:"up",kg:r25(top+2),text:`Con il gilet da ${fmt(top)} kg hai chiuso tutte le serie a ${hi}: aggiungi 2 kg al gilet (${fmt(r25(top+2))} kg) e riparti da ${lo} ripetizioni.`} : {kind:"hold",kg:top,text:`Resta con il gilet da ${fmt(top)} kg e punta a ${target}×${hi}.`}; }
+    return allTopV? {kind:"up",kg:r25(top+2),text:`Con il gilet da ${fmt(top)} kg hai chiuso tutte le serie a ${hi}: aggiungi 2 kg al gilet (${fmt(r25(top+2))} kg) e riparti da ${lo} ripetizioni.`} : {kind:"hold",kg:top,text:`${vRef&&vRef.skipped? `L'ultima volta senza gilet; prima usavi ${fmt(top)} kg: rimettilo. ` : ""}Resta con il gilet da ${fmt(top)} kg e punta a ${target}×${hi}.`}; }
   if(!top){ // corpo libero
     const all=reps.length>=target&&reps.every(v=>v>=hi);
-    return all? {kind:"up",text:`Hai chiuso tutte le serie a ${hi} ripetizioni: aggiungi 1-2 ripetizioni${hasVestEq()?" o metti il gilet zavorrato (parti da 2-5 kg)":" o una zavorra leggera"}.`} : {kind:"hold",text:`Punta a ${target}×${hi} ripetizioni, poi passa a una variante più difficile.`}; }
+    if(all&&hasVestEq()) return {kind:"up",kg:4,text:`Hai chiuso tutte le serie a ${hi} ripetizioni: oggi metti il gilet zavorrato da 4 kg e riparti da ${lo} ripetizioni.`};
+    return all? {kind:"up",text:`Hai chiuso tutte le serie a ${hi} ripetizioni: aggiungi 1-2 ripetizioni o una zavorra leggera.`} : {kind:"hold",text:`Punta a ${target}×${hi} ripetizioni, poi passa a una variante più difficile.`}; }
   const allTop= work.length>=target && reps.every(v=>v>=hi), anyLow=reps.filter(v=>v<lo).length, eqL=limEqOf(x,false);
   if(eqL&&eqMax(eqL)) return capProg(progLoad(),x,top,eqL,hi,lo,target,reps);
   return progLoad();
@@ -9885,11 +9891,11 @@ function openLogger(a,di){
   if(!(logCtx&&logCtx.live&&logCtx.title===(d.title||"Allenamento"))&&!deloadOn(state.date)&&lightOn(state.date)) setTimeout(()=>toast("😴 Oggi giornata leggera (sonno o stanchezza): una serie in meno e carichi -10%",6000),400);
   if(!(logCtx&&logCtx.live&&logCtx.title===(d.title||"Allenamento"))){
     logCtx={live:true, kind:a.kind, title:d.title||"Allenamento", plannedMin:+d.minutes||60, startedAt:Date.now(), date:state.date, notes:"",
-      exercises:noEndStretch(d.exercises).map(x=>{ const last=lastFor(x.name);
+      exercises:noEndStretch(d.exercises).map(x=>{ let last=lastFor(x.name);
         if(x.detail&&!x.sets) return {name:x.name,equip:exEquip(x),muscles:exMuscles(x),target:exTarget(x),rest:x.rest||"",cardio:true,sets:[{text:last&&last.ex.sets[0]&&last.ex.sets[0].text||"",done:false}]};
         const dl=deloadOn(state.date)||lightOn(state.date), n=Math.max(dl? 2 : 1,Math.min(10,(+x.sets||3)-(dl&&(+x.sets||3)>2? 1 : 0))), timed=/\d\s*(s|sec|secondi|min|')\b|:\d/i.test(String(x.reps||""));
         const pg=progFor(x), rr=repRange(x.reps);
-        const bw=isBodyweight({name:x.name,equip:x.equip||exEquip(x)}), lv0=bw? lastVest(x.name) : 0, lv= lv0&&pg&&pg.kind==='up'&&+pg.kg>lv0? +pg.kg : lv0;
+        const bw=isBodyweight({name:x.name,equip:x.equip||exEquip(x)}), vR=bw? vestRef(x.name) : null; if(vR&&vR.skipped) last={date:vR.date,ex:{sets:vR.sets}}; const lv0=bw? lastVest(x.name) : 0, lv= lv0&&pg&&pg.kind==='up'&&+pg.kg>lv0? +pg.kg : lv0;
         const cmb=exParts(x.name).length>0; if(cmb) return {name:x.name,equip:exEquip(x),muscles:exMuscles(x),target:exTarget(x),rest:restFor(x),rawReps:x.reps||"",cmb:true,bw:false,
           sets:Array.from({length:n},()=>({kg:"",reps:"",text:"",done:false}))};
         return {name:x.name,equip:exEquip(x),muscles:exMuscles(x),target:exTarget(x),rest:restFor(x),timed,repsLabel:timed? String(x.reps).trim() : "",reps:x.reps||"",planSets:+x.sets||0,prog:pg,bw,vest:lv,rr,
