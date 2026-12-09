@@ -1007,7 +1007,7 @@ details.stfold[open]>summary .chev{transform:rotate(90deg)}
 .gel-chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 6px}.gel-chips button{border:1px solid var(--line);background:none;color:var(--muted);border-radius:16px;padding:5px 11px;font:inherit;font-size:.86rem;cursor:pointer}.gel-chips button.on{border-color:#F5B841;background:#FFF4D6;color:#3a2a00}
 .gel-card .warnt{display:block;margin:6px 0;color:#C2410C;font-size:.9rem}.gel-card .note{margin:6px 0 0}
 .cs-pred{display:grid;grid-template-columns:1fr 1fr;gap:10px}.cs-pred div{background:var(--chip,rgba(0,0,0,.04));border-radius:12px;padding:10px}.cs-pred span{display:block;font-size:.8rem;opacity:.75}.cs-pred b{display:block;font-size:1.25rem}.cs-pred small{font-size:.75rem;opacity:.75}
-.ss-tog{width:100%}.bp-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.bp-c img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:12px;background:var(--line);margin-top:6px;display:block}.pain-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}.pain-row:first-child{border-top:0}.pain-row small{display:block;opacity:.75}.pain-b{display:flex;gap:8px;align-items:center}.ss-tog.on{border-color:var(--basil);color:var(--basil)}
+.ss-tog{width:100%}.bp-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.bp-one img{width:min(100%,260px);aspect-ratio:3/4;object-fit:cover;border-radius:12px;background:var(--line);display:block}.bp-one .note{margin:6px 0}.bp-miss{width:100%;aspect-ratio:3/4;border-radius:12px;background:var(--line);margin-top:6px;display:flex;align-items:center;justify-content:center;text-align:center;padding:12px;font-size:13px;opacity:.75;box-sizing:border-box}.bp-c img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:12px;background:var(--line);margin-top:6px;display:block}.pain-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}.pain-row:first-child{border-top:0}.pain-row small{display:block;opacity:.75}.pain-b{display:flex;gap:8px;align-items:center}.ss-tog.on{border-color:var(--basil);color:var(--basil)}
 .cs-shoe{padding:10px 0;border-top:1px solid var(--line)}.cs-shoe:first-child{border-top:0}.cs-shoe.ret{opacity:.55}
 .cs-shoe .h{display:flex;justify-content:space-between;gap:8px;font-size:.92rem}
 .cs-shoe .b{height:8px;background:var(--line);border-radius:5px;overflow:hidden;margin:6px 0}.cs-shoe .b i{display:block;height:100%;background:var(--basil)}.cs-shoe .b i.warn{background:#E5484D}
@@ -2566,7 +2566,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.32 (palestra e corsa: il pulsante «Sistema la settimana» sposta davvero la forza delle gambe lontano dalle corse dure, e gli esercizi leggeri per le ginocchia non contano più come gambe pesanti; prima: pesata più veloce: con l'app Android nuova il peso si vede in diretta mentre sei sulla bilancia e si salva appena la bilancia ha finito, senza aspettare 25 secondi; prima: obiettivo maratona ad aprile; dieta in ricomposizione: mai surplus, proteine alte; controllo continuo che tu non prenda grasso)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.33 (foto del fisico: la foto si vede subito, con una sola foto niente confronto doppio)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -11730,25 +11730,40 @@ $("pdfGo").onclick=async()=>{ const v=prompt("Di quanti giorni vuoi il resoconto
     else doc.save(name); }catch(e){ console.warn("pdf",e); toast("Non riesco a creare il PDF: controlla la connessione"); } };
 /* ===== foto del fisico: una ogni 4 settimane, confronto affiancato (ogni foto in un suo documento, ne tengo 12) ===== */
 let bphotos={list:[]}; const BP_MAX=12;
-async function bpImg(id){ try{ const d=await store.getDoc("bphoto-"+id); return d&&d.img||""; }catch{ return ""; } }
+/* v5.33: foto del fisico. La foto appena scattata resta in memoria (bpCache) e si scrive subito sul telefono; se il telefono è pieno va direttamente online.
+   In lettura: memoria → telefono → online (Supabase kv). Prima la foto si leggeva prima che fosse scritta e il riquadro mostrava l'immagine rotta. */
+const bpCache={};
+async function bpPut(id,img){ bpCache[id]=img; const k="bphoto-"+id; let ok=false;
+  try{ localStorage.setItem("diario:"+k,JSON.stringify({img})); ok=true; markDirty(k); schedulePush(); }catch(e){ console.warn("foto fisico: telefono pieno",e); }
+  if(!ok){ if(!(SY.user&&SY.client)) throw new Error("spazio"); const {error}=await SY.client.from("kv").upsert([{user_id:SY.user.id,key:k,value:{img},updated_at:new Date().toISOString()}],{onConflict:"user_id,key"}); if(error) throw error; } }
+async function bpImg(id){ if(bpCache[id]) return bpCache[id]; const k="bphoto-"+id;
+  try{ const d=await store.getDoc(k); if(d&&d.img) return bpCache[id]=d.img; }catch{}
+  try{ if(SY.user&&SY.client){ const {data}=await SY.client.from("kv").select("value").eq("key",k).maybeSingle(); const im=data&&data.value&&data.value.img; if(im){ bpCache[id]=im; try{ localStorage.setItem("diario:"+k,JSON.stringify({img:im})); }catch{} return im; } } }catch(e){ console.warn("foto fisico online",e); }
+  return ""; }
+function bpShow(im,id){ bpImg(id).then(src=>{ if(src){ im.onerror=()=>bpMissing(im); im.src=src; } else bpMissing(im); }); }
+function bpMissing(im){ const d=el("div","bp-miss","Foto non trovata su questo telefono"); im.replaceWith(d); }
 async function renderBPhotos(){ const box=$("bpCmp"); if(!box) return; box.innerHTML=""; const L=(bphotos.list||[]).slice().sort((a,b)=>a.date<b.date?-1:1);
   const last=L[L.length-1], days= last? Math.round((new Date(todayISO()+"T12:00:00")-new Date(last.date+"T12:00:00"))/864e5) : null;
   $("bpSub").textContent= !L.length? "Una foto ogni 4 settimane, stessa luce, stessa posa, stessa ora: le metto a confronto una accanto all'altra." : days>=28? `Ultima foto ${days} giorni fa: è ora della prossima (stessa luce e stessa posa).` : `Ultima foto ${days===0? "oggi" : days+" giorni fa"}: la prossima tra ${28-days} giorni.`;
   $("bpAsk").hidden=L.length<2||!sample; if(!L.length) return;
-  if(!renderBPhotos.sel||!L.some(x=>x.id===renderBPhotos.sel[0])||!L.some(x=>x.id===renderBPhotos.sel[1])) renderBPhotos.sel=[L[0].id,last.id];
+  if(L.length===1){ /* una sola foto: niente confronto, la mostro da sola */
+    const x=L[0], c=el("div","bp-one"), im=el("img"); im.alt="Foto del fisico"; c.append(el("p","note",dateLong(x.date)+(x.w? " · "+fmt(x.w)+" kg" : "")+(x.f? " · grasso "+fmt(x.f)+"%" : "")),im); box.appendChild(c); bpShow(im,x.id);
+    box.appendChild(el("p","note","Tra 4 settimane, con la seconda foto, le metto una accanto all'altra per il confronto."));
+    const del=el("button","linkbtn","Elimina la foto"); del.type="button"; del.onclick=()=>{ if(!confirm("Eliminare questa foto?")) return; bphotos.list=[]; save("bphotos",bphotos); save("bphoto-"+x.id,null); delete bpCache[x.id]; renderBPhotos.sel=null; renderBPhotos(); }; box.appendChild(del); return; }
+  if(!renderBPhotos.sel||!L.some(x=>x.id===renderBPhotos.sel[0])||!L.some(x=>x.id===renderBPhotos.sel[1])||renderBPhotos.sel[0]===renderBPhotos.sel[1]) renderBPhotos.sel=[L[0].id,last.id];
   const pick=(k)=>{ const sel=el("select","field"); L.forEach(x=>{ const o=el("option",null,dateLong(x.date)+(x.w? " · "+fmt(x.w)+" kg" : "")); o.value=x.id; sel.appendChild(o); }); sel.value=renderBPhotos.sel[k]; sel.onchange=()=>{ renderBPhotos.sel[k]=sel.value; renderBPhotos(); }; return sel; };
-  const g=el("div","bp-grid"); for(const k of [0,1]){ const c=el("div","bp-c"), im=el("img"); im.alt="Foto del fisico"; c.append(pick(k),im); g.appendChild(c); bpImg(renderBPhotos.sel[k]).then(src=>{ if(src) im.src=src; }); }
+  const g=el("div","bp-grid"); for(const k of [0,1]){ const c=el("div","bp-c"), im=el("img"); im.alt="Foto del fisico"; c.append(pick(k),im); g.appendChild(c); bpShow(im,renderBPhotos.sel[k]); }
   box.appendChild(g);
   const a=L.find(x=>x.id===renderBPhotos.sel[0]), b=L.find(x=>x.id===renderBPhotos.sel[1]);
   if(a&&b&&a.id!==b.id){ const bits=[]; if(a.w&&b.w) bits.push(`peso ${b.w-a.w>=0?"+":""}${fmt(Math.round((b.w-a.w)*10)/10)} kg`); if(a.f&&b.f) bits.push(`grasso ${b.f-a.f>=0?"+":""}${fmt(Math.round((b.f-a.f)*10)/10)}%`); if(a.v&&b.v) bits.push(`vita ${b.v-a.v>=0?"+":""}${fmt(Math.round((b.v-a.v)*10)/10)} cm`);
     if(bits.length) box.appendChild(el("p","note","Tra le due foto: "+bits.join(" · ")+".")); }
-  const del=el("button","linkbtn","Elimina la foto di destra"); del.type="button"; del.onclick=async()=>{ if(!confirm("Eliminare questa foto?")) return; const id=renderBPhotos.sel[1]; bphotos.list=bphotos.list.filter(x=>x.id!==id); save("bphotos",bphotos); save("bphoto-"+id,null); renderBPhotos.sel=null; renderBPhotos(); }; box.appendChild(del); }
+  const del=el("button","linkbtn","Elimina la foto di destra"); del.type="button"; del.onclick=async()=>{ if(!confirm("Eliminare questa foto?")) return; const id=renderBPhotos.sel[1]; bphotos.list=bphotos.list.filter(x=>x.id!==id); save("bphotos",bphotos); save("bphoto-"+id,null); delete bpCache[id]; renderBPhotos.sel=null; renderBPhotos(); }; box.appendChild(del); }
 $("bpAdd").onclick=()=>$("bpFile").click();
 $("bpFile").onchange=async e=>{ const f=e.target.files&&e.target.files[0]; $("bpFile").value=""; if(!f) return;
   try{ const blob=await shrinkFile(f,720), img=await new Promise((res,rej)=>{ const r0=new FileReader(); r0.onload=()=>res(r0.result); r0.onerror=rej; r0.readAsDataURL(blob); });
-    const lb=latestBody(), id=uid(); save("bphoto-"+id,{img}); bphotos.list=[...(bphotos.list||[]),{id,date:todayISO(),w:lb.weight&&+lb.weight.v||null,f:lb.fat&&+lb.fat.v||null,v:lb.waist&&+lb.waist.v||null}];
+    const lb=latestBody(), id=uid(); await bpPut(id,img); bphotos.list=[...(bphotos.list||[]),{id,date:todayISO(),w:lb.weight&&+lb.weight.v||null,f:lb.fat&&+lb.fat.v||null,v:lb.waist&&+lb.waist.v||null}];
     const L=bphotos.list.slice().sort((a,b)=>a.date<b.date?-1:1); while(L.length>BP_MAX){ const x=L.splice(1,1)[0]; save("bphoto-"+x.id,null); } bphotos.list=L; save("bphotos",bphotos); renderBPhotos.sel=null; renderBPhotos(); toast("Foto salvata ✓"); }
-  catch(err){ toast("Non riesco a salvare la foto"); console.warn("foto fisico",err); } };
+  catch(err){ toast(err&&err.message==="spazio"? "Telefono pieno: accedi al salvataggio online (Profilo) per conservare le foto" : "Non riesco a salvare la foto"); console.warn("foto fisico",err); } };
 $("bpAsk").onclick=async()=>{ const S=renderBPhotos.sel; if(!S) return; const L=bphotos.list, a=L.find(x=>x.id===S[0]), b=L.find(x=>x.id===S[1]);
   const toBlob=async id=>{ const src=await bpImg(id); return src? await (await fetch(src)).blob() : null; };
   chatFiles=(await Promise.all([toBlob(S[0]),toBlob(S[1])])).filter(Boolean); go("allenamento"); setW("chat"); $("chatThumbs").innerHTML="";
