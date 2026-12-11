@@ -2566,7 +2566,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.39 (foto giuste per gli esercizi alla carrucola)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.40 (palestra: con elastici e miniband niente kg né gilet, e come contare i passi laterali)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -5703,9 +5703,21 @@ function liveProg(x){ if(!x) return null; const rr=x.rr, reps= x.reps || (rr? (r
   return progFor(Object.assign({},x,{reps, sets: x.planSets || (Array.isArray(x.sets)? x.sets.length : x.sets)})); }
 /* consiglio ricalcolato ad allenamento aperto: peso, gilet e ripetizioni delle serie non ancora fatte seguono il consiglio */
 /* v5.35: con «Resta» le ripetizioni proposte vanno verso l'obiettivo della scheda: ultima volta +2, mai oltre il massimo (6·6·6 → 8) */
+/* elastici e miniband: la difficoltà cresce con l'elastico, non con i kg */
+function isBandEx(x){ return /elastic|band|miniband|power ?band/i.test((x.name||"")+" "+(x.equip||exEquip(x)||"")); }
+/* il gilet ha senso solo nei movimenti dove il peso del corpo è il carico (trazioni, dip, piegamenti, squat, affondi, ponte…) */
+function vestOk(n){ return /trazion|pull.?up|chin.?up|dip|parallele|push.?up|piegament|flession|squat|affond|lunge|step.?up|ponte|glute bridge|hip thrust|australian|inverted|rematore inverso/i.test(n||"")&&!/later|plank|crunch|leg raise|salt|jump|equilibri/i.test(n||""); }
+/* come si contano le ripetizioni negli esercizi dove non è ovvio */
+function countHint(n){ n=String(n||"");
+  if(/passi laterali|camminata laterale|monster walk|lateral walk|side step/i.test(n)) return "Come contare: ogni passo è 1 ripetizione. 15 ripetizioni = 15 passi verso un lato e 15 passi per tornare indietro: questa è 1 serie.";
+  if(/affond.*(alternat|camminat)|walking lunge|mountain|bird dog|dead bug|tocchi alle spalle|alternat/i.test(n)) return "Come contare: ogni lato è 1 ripetizione (destra + sinistra = 2).";
+  if(/una gamba|un braccio|singol|unilateral|bulgar|per lato/i.test(n)) return "Come contare: le ripetizioni sono per lato. Fai tutte quelle di un lato, poi l'altro: insieme sono 1 serie.";
+  return ""; }
 function repGoal(rr,lr){ lr=+lr||0; if(!rr) return lr||""; const [lo,hi]=rr; return lr? Math.min(hi,Math.max(lo,lr+2)) : hi; }
 /* allenamento già aperto con le ripetizioni copiate dall'ultima volta: una volta sola le porto all'obiettivo (se non le hai cambiate tu) */
-function repSync(x){ try{ if(!x||x.repFix2||x.cardio||x.cmb||x.timed||x.custom||!x.rr) return; x.repFix2=1; if((x.sets||[]).some(z=>z.done)) return;
+function bandFix(x){ try{ if(!x||x.bandFix||!isBandEx(x)) return; x.bandFix=1; if(x.bw&&+x.vest>0) return;
+  x.prog=liveProg(x); (x.sets||[]).forEach(z=>{ if(!z.done&&+z.kg===4) z.kg=""; }); }catch(e){} }
+function repSync(x){ bandFix(x); try{ if(!x||x.repFix2||x.cardio||x.cmb||x.timed||x.custom||!x.rr) return; x.repFix2=1; if((x.sets||[]).some(z=>z.done)) return;
   const vR= x.bw? vestRef(x.name) : null; if(vR&&!(+x.vest>0)&&x.sets.every(z=>!(+z.kg>0))){ x.vest=vR.kg; x.sets.forEach(z=>{ z.kg=vR.kg; }); }
   const pg=x.prog=liveProg(x); if(!pg||pg.kind!=="hold") return; const l=vR&&vR.skipped? {ex:{sets:vR.sets}} : lastFor(x.name); if(!l) return; const ls=l.ex.sets||[];
   if(vR&&vR.skipped&&x.sets.every(z=>+z.reps===+(lastFor(x.name).ex.sets[0]||{}).reps)){ x.sets.forEach((z,i)=>{ z.reps=repGoal(x.rr,(ls[i]||ls[0]).reps); }); return; }
@@ -5770,7 +5782,9 @@ function progBase(x){
     return allTopV? {kind:"up",kg:r25(top+2),text:`Con il gilet da ${fmt(top)} kg hai chiuso tutte le serie a ${hi}: aggiungi 2 kg al gilet (${fmt(r25(top+2))} kg) e riparti da ${lo} ripetizioni.`} : {kind:"hold",kg:top,text:`${vRef&&vRef.skipped? `L'ultima volta senza gilet; prima usavi ${fmt(top)} kg: rimettilo. ` : ""}Resta con il gilet da ${fmt(top)} kg e punta a ${target}×${hi}.`}; }
   if(!top){ // corpo libero
     const all=reps.length>=target&&reps.every(v=>v>=hi);
-    if(all&&hasVestEq()) return {kind:"up",kg:4,text:`Hai chiuso tutte le serie a ${hi} ripetizioni: oggi metti il gilet zavorrato da 4 kg e riparti da ${lo} ripetizioni.`};
+    /* v5.40: con elastici/miniband non si propongono kg né gilet: elastico più duro o più ripetizioni */
+    if(isBandEx(x)) return all? {kind:"up",band:true,text:`Hai chiuso tutte le serie a ${hi} ripetizioni: oggi usa l'elastico più duro${lo<hi? ` e riparti da ${lo} ripetizioni` : ""}. Se non ce l'hai, fai ${hi+3} ripetizioni con lo stesso elastico, più lente.`} : {kind:"hold",band:true,text:`Stesso elastico: punta a ${target}×${hi}, poi passa all'elastico più duro.`};
+    if(all&&hasVestEq()&&vestOk(x.name)) return {kind:"up",kg:4,text:`Hai chiuso tutte le serie a ${hi} ripetizioni: oggi metti il gilet zavorrato da 4 kg${lo<hi? ` e riparti da ${lo} ripetizioni` : ""}.`};
     return all? {kind:"up",text:`Hai chiuso tutte le serie a ${hi} ripetizioni: aggiungi 1-2 ripetizioni o una zavorra leggera.`} : {kind:"hold",text:`Punta a ${target}×${hi} ripetizioni, poi passa a una variante più difficile.`}; }
   const allTop= work.length>=target && reps.every(v=>v>=hi), anyLow=reps.filter(v=>v<lo).length, eqL=limEqOf(x,false);
   if(eqL&&eqMax(eqL)) return capProg(progLoad(),x,top,eqL,hi,lo,target,reps);
@@ -5806,6 +5820,7 @@ function memBox(x){ const box=el("div","mem");
     ${h.length>1? `<button type="button" class="mem-more">Storico ultime ${h.length} volte ›</button><div class="mem-hist" hidden></div>` : ""}`;
   box.querySelector(".mem-s").textContent=setsTxt;
   if(box.querySelector(".mem-t")) box.querySelector(".mem-t").textContent=pg.text;
+  { const ch=countHint(x.name); if(ch){ const c=el("div","mem-t"); c.style.marginTop="6px"; c.textContent="🔢 "+ch; box.appendChild(c); } }
   if(pg&&pg.ask&&pg.eq){ const q=el("div","mem-buy"); q.innerHTML=`<button type="button" class="btn ghost" data-a="si">Sì, posso comprarlo</button><button type="button" class="btn ghost" data-a="no">No, adattati</button>`;
     q.querySelectorAll("button").forEach(b=>b.onclick=e=>{ e.stopPropagation(); eqBuySet(pg.eq,b.dataset.a); if(logCtx&&(logCtx.exercises||[]).includes(x)){ applyProg(x); saveLive(); renderLogger(); } else { x.prog=liveProg(x); box.replaceWith(memBox(x)); }
       toast(b.dataset.a==="si"? "Ok: quando ce l'hai, aggiorna il massimo in Profilo → Attrezzatura" : "Ok, mi adatto: più ripetizioni, discesa lenta e varianti più difficili"); });
