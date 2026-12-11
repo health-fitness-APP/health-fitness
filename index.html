@@ -2566,7 +2566,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.40 (palestra: con elastici e miniband niente kg né gilet, e come contare i passi laterali)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.41 (palestra: con elastici e miniband niente kg né gilet, e come contare i passi laterali)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -5709,7 +5709,7 @@ function isBandEx(x){ return /elastic|band|miniband|power ?band/i.test((x.name||
 function vestOk(n){ return /trazion|pull.?up|chin.?up|dip|parallele|push.?up|piegament|flession|squat|affond|lunge|step.?up|ponte|glute bridge|hip thrust|australian|inverted|rematore inverso/i.test(n||"")&&!/later|plank|crunch|leg raise|salt|jump|equilibri/i.test(n||""); }
 /* come si contano le ripetizioni negli esercizi dove non è ovvio */
 function countHint(n){ n=String(n||"");
-  if(/passi laterali|camminata laterale|monster walk|lateral walk|side step/i.test(n)) return "Come contare: ogni passo è 1 ripetizione. 15 ripetizioni = 15 passi verso un lato e 15 passi per tornare indietro: questa è 1 serie.";
+  if(/passi laterali|camminata laterale|monster walk|lateral walk|side step/i.test(n)) return "Come contare: le ripetizioni sono i passi verso UN lato. 15 = 15 passi verso destra e poi 15 verso sinistra per tornare: questa è 1 serie.";
   if(/affond.*(alternat|camminat)|walking lunge|mountain|bird dog|dead bug|tocchi alle spalle|alternat/i.test(n)) return "Come contare: ogni lato è 1 ripetizione (destra + sinistra = 2).";
   if(/una gamba|un braccio|singol|unilateral|bulgar|per lato/i.test(n)) return "Come contare: le ripetizioni sono per lato. Fai tutte quelle di un lato, poi l'altro: insieme sono 1 serie.";
   return ""; }
