@@ -2566,7 +2566,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.38 (stretching di fine palestra adattato ai muscoli della seduta, sempre con polpacci, anche e femorali per la corsa)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.39 (foto giuste per gli esercizi alla carrucola)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -5694,7 +5694,7 @@ function lastText(name){ const l=lastFor(name); if(!l) return "";
 function repRange(r){ const m=String(r||"").match(/(\d+)\s*[-–/a]\s*(\d+)/); if(m) return [+m[1],+m[2]]; const n=+firstNum(r); return n? [n,n] : null; }
 const BW_RE=/trazion|pull.?up|chin.?up|push.?up|piegament|dip|parallele|squat a corpo|air squat|affond|lunge|sit.?up|crunch|plank|burpee|pistol|step.?up|mountain|jump|muscle.?up|ponte|glute bridge|hollow|leg raise|australian|inverted row|corpo libero|bodyweight|calisthenics/i;
 /* v4.67: «Tappetino», «Sbarra», «Panca»… non sono pesi: decide il nome. Solo bilanciere, manubri, macchine, cavi, elastici… tolgono il corpo libero */
-const W_EQ=/bilanciere|manubr|kettlebell|macchin|machine|cav[oi]|pulley|smith|elastic|band|disch|palla medica|medicine|sacca|landmine|pressa|leg press|trx/;
+const W_EQ=/bilanciere|manubr|kettlebell|macchin|machine|cav[oi]|carrucol|pulley|smith|elastic|band|disch|palla medica|medicine|sacca|landmine|pressa|leg press|trx/;
 function isBodyweight(x){ const eq=(x.equip||"").toLowerCase(), nm=x.name||"", wName=/bilanciere|manubr|kettlebell|macchina|machine|cav|pulley|smith|press/i.test(nm);
   if(/corpo libero|bodyweight|tappetin|nessun|a terra/.test(eq)&&!W_EQ.test(eq)) return !wName; if(eq&&W_EQ.test(eq)&&!/gilet/.test(eq)) return false; return BW_RE.test(nm)&&!wName; }
 /* allenamento già aperto: se il consiglio dice di aumentare il gilet e non hai ancora fatto serie, gilet e serie prendono il peso consigliato */
@@ -9081,7 +9081,7 @@ const EXDB=[["3_4_Sit-Up","w","abdominals"],["90_90_Hamstring","w","hamstrings"]
 const EXDB_URL="https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/";
 const EXEQ={b:"bilanciere",d:"manubri",m:"macchina",c:"cavi",w:"corpo libero",k:"kettlebell",e:"bilanciere EZ",n:"elastici",x:"palla medica",s:"fitball",f:"rullo",o:"altro"};
 const IT_EN=[[/panca piana|distension[ei] su panca|bench/,"bench press"],[/panca inclinata/,"incline bench press"],[/panca declinata/,"decline bench press"],[/presa stretta/,"close grip"],[/stacco rumeno/,"romanian deadlift"],[/stacco/,"deadlift"],[/squat bulgaro|bulgaro/,"split squat"],[/front squat|squat frontale/,"front squat"],[/goblet/,"goblet squat"],[/squat/,"squat"],[/affond/,"lunge"],[/leg press|pressa/,"leg press"],[/leg extension/,"leg extensions"],[/leg curl/,"leg curl"],[/hip thrust|ponte glute/,"hip thrust glute bridge"],[/buongiorno|good morning/,"good morning"],[/trazion|pull.?up/,"pullups"],[/chin.?up/,"chin up"],[/lat machine|lat pull/,"lat pulldown"],[/rematore|row/,"row"],[/pulley|seated row/,"seated cable rows"],[/military|lento avanti|shoulder press|overhead/,"shoulder press"],[/arnold/,"arnold press"],[/alzate laterali|laterali/,"lateral raise"],[/alzate frontali|frontali/,"front raise"],[/croci|fly|aperture/,"fly"],[/curl a martello|hammer/,"hammer curl"],[/curl/,"curl"],[/french press|skull/,"skull crusher"],[/push.?down|pushdown/,"pushdown"],[/dip|parallele/,"dips"],[/piegament|push.?up/,"pushups"],[/plank/,"plank"],[/crunch/,"crunch"],[/sit.?up/,"sit-up"],[/russian twist/,"russian twist"],[/calf|polpacci/,"calf raise"],[/face pull/,"face pull"],[/scrollate|shrug/,"shrug"],[/burpee/,"burpee"],[/swing/,"kettlebell swing"],[/zercher/,"zercher"],[/farmer|carry/,"farmers walk"],[/mountain climber/,"mountain climbers"],[/stretching|allungamento/,"stretch"]];
-const EQ_IT=[[/manubr/,"d"],[/bilanciere ez|\bez\b/,"e"],[/bilanciere/,"b"],[/macchina|machine|smith/,"m"],[/cav[io]|pulley/,"c"],[/kettlebell/,"k"],[/elastic/,"n"],[/corpo libero/,"w"]];
+const EQ_IT=[[/manubr/,"d"],[/bilanciere ez|\bez\b/,"e"],[/bilanciere/,"b"],[/macchina|machine|smith/,"m"],[/cav[io]|carrucol|pulley/,"c"],[/kettlebell/,"k"],[/elastic/,"n"],[/corpo libero/,"w"]];
 /* abbinamenti verificati nome italiano → esercizio del Free Exercise DB (il primo che corrisponde vince; per attrezzo: d manubri, b bilanciere, m macchina, s smith, c cavi, k kettlebell, w corpo libero, e EZ, n elastici, _ altrimenti; null = nessuna foto adatta) */
 const EXRULES=[
  [/passi laterali|camminata laterale|lateral (band )?walk|monster walk|side.?step/,{_:"Monster_Walk"}],   // v4.98: non le alzate laterali delle spalle
@@ -9183,7 +9183,9 @@ const EXRULES=[
  [/crunch.*(invers)|reverse crunch/,{c:"Cable_Reverse_Crunch",_:"Reverse_Crunch"}],
  [/bicicletta|bicycle|air bike/,{_:"Air_Bike"}],
  [/crunch.*obliqu|obliqu/,{_:"Oblique_Crunches_-_On_The_Floor"}],
+ [/crunch.*(in ginocchio|kneeling)|kneeling.*crunch/,{m:"Ab_Crunch_Machine",_:"Cable_Crunch"}],   // v5.39: il crunch in ginocchio si fa alla carrucola
  [/crunch/,{c:"Cable_Crunch",m:"Ab_Crunch_Machine",_:"Crunches"}],
+ [/pull.?through/,{n:"Band_Good_Morning_Pull_Through",_:"Pull_Through"}],
  [/v.?up|jackknife|a libro|sit.?up a v/,{_:"Jackknife_Sit-Up"}],
  [/sit.?up/,{_:"Sit-Up"}],
  [/russian twist|torsioni russe|twist russ/,{_:"Russian_Twist"}],
@@ -9205,8 +9207,8 @@ const EXRULES=[
  [/cat.?cow|gatto|cammello/,{_:"Cat_Stretch"}],
 ];
 /* sottovarianti riconosciute dal nome (quelle con "z" valgono solo se l'attrezzo non decide già) */
-const EXRULE_FLAGS=[["_seat",/sedut|seated/],["_lp",/leg press|pressa/],["_stand",/in piedi|standing/],["_ball",/fitball|palla|ball/],["_air",/air|libero|senza pesi|bodyweight|a corpo/],["_close",/stretta|close|triangolo|neutra/],["_rev",/invers|supin|underhand|reverse/],["_one",/un braccio|singol|one.?arm|manubrio\b|unilateral/],["_hang",/sbarra|appes|hanging/],["_par",/parallele|captain|sedia romana/],["_plate",/disco|plate/],["zmil",/military|lento/],["_cable",/cavi|cavo|crossover/],["_inc",/inclinat|incline/],["_bench",/panca|panche|bench|sedia/],["_chest",/petto|chest/],["_curl",/curl/],["_rope",/corda|rope/]];
-const EQ_RULE=[[/smith|multipower/,"s"],[/manubr|dumbbell/,"d"],[/bilanciere ez|\bez\b/,"e"],[/bilanciere|barbell/,"b"],[/kettlebell/,"k"],[/cav[io]\b|cable|pulley|corda/,"c"],[/macchina|machine|pec.?deck|peck.?deck|pector|pettoral|chest press/,"m"],[/elastic|band/,"n"],[/corpo libero|bodyweight|a corpo/,"w"]];
+const EXRULE_FLAGS=[["_seat",/sedut|seated/],["_lp",/leg press|pressa/],["_stand",/in piedi|standing/],["_ball",/fitball|palla|ball/],["_air",/air|libero|senza pesi|bodyweight|a corpo/],["_close",/stretta|close|triangolo|neutra/],["_rev",/invers|supin|underhand|reverse/],["_one",/un braccio|singol|one.?arm|manubrio\b|unilateral/],["_hang",/sbarra|appes|hanging/],["_par",/parallele|captain|sedia romana/],["_plate",/disco|plate/],["zmil",/military|lento/],["_cable",/cavi|cavo|carrucol|crossover/],["_inc",/inclinat|incline/],["_bench",/panca|panche|bench|sedia/],["_chest",/petto|chest/],["_curl",/curl/],["_rope",/corda|rope/]];
+const EQ_RULE=[[/smith|multipower/,"s"],[/manubr|dumbbell/,"d"],[/bilanciere ez|\bez\b/,"e"],[/bilanciere|barbell/,"b"],[/kettlebell/,"k"],[/cav[io]\b|carrucol|cable|pulley|corda/,"c"],[/macchina|machine|pec.?deck|peck.?deck|pector|pettoral|chest press/,"m"],[/elastic|band/,"n"],[/corpo libero|bodyweight|a corpo/,"w"]];
 /* esercizi a corpo libero senza una foto giusta nel Free Exercise DB: figura animata (STR_FIG) */
 function exFig(name,x){ const n=String(name||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,""), nx=n+" "+String((x&&x.equip)||"").toLowerCase();
   if(/bird.?dog|cane.?uccello|quadrupedia|braccio e gamba oppost/.test(n)) return "Bird dog";
@@ -9315,7 +9317,7 @@ async function exdbFind(name,x){ const key="hf:exdb:"+exKey(name); if(exRoutine(
 /* v4.98: esercizio a corpo libero → mai la foto con bilanciere, manubri, kettlebell, macchina o cavi */
 const EXHEAVY=new Set(["b","d","k","m","c","e"]);
 function exBodyOnly(name,x){ const n=String(name||"").toLowerCase(), eq=String((x&&x.equip)||"").toLowerCase();
-  if(W_EQ.test(n)||/manubr|bilancier|kettlebell|macchin|machine|cav[io]\b|cable|pulley|smith|pressa/.test(n)) return false;
+  if(W_EQ.test(n)||/manubr|bilancier|kettlebell|macchin|machine|cav[io]\b|carrucol|cable|pulley|smith|pressa/.test(n)) return false;
   if(eq) return /corpo libero|bodyweight|a corpo|tappetin|nessun|a terra|sbarra|panca|gradino|step|muro|sedia/.test(eq)&&!W_EQ.test(eq);
   return /corpo libero|bodyweight|a corpo/.test(n); }
 /* stessa cosa senza attrezzi, se il database ce l'ha; altrimenti nessuna foto (resta il video) */
