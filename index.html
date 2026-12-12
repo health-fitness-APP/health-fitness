@@ -2566,7 +2566,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.45 (calorie da attività calcolate da allenamenti e passi, senza Samsung Health)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.46 (km di oggi giusti anche con le camminate riconosciute in automatico)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -13931,8 +13931,10 @@ function actMetrics(iso,d){
      + i passi fuori dagli allenamenti (passo = altezza × 0,415, 0,5 kcal per kg per km, ~110 passi al minuto) */
   if(a&&(a.src==="phone"||a.src==="watch")&&+a.steps>0){ const wt=+(state.profile&&state.profile.weight)||75, f=+localStorage.getItem("hf:strideCal")||1;
     let ws=est; w.forEach(x=>{ if(!(+x.steps>0)&&!(+x.distance>0)&&+x.minutes>0) ws+=+x.minutes*20; });
+    // allenamenti con passi ma senza km (camminate riconosciute in automatico): i km vengono dai loro passi
+    let sKm=0; w.forEach(x=>{ if(+x.steps>0&&!(+x.distance>0)) sKm+=+x.steps*h*(/cors|run|marat|jog|trail/.test(String(x.name||"").toLowerCase())?0.65:0.415)/100000*f; });
     const extra=Math.max(0,+a.steps-ws), xKm=extra*h*0.415/100000*f;
-    return { steps:Math.max(+a.steps,Math.round(est)), stepsEst:false, min:Math.round(wMin+extra/110), kcal:Math.round(wKcal+xKm*wt*0.5), total:null, km:Math.round((wKm+xKm)*100)/100, imported:true, calc:true }; }
+    return { steps:Math.max(+a.steps,Math.round(est)), stepsEst:false, min:Math.round(wMin+extra/110), kcal:Math.round(wKcal+xKm*wt*0.5), total:null, km:Math.round((wKm+sKm+xKm)*100)/100, imported:true, calc:true }; }
   return { steps: hasImp? Math.max(+a.steps,Math.round(est)) : (est? Math.round(est) : null), stepsEst: !hasImp&&est>0, min: Math.max(wMin, a&&+a.activeMin||0), kcal: Math.max(wKcal, a&&+a.activeKcal||0),
     total: a&&+a.totalKcal||null, km: Math.max(wKm, a&&+a.distanceKm||0), imported: !!a };
 }
