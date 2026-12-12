@@ -2566,7 +2566,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.41 (palestra: con elastici e miniband niente kg né gilet, e come contare i passi laterali)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.42 (Samsung Health non viene più letto: dati solo da HealthFit, telefono e orologio)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -6371,7 +6371,7 @@ const HC_TYPES={running:"Corsa",walking:"Camminata",hiking:"Escursione",cycling:
 const hcOpt=k=>localStorage.getItem("hf:hc"+k)!=="0";
 function hcReadTypes(){ const t=[]; if(hcOpt("W")) t.push("workouts","heartRate","distance","calories"); if(hcOpt("A")) t.push("steps","calories","distance"); if(hcOpt("S")) t.push("sleep"); if(hcOpt("B")) t.push("weight","bodyFat"); t.push("restingHeartRate"); return [...new Set(t)]; }
 // permessi tolti (es. dopo un aggiornamento di Health Connect): l'app li richiede da sola, al massimo ogni 6 ore
-async function hcAutoFix(){ const H=HCP(); if(!H||localStorage.getItem("hf:hcOn")!=="1") return;
+async function hcAutoFix(){ const H=HCP(); if(!H||localStorage.getItem("hf:hcOn")!=="1"||localStorage.getItem("hf:hcOff")==="1") return;
   try{ const st=await H.checkAuthorization({read:hcReadTypes(),write:["weight","bodyFat"]}); const no=(st&&st.readDenied)||[]; if(!no.length) return;
     const last=+localStorage.getItem("hf:hcAsk")||0; if(Date.now()-last<6*3600e3) return; localStorage.setItem("hf:hcAsk",String(Date.now()));
     toast("Health Connect ha tolto i permessi a HealthFit: te li richiedo. Tocca «Consenti tutto»");
@@ -6389,6 +6389,7 @@ async function hcConnect(){ const H=HCP(); if(!H) return;
 async function hcHr(H,from,to){ try{ const r0=await H.readSamples({dataType:"heartRate",startDate:from,endDate:to,limit:5000,ascending:true}); const ss=(r0&&r0.samples)||[]; if(!ss.length) return null;
   let sum=0,mx=0; const z=[0,0,0,0,0]; ss.forEach((x,i)=>{ const b=+x.value; sum+=b; mx=Math.max(mx,b); const nx=ss[i+1]; const dt=nx? Math.min(60,(new Date(nx.startDate)-new Date(x.startDate))/1000) : 5; z[zoneOf(b)]+=dt; });
   return {avg:Math.round(sum/ss.length),max:Math.round(mx),zones:z.map(x=>Math.round(x/6)/10)}; }catch{ return null; } }
+try{ if(localStorage.getItem("hf:hcOffV")!=="1"){ localStorage.setItem("hf:hcOff","1"); localStorage.setItem("hf:hcOffV","1"); } }catch{}
 let hcBusy=false;
 // dettagli veri dell'allenamento (APK 1.7+): tempo attivo senza pause e distanza della sola app che l'ha registrato
 const HCW=()=>{ const C=NAT(); return C? (C.Plugins&&C.Plugins.HcWorkout)||(C.registerPlugin&&C.registerPlugin("HcWorkout")) : null; };
@@ -6531,6 +6532,7 @@ async function hcRenderState(){ const box=$("hcState"); if(!box) return; const H
   const on=localStorage.getItem("hf:hcOn")==="1"; $("hcConnect").hidden=on; $("hcSyncNow").hidden=!on; $("hcSyncNow").className= on? "btn" : "btn ghost"; $("hcSettings").textContent= on? "Rivedi i permessi" : "Gestisci permessi in Health Connect";
   if($("hcPermsLink")) $("hcPermsLink").hidden=true;
   if(!on){ box.innerHTML=`<p class="hc-off">⚪ Non collegato</p>`; return; }
+  if(localStorage.getItem("hf:hcOff")==="1"){ $("hcSyncNow").hidden=true; box.innerHTML=`<p class="hc-off">⚪ Lettura da Samsung Health spenta</p><p class="note" style="margin:2px 0">Allenamenti, passi, sonno e battito arrivano solo da HealthFit (telefono e orologio). Per riaccenderla: Attività → togli la spunta a «Non leggere più i dati da Samsung Health».</p>`; return; }
   let ok=[], no=[]; try{ const st=await H.checkAuthorization({read:hcReadTypes(),write:["weight","bodyFat"]}); ok=(st&&st.readAuthorized)||[]; no=(st&&st.readDenied)||[]; }catch{}
   if($("hcPermsLink")) $("hcPermsLink").hidden=!no.length; $("hcSettings").textContent="Apri Health Connect";
   const src=JSON.parse(localStorage.getItem("hf:hcSrc")||"{}"), srcTxt=Object.entries(src).map(([k,v])=>`${HC_LAB[k]||k}: ${[...new Set(v)].join(", ")}`).join(" · ");
