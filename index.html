@@ -2566,7 +2566,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.42 (Samsung Health non viene più letto: dati solo da HealthFit, telefono e orologio)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.43 (senza Samsung Health i passi di oggi continuano ad aggiornarsi da telefono e orologio)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -8485,9 +8485,11 @@ async function aaImport(acts){ const w=+(state.profile&&state.profile.weight)||7
 async function aaDedupe(){ let gone=[]; for(let k=0;k<3;k++){ const iso=romeISO(Date.now()-k*864e5);
     await aaDayDo(iso,d=>{ const ws=d.workouts||[], keep=ws.filter(x=>!(x.auto&&aaOverlap(ws,x))); if(keep.length===ws.length) return false; gone.push(...ws.filter(x=>!keep.includes(x)).map(x=>x.id)); d.workouts=keep; return true; }); }
   if(gone.length){ hist.items=hist.items.filter(x=>!gone.includes(x.id)); save("workoutHistory",hist); renderAll(); } }
+// v5.43: passi da più fonti. Con la lettura Samsung accesa vince Samsung; spenta (hf:hcOff) o tra telefono e orologio vince il numero più alto, mai uno più basso di un'altra fonte
+function stepsKeep(a,mine,n){ if(!a||!(+a.steps>0)) return false; if(a.src==="health"&&localStorage.getItem("hf:hcOff")!=="1") return true; return a.src!==mine&&+a.steps>=n; }
 async function aaSteps(){ const P=AAP(); if(!P||!aaOn("Act")) return; let r0; try{ r0=await P.steps(); }catch{ return; } const days=(r0&&r0.days)||{}; let ch=false;
   for(let k=0;k<2;k++){ const iso=romeISO(Date.now()-k*864e5), n=+days[iso]||0; if(n<1) continue;
-    if(await aaDayDo(iso,d=>{ const a=d.activity||{}; if(a.src==="health"&&+a.steps>0) return false; if(+a.steps===n) return false; d.activity={...a,steps:n,src:"phone",via:"Telefono",at:new Date().toISOString()}; return true; })) ch=true; }
+    if(await aaDayDo(iso,d=>{ const a=d.activity||{}; if(stepsKeep(a,"phone",n)) return false; if(+a.steps===n) return false; d.activity={...a,steps:n,src:"phone",via:"Telefono",at:new Date().toISOString()}; return true; })) ch=true; }
   if(ch) renderAll(); }
 let aaBusy=false;
 async function aaPull(){ const P=AAP(); if(!P||aaBusy) return; aaBusy=true;
@@ -8542,7 +8544,7 @@ async function passiveImport(o){ // prima segno che il pacchetto è arrivato (e 
     let sl=null; const segs=(o.sleep||[]).filter(g=>romeISO(g[1])===iso); if(segs.length){ const tot=segs.reduce((x,g)=>x+(g[1]-g[0]),0); sl={h:Math.round(tot/360000)/10,bed:clockOf(segs[0][0]),wake:clockOf(segs[segs.length-1][1])}; }
     else if(i>0) sl=pvSleepEst(days[ks[i-1]],d);
     if(await aaDayDo(iso,dd=>{ let c=false; const a=dd.activity||{};
-        if(+d.steps>0&&a.src!=="health"&&+a.steps!==+d.steps){ dd.activity={...a,steps:+d.steps,src:"watch",via:"Orologio (HealthFit)",at:new Date().toISOString()}; c=true; }
+        if(+d.steps>0&&!stepsKeep(a,"watch",+d.steps)&&+a.steps!==+d.steps){ dd.activity={...a,steps:+d.steps,src:"watch",via:"Orologio (HealthFit)",at:new Date().toISOString()}; c=true; }
         if(sl&&sl.h>=3&&sl.h<14&&!(dd.sleep&&dd.sleep.h&&dd.sleep.src!=="watch")&&!(dd.sleep&&dd.sleep.h===sl.h)){ dd.sleep={...(dd.sleep||{}),...sl,src:"watch"}; c=true; }
         return c; })) ch=true; }catch(e){ console.warn("misure orologio "+ks[i],e); } }
   try{ const kk=Object.keys(Dm).sort(); while(kk.length>60) delete Dm[kk.shift()]; localStorage.setItem("hf:rhrDay",JSON.stringify(Dm)); }catch{}
@@ -13954,7 +13956,7 @@ function renderActivity(){
   $("aTot").textContent= tot? r(tot).toLocaleString("it-IT")+" kcal" : "–";
   $("aDist").textContent= m.km? (Math.round(m.km*100)/100).toLocaleString("it-IT")+" km" : "–";
   const asrc=(state.day&&state.day.activity)||{};
-  $("aSrc").textContent= m.imported&&asrc.src==="health"? `Dati da ${asrc.via&&asrc.via!=="?"? asrc.via : "Samsung Health"} (Health Connect), aggiornati alle ${new Date(asrc.at||Date.now()).toLocaleTimeString("it-IT",{hour:"2-digit",minute:"2-digit"})}. Samsung Health passa i dati a Health Connect con un po' di ritardo: se in Samsung Health vedi numeri più alti, aprilo un momento e poi torna qui. Le calorie totali sono il metabolismo a riposo di tutta la giornata più le calorie da attività (in Samsung Health il riposo si conta solo fino all'ora attuale, quindi durante il giorno il suo totale è più basso).`+(asrc.distVia&&asrc.via&&asrc.distVia!==asrc.via? (asrc.distVia==="stima"? ` La distanza è stimata dai passi (Samsung Health non la condivide)${(+localStorage.getItem("hf:strideN")||0)? ", calibrata sui tuoi screenshot" : ": carica una volta lo screenshot di Samsung Health per renderla precisa"}.` : ` La distanza arriva ${asrc.distVia==="?"? "da un'altra fonte" : asrc.distVia==="il telefono"? "dal telefono" : "da "+asrc.distVia} perché ${asrc.via} non la condivide con Health Connect.`) : "") : m.imported? "Dati importati dallo screenshot, uniti agli allenamenti registrati." : m.stepsEst? "Passi stimati da corsa e camminata registrate (non contano quelli del resto della giornata). Per i passi esatti carica uno screenshot qui sotto." : "Valori dagli allenamenti registrati. Per passi e attività di tutta la giornata carica uno screenshot qui sotto.";
+  $("aSrc").textContent= m.imported&&asrc.src==="health"? `Dati da ${asrc.via&&asrc.via!=="?"? asrc.via : "Samsung Health"} (Health Connect), aggiornati alle ${new Date(asrc.at||Date.now()).toLocaleTimeString("it-IT",{hour:"2-digit",minute:"2-digit"})}. Samsung Health passa i dati a Health Connect con un po' di ritardo: se in Samsung Health vedi numeri più alti, aprilo un momento e poi torna qui. Le calorie totali sono il metabolismo a riposo di tutta la giornata più le calorie da attività (in Samsung Health il riposo si conta solo fino all'ora attuale, quindi durante il giorno il suo totale è più basso).`+(asrc.distVia&&asrc.via&&asrc.distVia!==asrc.via? (asrc.distVia==="stima"? ` La distanza è stimata dai passi (Samsung Health non la condivide)${(+localStorage.getItem("hf:strideN")||0)? ", calibrata sui tuoi screenshot" : ": carica una volta lo screenshot di Samsung Health per renderla precisa"}.` : ` La distanza arriva ${asrc.distVia==="?"? "da un'altra fonte" : asrc.distVia==="il telefono"? "dal telefono" : "da "+asrc.distVia} perché ${asrc.via} non la condivide con Health Connect.`) : "") : m.imported&&(asrc.src==="phone"||asrc.src==="watch")? `Passi dal ${asrc.src==="watch"?"tuo orologio (HealthFit)":"telefono (contapassi di HealthFit)"}, aggiornati alle ${new Date(asrc.at||Date.now()).toLocaleTimeString("it-IT",{hour:"2-digit",minute:"2-digit"})}. Minuti e calorie da attività vengono dagli allenamenti registrati. Il totale è il metabolismo a riposo di tutta la giornata più le calorie da attività.` : m.imported? "Dati importati dallo screenshot, uniti agli allenamenti registrati." : m.stepsEst? "Passi stimati da corsa e camminata registrate (non contano quelli del resto della giornata). Per i passi esatti carica uno screenshot qui sotto." : "Valori dagli allenamenti registrati. Per passi e attività di tutta la giornata carica uno screenshot qui sotto.";
   if(m.stepsEst) $("aSteps").textContent="~"+$("aSteps").textContent;
   const ul=$("aWorkouts"); ul.innerHTML="";
   const ws=[...(state.day.workouts||[])].sort((a,b)=>(b.start||"")<(a.start||"")?-1:1);
