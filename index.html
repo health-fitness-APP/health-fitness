@@ -2566,7 +2566,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.43 (senza Samsung Health i passi di oggi continuano ad aggiornarsi da telefono e orologio)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.44 (passi sempre giusti da soli: telefono, orologio e Samsung Health solo come riserva se l'orologio tace)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -6418,12 +6418,15 @@ function hcKcal(x,w,km,min,isRun){ // calorie dell'allenamento (attive), dalla s
   const shown=x&&x.totalKcal>0? x.totalKcal : x&&x.activeKcal>0? x.activeKcal+rest : k+rest;
   return {kcal:Math.round(k),shown:Math.round(Math.max(shown,k)),src}; }
 function fmtHMS(sec){ sec=Math.round(sec); const h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),z=sec%60; return (h?h+":"+String(m).padStart(2,"0"):m)+":"+String(z).padStart(2,"0"); };
-async function hcSync(manual){ const H=HCP(); if(!H||hcBusy||localStorage.getItem("hf:hcOn")!=="1"||localStorage.getItem("hf:hcOff")==="1") return; hcBusy=true; const msgs=[];
+/* v5.44: con la lettura Samsung spenta, Samsung Health resta solo come RISERVA automatica dei passi (e del sonno)
+   quando l'orologio non manda le Misure 24 ore da più di 3 ore; mai per abbassare un numero già contato da telefono o orologio */
+function hcBackup(){ if(localStorage.getItem("hf:hcOff")!=="1") return false; const t=+localStorage.getItem("hf:pvAt")||0; return !t||Date.now()-t>3*3600e3; }
+async function hcSync(manual){ const H=HCP(); if(!H||hcBusy||localStorage.getItem("hf:hcOn")!=="1") return; const off=localStorage.getItem("hf:hcOff")==="1"; if(off&&!hcBackup()) return; hcBusy=true; const msgs=[];
   try{ const now=new Date(), last=localStorage.getItem("hf:hcLast"), from=new Date(Date.now()-(last? 10 : 30)*864e5);
     const diag={workouts:0,weight:0,bodyFat:0,sleep:0,steps:0};
     const iso=d=>d.toISOString(), dISO=d=>{ const x=new Date(d); return x.getFullYear()+"-"+String(x.getMonth()+1).padStart(2,"0")+"-"+String(x.getDate()).padStart(2,"0"); };
     // --- allenamenti
-    if(hcOpt("W")){ let anchor=null, added=0, all=[]; for(let pg=0;pg<10;pg++){ const r0=await H.queryWorkouts({startDate:iso(from),endDate:iso(now),limit:50,...(anchor?{anchor}:{})}); all=all.concat((r0&&r0.workouts)||[]); anchor=r0&&r0.anchor; if(!anchor) break; }
+    if(hcOpt("W")&&!off){ let anchor=null, added=0, all=[]; for(let pg=0;pg<10;pg++){ const r0=await H.queryWorkouts({startDate:iso(from),endDate:iso(now),limit:50,...(anchor?{anchor}:{})}); all=all.concat((r0&&r0.workouts)||[]); anchor=r0&&r0.anchor; if(!anchor) break; }
       const ex=await hcExtras(iso(from),iso(now)), fixes=[];
       if(manual&&HCW()) HCW().requestExtra().catch(()=>{});
       const seen=new Set((hist.items||[]).map(w=>w.hcId).filter(Boolean)); try{ JSON.parse(localStorage.getItem("hf:hcGone")||"[]").forEach(x=>seen.add(x)); }catch{}   // eliminati a mano: non li reimporto
@@ -6466,11 +6469,11 @@ async function hcSync(manual){ const H=HCP(); if(!H||hcBusy||localStorage.getIte
           const k= sh || keys.sort((a,b)=>tot[b]-tot[a])[0]; return {v:tot[k],src:k}; }
         catch{ try{ const r1=await H.queryAggregated({dataType:t,startDate:iso(f0),endDate:iso(t0),bucket:"day",aggregation:"sum"}); return {v:((r1&&r1.samples)||[]).reduce((a,x)=>a+(+x.value||0),0),src:""}; }catch{ return {v:0,src:""}; } } };
       const st=await bySource("steps"), kc=await bySource("calories"), ds=await bySource("distance"), steps=Math.round(st.v); diag.steps=steps;
-      if(steps&&state.date===todayISO()){ const a=state.day.activity||{}, fromHc=a.src==="health"||!a.src;
+      if(steps&&state.date===todayISO()){ const a=state.day.activity||{}, fromHc=!off&&(a.src==="health"||!a.src);
         const stepsSamsung=/shealth|samsung/i.test(st.src), distSamsung=/shealth|samsung/i.test(ds.src);
         let km= ds.v? Math.round(ds.v/10)/100 : (+a.distanceKm||0), dvia=prettySrc(ds.src);
         if(stepsSamsung&&!distSamsung){ const e=estDayKm(steps,state.day.workouts); if(e>km){ km=e; dvia="stima"; } }
-        state.day.activity={...a,steps: fromHc? steps : Math.max(steps,+a.steps||0), activeKcal: kc.v? Math.round(kc.v) : a.activeKcal, distanceKm: km||a.distanceKm, src:"health", via:prettySrc(st.src), distVia:dvia, at:new Date().toISOString()};
+        state.day.activity={...a,steps: fromHc? steps : Math.max(steps,+a.steps||0), activeKcal: kc.v? Math.round(kc.v) : a.activeKcal, distanceKm: km||a.distanceKm, src:"health", via:prettySrc(st.src)+(off?" (riserva)":""), distVia:dvia, at:new Date().toISOString()};
         saveDay(); msgs.push(steps.toLocaleString("it-IT")+" passi"); }
       // anche i 3 giorni prima: se ieri l'app non era aperta a fine giornata, i passi (e le camminate non avviate) restavano a metà
       for(let i=1;i<=3;i++){ try{ const f0=new Date(d0); f0.setDate(f0.getDate()-i); const t0=new Date(f0); t0.setDate(t0.getDate()+1); const di=dISO(f0);
@@ -6487,7 +6490,7 @@ async function hcSync(manual){ const H=HCP(); if(!H||hcBusy||localStorage.getIte
         let minA=0, deep=0, rem=0; diag.sleep=ss.length; ss.forEach(x=>hcNoteSrc("sleep",x.sourceName||x.sourceId)); ss.forEach(x=>{ const m=(new Date(x.endDate)-new Date(x.startDate))/60000; if(x.stages&&x.stages.length){ x.stages.forEach(g=>{ const gm=(new Date(g.endDate)-new Date(g.startDate))/60000; if(!/awake|inBed/.test(g.stage||g.state||"")) minA+=gm; if(/deep/.test(g.stage||g.state||"")) deep+=gm; if(/rem/.test(g.stage||g.state||"")) rem+=gm; }); } else if(!/awake|inBed/.test(x.sleepState||"")) minA+= x.unit==="minute"&&+x.value? +x.value : m; });
         if(minA>60){ state.day.sleep={...(state.day.sleep||{}),h:Math.round(minA/6)/10,deep:Math.round(deep)||null,rem:Math.round(rem)||null,src:"health"}; saveDay(); msgs.push(`sonno ${String(Math.round(minA/6)/10).replace(".",",")} h`); } }catch{} }
     // --- peso e grasso
-    if(hcOpt("B")){ try{ const r0=await H.readSamples({dataType:"weight",startDate:iso(from),endDate:iso(now),limit:200}); const fr=await H.readSamples({dataType:"bodyFat",startDate:iso(from),endDate:iso(now),limit:200}).catch(()=>({samples:[]}));
+    if(hcOpt("B")&&!off){ try{ const r0=await H.readSamples({dataType:"weight",startDate:iso(from),endDate:iso(now),limit:200}); const fr=await H.readSamples({dataType:"bodyFat",startDate:iso(from),endDate:iso(now),limit:200}).catch(()=>({samples:[]}));
         diag.weight=((r0&&r0.samples)||[]).length; diag.bodyFat=((fr&&fr.samples)||[]).length; ((r0&&r0.samples)||[]).forEach(x=>hcNoteSrc("weight",x.sourceName||x.sourceId)); ((fr&&fr.samples)||[]).forEach(x=>hcNoteSrc("bodyFat",x.sourceName||x.sourceId));
         const byDay={}; ((r0&&r0.samples)||[]).forEach(x=>{ const d=dISO(x.startDate); if(!byDay[d]||x.startDate>byDay[d].t) byDay[d]={t:x.startDate,w:+x.value}; });
         // grasso misurato (es. FitDays): ignoro quello scritto da HealthFit stesso, che è una stima
@@ -6500,7 +6503,7 @@ async function hcSync(manual){ const H=HCP(); if(!H||hcBusy||localStorage.getIte
           body.entries=[...body.entries,{id:uid(),date:d,source:"health",weight:Math.round(v.w*10)/10,...(v.fat?{fat:Math.round(v.fat*10)/10}:{})}]; n++; });
         if(n){ save("body",body); bodyDate=null; try{ syncProfileFromBody(); }catch{} msgs.push(`${n} ${n===1?"pesata":"pesate"}`); } }catch{} }
     // --- battito a riposo
-    try{ const r0=await H.readSamples({dataType:"restingHeartRate",startDate:iso(new Date(Date.now()-7*864e5)),endDate:iso(now),limit:20}); const ss=(r0&&r0.samples)||[]; if(ss.length){ try{ const Dm=JSON.parse(localStorage.getItem("hf:rhrDay")||"{}"), by={}; ss.forEach(x=>{ const d=dISO(x.startDate); (by[d]=by[d]||[]).push(+x.value); });
+    if(!off) try{ const r0=await H.readSamples({dataType:"restingHeartRate",startDate:iso(new Date(Date.now()-7*864e5)),endDate:iso(now),limit:20}); const ss=(r0&&r0.samples)||[]; if(ss.length){ try{ const Dm=JSON.parse(localStorage.getItem("hf:rhrDay")||"{}"), by={}; ss.forEach(x=>{ const d=dISO(x.startDate); (by[d]=by[d]||[]).push(+x.value); });
         Object.entries(by).forEach(([d,a])=>{ const m=Math.round(Math.min(...a.filter(v=>v>30&&v<110))); if(m>30&&m<110) Dm[d]=m; }); const ks=Object.keys(Dm).sort(); while(ks.length>60) delete Dm[ks.shift()]; localStorage.setItem("hf:rhrDay",JSON.stringify(Dm)); }catch{}
       const v=Math.round(ss.reduce((a,x)=>a+(+x.value),0)/ss.length); if(v>30&&v<110){ try{ const L=JSON.parse(localStorage.getItem("hf:rhrLog")||"{}"); L[todayISO()]=v; const ks=Object.keys(L).sort(); while(ks.length>120) delete L[ks.shift()]; localStorage.setItem("hf:rhrLog",JSON.stringify(L)); }catch{} } if(v>30&&v<110&&state.profile&&state.profile.hrRest!==v){ state.profile.hrRest=v; save("profile",state.profile); } } }catch{}
     localStorage.setItem("hf:hcLast",new Date().toISOString()); localStorage.setItem("hf:hcDiag",JSON.stringify(diag)); try{ hcRenderState(); }catch{}
@@ -6532,7 +6535,7 @@ async function hcRenderState(){ const box=$("hcState"); if(!box) return; const H
   const on=localStorage.getItem("hf:hcOn")==="1"; $("hcConnect").hidden=on; $("hcSyncNow").hidden=!on; $("hcSyncNow").className= on? "btn" : "btn ghost"; $("hcSettings").textContent= on? "Rivedi i permessi" : "Gestisci permessi in Health Connect";
   if($("hcPermsLink")) $("hcPermsLink").hidden=true;
   if(!on){ box.innerHTML=`<p class="hc-off">⚪ Non collegato</p>`; return; }
-  if(localStorage.getItem("hf:hcOff")==="1"){ $("hcSyncNow").hidden=true; box.innerHTML=`<p class="hc-off">⚪ Lettura da Samsung Health spenta</p><p class="note" style="margin:2px 0">Allenamenti, passi, sonno e battito arrivano solo da HealthFit (telefono e orologio). Per riaccenderla: Attività → togli la spunta a «Non leggere più i dati da Samsung Health».</p>`; return; }
+  if(localStorage.getItem("hf:hcOff")==="1"){ $("hcSyncNow").hidden=true; box.innerHTML=`<p class="hc-off">⚪ Lettura da Samsung Health spenta</p><p class="note" style="margin:2px 0">Allenamenti, passi, sonno e battito arrivano da HealthFit (telefono e orologio). Solo se l'orologio non manda dati da più di 3 ore, HealthFit prende da Samsung Health i passi e il sonno che mancano, così il conteggio non resta indietro. Per riaccendere la lettura completa: Attività → togli la spunta a «Non leggere più i dati da Samsung Health».</p>`; return; }
   let ok=[], no=[]; try{ const st=await H.checkAuthorization({read:hcReadTypes(),write:["weight","bodyFat"]}); ok=(st&&st.readAuthorized)||[]; no=(st&&st.readDenied)||[]; }catch{}
   if($("hcPermsLink")) $("hcPermsLink").hidden=!no.length; $("hcSettings").textContent="Apri Health Connect";
   const src=JSON.parse(localStorage.getItem("hf:hcSrc")||"{}"), srcTxt=Object.entries(src).map(([k,v])=>`${HC_LAB[k]||k}: ${[...new Set(v)].join(", ")}`).join(" · ");
