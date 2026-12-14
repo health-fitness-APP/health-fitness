@@ -2566,7 +2566,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.46 (km di oggi giusti anche con le camminate riconosciute in automatico)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.47 (i tuoi integratori tra le prime scelte quando aggiungi dal Diario)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -4683,13 +4683,21 @@ function saveMealFav(m,items){
   foods.saved=[{id:uid(),name:name.slice(0,60),mealId:m.id,items:items.map(it=>({name:it.name,grams:it.grams,kcal:it.kcal,p:it.p,c:it.c,f:it.f}))},...foods.saved].slice(0,40);
   saveFoods(); toast("⭐ Pasto salvato: lo trovi in “Rapidi”");
 }
-const hasQuick=()=>!!(foods.saved.length||foods.favs.length||foods.custom.length||foods.recents.length||((state.yday&&state.yday.meals&&state.yday.meals[currentMeal])||[]).length);
+const hasQuick=()=>!!(mySupps().length||foods.saved.length||foods.favs.length||foods.custom.length||foods.recents.length||((state.yday&&state.yday.meals&&state.yday.meals[currentMeal])||[]).length);
 function quickRow(label,sub,onAdd,extra){
   const li=el("li","row2"), b=el("button"); b.append(el("span",null,label), el("small",null,sub)); b.onclick=onAdd; li.appendChild(b); if(extra) li.appendChild(extra); return li;
 }
 function pushQuick(items){ quickPicked.push(...items); renderFound($("quickPicked"),quickPicked); $("quickPickedBox").hidden=false; $("quickPickedBox").scrollIntoView({behavior:"smooth",block:"nearest"}); }
+/* v5.47: i tuoi integratori (Cibo → Integratori) in cima a «Rapidi» quando aggiungi dal Diario: un tocco e vanno nel pasto, con la tua dose */
+const mySupps=()=>((state.profile&&state.profile.supplements)||[]).filter(x=>x&&x.name&&String(x.name).trim());
+function suppQuickItem(x){ const f=suppFood(x); const it=normItem(f); it.supp=1; if(f.unit){ it.unit=f.unit; it.portion=+f.portion||it.grams; it.portionKnown=true; it.portions=Math.round(it.grams/(+f.portion||it.grams)*10)/10; } return it; }
 function renderQuick(){
   const box=$("quickBody"); box.innerHTML="";
+  if(mySupps().length&&currentMeal!=="__staples"){ box.appendChild(el("p","rq-h","💊 I tuoi integratori")); const ul=el("ul","results");
+    mySupps().forEach(x=>{ const it=suppQuickItem(x), taken=suppInMeal(x,state.date)&&Object.values(state.day.meals||{}).some(l=>(l||[]).some(y=>suppIs(x.name,y.name)));
+      const sub=[x.dose||"", it.kcal? r(it.kcal)+" kcal" : "", taken? "✓ già segnato oggi" : ""].filter(Boolean).join(" · ")||"la tua dose";
+      ul.appendChild(quickRow(x.name, sub, ()=>pushQuick([suppQuickItem(x)]))); });
+    box.appendChild(ul); }
   if(recipes.list.length&&currentMeal!=="__staples"){ box.appendChild(el("p","rq-h","📖 Le tue ricette")); const ul=el("ul","results");
     recipes.list.slice(0,12).forEach(rc=>{ const p=rcpPortion(rc); ul.appendChild(quickRow(rc.name, `1 porzione · ${p.g} g · ${r(p.kcal)} kcal`, ()=>{ const it=normItem(recipeItem(rc,1)); Object.assign(it,{portion:p.g,portionKnown:true,portions:1}); pushQuick([it]); })); });
     box.appendChild(ul); }
