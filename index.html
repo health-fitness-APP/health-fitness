@@ -2566,7 +2566,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.48 (nelle corse e nei consigli del coach solo i gel del tuo archivio)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.49 (gel grandi da 60-70 g: ne conto meno, uno copre più tempo)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -4689,6 +4689,7 @@ function quickRow(label,sub,onAdd,extra){
   const li=el("li","row2"), b=el("button"); b.append(el("span",null,label), el("small",null,sub)); b.onclick=onAdd; li.appendChild(b); if(extra) li.appendChild(extra); return li;
 }
 function pushQuick(items){ quickPicked.push(...items); renderFound($("quickPicked"),quickPicked); $("quickPickedBox").hidden=false; $("quickPickedBox").scrollIntoView({behavior:"smooth",block:"nearest"}); }
+/* v5.49: gel oltre 40 g di carboidrati: intervallo fino a 100 min (carboidrati/ritmo), così un gel da 66 g in una corsa di 1 h 35 basta da solo */
 /* v5.48: gel solo dal tuo archivio: se a casa finiscono si propone comunque il tuo gel (da comprare), il coach e l AI ricevono l elenco (gelText in profileSummary), borsa gara e consiglio pre-corsa col tuo gel */
 /* v5.47: i tuoi integratori (Cibo → Integratori) in cima a «Rapidi» quando aggiungi dal Diario: un tocco e vanno nel pasto, con la tua dose */
 const mySupps=()=>((state.profile&&state.profile.supplements)||[]).filter(x=>x&&x.name&&String(x.name).trim());
@@ -7109,7 +7110,7 @@ function gelPlan(d){ const T=runTotSec(d), min=T/60, lv=Math.max(1,Math.min(5,+d
   let rate= lv>=4||hard? 50 : lv>=3? 40 : 30; if(min>=150) rate=Math.max(rate,50); if(min>=210) rate=60; out.rate=rate; out.need=true;
   const off=gelOffFor(d), pool=gels.list.filter(g=>+g.carbs>0&&!off.includes(g.id)).map(g=>({g,left:Math.max(0,Math.round(+g.qty||0))})), byQty=a=>a.sort((x,y)=>(y.g.fav?1:0)-(x.g.fav?1:0)||y.left-x.left||(+y.g.carbs)-(+x.g.carbs));
   const plain=()=>byQty(pool.filter(x=>!x.g.caf&&x.left>0))[0], caf=()=>byQty(pool.filter(x=>x.g.caf&&x.left>0))[0];
-  const ivl=c=>Math.max(25,Math.min(40,Math.round(c/rate*60/5)*5));
+  const ivl=c=>Math.max(25,Math.min(c>40? 100 : 40,Math.round(c/rate*60/5)*5));   // gel grandi (oltre 40 g, es. 66 g) coprono più tempo: niente gel in più
   let t=GEL_FIRST, nCaf=0, prev=null;
   for(let i=0;i<12&&t<=min-GEL_END;i++){
     let pick=(prev&&prev.left>0&&!prev.g.caf? prev : null)||plain();
