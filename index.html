@@ -2567,7 +2567,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.52 (promemoria della palestra: come far sfiatare il condizionatore)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.53 (promemoria della palestra: pompa e valvole del condizionatore)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -13013,7 +13013,9 @@ function renderEqFix(){ const box=$("eqFix"); if(!box) return; const p=state.pro
   if(!f.length) box.appendChild(el("p","note","Nessun promemoria."));
   f.forEach((x,i)=>{ const r=el("div","vestrow"); r.style.cssText="display:block;cursor:pointer"; const b0=el("b"); b0.textContent=(fixOpen===i?"▾ ":"▸ ")+x.t; r.appendChild(b0);
     if(fixOpen===i){ const ol=el("ol"); ol.style.cssText="margin:6px 0 0 18px;padding:0;line-height:1.45"; (x.s||[]).forEach(t=>ol.appendChild(el("li",null,t))); r.appendChild(ol);
-      if(x.img){ const im=el("img"); im.src=x.img; im.alt=x.t; im.loading="lazy"; im.style.cssText="display:block;width:100%;max-width:420px;border-radius:10px;margin-top:8px"; r.appendChild(im); } }
+      if(x.img){ const im=el("img"); im.src=x.img; im.alt=x.t; im.loading="lazy"; im.style.cssText="display:block;width:100%;max-width:420px;border-radius:10px;margin-top:8px"; r.appendChild(im); }
+      (x.p||[]).forEach(q=>{ const h=el("b"); h.style.cssText="display:block;margin-top:12px"; h.textContent=q.h; r.appendChild(h); const ul=el("ul"); ul.style.cssText="margin:6px 0 0 18px;padding:0;line-height:1.45"; (q.s||[]).forEach(t=>ul.appendChild(el("li",null,t))); r.appendChild(ul);
+        if(q.img){ const im=el("img"); im.src=q.img; im.alt=q.h; im.loading="lazy"; im.style.cssText="display:block;width:100%;max-width:420px;border-radius:10px;margin-top:8px"; r.appendChild(im); } }); }
     r.onclick=()=>{ fixOpen= fixOpen===i? -1 : i; renderEqFix(); };
     box.appendChild(makeSwipe(r,()=>{ const q=state.profile, ff=q.fix, it=ff[i]; fixOpen=-1; delUndo("Tolto: "+it.t,()=>{ ff.splice(i,1); save("profile",q); renderEqFix(); },()=>{ ff.splice(i,0,it); save("profile",q); renderEqFix(); }); },x.t)); });
   const add=el("button","gd-donelink","+ Aggiungi un promemoria"); add.type="button"; add.style.cssText="display:block;margin-top:10px;font-size:14px";
@@ -13021,7 +13023,7 @@ function renderEqFix(){ const box=$("eqFix"); if(!box) return; const p=state.pro
     const ok=el("button","btn","Salva"); ok.type="button"; ok.onclick=()=>{ const t=ti.value.trim(), st=ta.value.split(/\n+/).map(v=>v.trim()).filter(Boolean); if(!t||!st.length){ toast("Scrivi cosa non va e cosa fare"); return; } const q=state.profile; if(!q) return; q.fix=Array.isArray(q.fix)?q.fix:[]; q.fix.push({t,s:st}); save("profile",q); fixOpen=q.fix.length-1; renderEqFix(); };
     fm.append(ti,ta,ok); add.replaceWith(fm); ti.focus(); };
   box.appendChild(add); }
-function fixText(){ const f=(state.profile&&Array.isArray(state.profile.fix))? state.profile.fix : []; return f.length? "Promemoria della palestra di casa (se chiede di un problema, rispondi con questi passi): "+f.map(x=>x.t+": "+(x.s||[]).join(" ")).join(" | ") : ""; }
+function fixText(){ const f=(state.profile&&Array.isArray(state.profile.fix))? state.profile.fix : []; return f.length? "Promemoria della palestra di casa (se chiede di un problema, rispondi con questi passi): "+f.map(x=>x.t+": "+(x.s||[]).join(" ")+(x.p||[]).map(q=>" "+q.h+": "+(q.s||[]).join(" ")).join("")).join(" | ") : ""; }
 function eqWishBought(i){ const p=state.profile; if(!p||!p.equipment||!Array.isArray(p.equipment.wish)) return; const x=p.equipment.wish[i]; if(!x) return;
   p.equipment.wish.splice(i,1);
   if(x.it&&ALL_EQ.includes(x.it)){ if(!draft.equipment.items.includes(x.it)) draft.equipment.items=[...draft.equipment.items,x.it]; }
@@ -14322,6 +14324,8 @@ async function loadAll(){
     e.wish=w.map((x,i)=>[x,i]).sort((a,b)=>ix(a[0])-ix(b[0])||a[1]-b[1]).map(a=>a[0]); p.eqSeed6=1; save("profile",p); }catch(e){ console.warn("attrezzatura",e); } }
   /* v5.52: promemoria del condizionatore della palestra (Daniele, 21/12/2026), una volta sola */
   if(p&&!p.fixSeed1&&hfMine(p)){ try{ p.fix=Array.isArray(p.fix)?p.fix:[]; if(!p.fix.some(x=>/condizionatore/i.test(x.t))) p.fix.push({t:"Il condizionatore non funziona",img:"ex/condizionatore-palestra.webp",s:["Apri lo sportello davanti del condizionatore: sotto i tubi di rame ci sono le due levette di ottone (le manopoline zigrinate, vedi la foto).","Tieni uno straccio sotto, per sicurezza.","Apri le due levette di poco, giusto quanto basta per sentire uscire l'aria: così lo fai sfiatare.","Non aprirle troppo: se le apri troppo esce acqua.","Quando smette di uscire aria (o vedi qualche goccia d'acqua) richiudile e riprova il condizionatore."]}); p.fixSeed1=1; save("profile",p); }catch(e){ console.warn("promemoria palestra",e); } }
+  /* v5.53: pompa e valvole del condizionatore (foto di Daniele, 21/12/2026), una volta sola */
+  if(p&&!p.fixSeed2&&hfMine(p)){ try{ p.fix=Array.isArray(p.fix)?p.fix:[]; const c=p.fix.find(x=>/condizionatore/i.test(x.t)); if(c){ c.p=Array.isArray(c.p)?c.p:[]; if(!c.p.some(q=>/pompa/i.test(q.h))) c.p.push({h:"La pompa e le valvole del condizionatore",img:"ex/pompa-condizionatore.webp",s:["1 · La pompa (Grundfos, con il display verde): quando gira mostra i watt, per esempio 22 W.","2 · La valvola con la leva rossa sotto la pompa apre e chiude la mandata (da confermare: potrebbe essere quella a sinistra).","3 · La valvola con la leva rossa a sinistra della pompa è un'altra valvola del clima, sempre di apertura e chiusura."]}); } p.fixSeed2=1; save("profile",p); }catch(e){ console.warn("promemoria palestra",e); } }
   /* v5.28: blocco addominali attivato una volta (Daniele: «faccio quello che mi dici te») */
   if(p&&!p.absSeed1&&hfMine(p)){ try{ p.absBlock=1; p.absSeed1=1; save("profile",p); try{ localStorage.removeItem("hf:eqRedoAsk"); }catch{} }catch(e){ console.warn("addominali",e); } }
   /* v5.30: maratona ad aprile 2027 e ricomposizione, una volta sola (richiesta di Daniele) */
