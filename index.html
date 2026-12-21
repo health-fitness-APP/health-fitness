@@ -2566,7 +2566,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.54 (tolti i promemoria della palestra: vanno in Family Manager)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.55 (Pallof press: guida chiara, è per l'addome)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -9391,8 +9391,17 @@ const EX_GUIDE={"Plank con tocchi alle spalle":{reps:"20 ripetizioni = 20 tocchi
   mistakes:["Bacino che dondola a destra e sinistra a ogni tocco.","Sedere troppo alto o pancia che cade verso il pavimento.","Andare veloce: conta il controllo, non la velocità.","Piedi uniti: rendono l'esercizio molto più instabile."],
   tips:["Se il bacino si muove, allarga i piedi o rallenta.","Se senti male ai polsi, appoggia le mani su un rialzo o stringi i pugni."],
   easier:"Con le ginocchia a terra, oppure con le mani su una panca o sul bordo del divano.",
-  harder:"Piedi più vicini, oppure fermati 2 secondi con la mano sulla spalla."}};
-function exGuideFor(name){ const fg=exFig(name,{name}); return fg&&EX_GUIDE[fg]||null; }
+  harder:"Piedi più vicini, oppure fermati 2 secondi con la mano sulla spalla."},
+ "Pallof press":{reps:"12 per lato = 12 spinte con la macchina alla tua destra, poi ti giri e 12 con la macchina alla tua sinistra",
+  summary:"È un esercizio per l'addome, non per le braccia: le braccia fanno solo da leva. Il cavo arriva DI FIANCO e cerca di girarti verso la macchina; il lavoro vero è non farti girare. Nella foto la vedi di fronte, per questo sembra un esercizio di braccia.",
+  setup:["Metti la carrucola all'altezza del petto e prendi la maniglia (o la corda) con due mani.","Allontanati di lato dalla macchina di 1-2 passi, finché il cavo tira bene anche con la maniglia al petto: la macchina deve stare al tuo fianco, non davanti.","Piedi larghi come le spalle, ginocchia appena piegate, maniglia al centro del petto.","Pancia e glutei contratti, spalle basse e lontane dalle orecchie."],
+  steps:["Spingi la maniglia dritta davanti a te, al centro del petto, finché le braccia sono tese.","Resta fermo 2 secondi a braccia tese: qui il cavo tira di più e senti la pancia (soprattutto il fianco verso la macchina) che lavora per non girare.","Riporta piano la maniglia al petto, senza lasciarti tirare.","Fai tutte le ripetizioni da un lato, poi girati e fai l'altro lato."],
+  breathing:"Butta fuori l'aria mentre spingi, inspira mentre torni al petto. Mai trattenere il fiato.",
+  mistakes:["Stare troppo vicino alla macchina o con poco peso: il cavo non tira di lato e lavorano solo le braccia.","Mani che vanno verso la macchina invece di restare dritte davanti al petto.","Busto, bacino o spalle che ruotano verso il cavo.","Spingere veloce senza la pausa a braccia tese: la pausa è la parte che allena l'addome."],
+  tips:["Se senti solo braccia o spalle: fai un passo in più lontano dalla macchina o aumenta un po' il peso, e allunga la pausa a 3 secondi.","Le braccia non devono stancarsi: se si stancano prima della pancia, stai spingendo con le spalle invece di tenere fermo il busto.","Pensa di spingere la maniglia dritta come su un binario, senza farla girare."],
+  easier:"Meno peso o più vicino alla macchina, piedi più larghi.",
+  harder:"Più lontano dalla macchina, piedi uniti o in ginocchio su un ginocchio solo, oppure pausa di 5 secondi."}};
+function exGuideFor(name){ const fg=exFig(name,{name}); if(fg&&EX_GUIDE[fg]) return EX_GUIDE[fg]; if(/pallof/i.test(name||"")) return EX_GUIDE["Pallof press"]; return null; }
 async function openTutorial(name,x){
   x=x||{name}; $("tutTitle").textContent=name; const box=$("tutBody"); box.innerHTML="";
   const ms=exMuscles(x), eq=exEquip(x);
@@ -9404,14 +9413,14 @@ async function openTutorial(name,x){
   if(!cbx){ const ns=Array.isArray(x.sets)? x.sets.length : x.sets, rp=x.reps||x.repsLabel||(Array.isArray(x.sets)&&x.sets[0]&&x.sets[0].reps)||"";
     if(ns||rp) meta.appendChild(el("div","tut-m","📋 "+[ns?ns+" serie":"", rp?"× "+rp:"", x.rest?"⏱ recupero "+x.rest:""].filter(Boolean).join(" "))); }
   { const rk=exRoutine(name); if(rk&&STRETCH[rk]){ box.appendChild(routineBox(rk)); box.appendChild(top); openSheet("tutSheet"); return; } }
-  const parts=exParts(name), vq=n=>{ const fg=exFig(n,{name:n,part:1}); return "https://www.youtube.com/results?search_query="+encodeURIComponent(fg&&STR_VQ[fg]? STR_VQ[fg] : n+" esecuzione corretta tutorial"); };
+  const parts=exParts(name), vq=n=>{ const fg=exFig(n,{name:n,part:1}); return "https://www.youtube.com/results?search_query="+encodeURIComponent(fg&&STR_VQ[fg]? STR_VQ[fg] : /pallof/i.test(n)? "Pallof press cavo antirotazione addome come si fa" : n+" esecuzione corretta tutorial"); };
   if(parts.length){ box.appendChild(el("p","note",`Questo esercizio ne contiene ${parts.length}: ecco come si fa ognuno.`));
     parts.forEach((pn,i)=>{ const h=el("h4","tut-part",(i+1)+". "+pn); box.appendChild(h); box.appendChild(exdbDemo(pn,{name:pn,part:1}));
       const v=el("a","linkbtn","▶ Video: "+pn); v.href=vq(pn); v.target="_blank"; v.rel="noopener"; box.appendChild(v); }); }
   else box.appendChild(exdbDemo(name,x));
   box.appendChild(top);
   const acts=el("div","tut-acts");
-  const yt=el("a","btn",parts.length?"▶ Video del circuito":"▶ Guarda il video"); yt.href=parts.length? vq(name) : "https://www.youtube.com/results?search_query="+encodeURIComponent((exFig(name,x)&&STR_VQ[exFig(name,x)])||name+" esecuzione corretta tutorial"); yt.target="_blank"; yt.rel="noopener";
+  const yt=el("a","btn",parts.length?"▶ Video del circuito":"▶ Guarda il video"); yt.href=parts.length? vq(name) : "https://www.youtube.com/results?search_query="+encodeURIComponent((exFig(name,x)&&STR_VQ[exFig(name,x)])||(/pallof/i.test(name)? "Pallof press cavo antirotazione addome come si fa" : name+" esecuzione corretta tutorial")); yt.target="_blank"; yt.rel="noopener";
   const tech=el("button","btn ghost","🎥 Controlla la mia tecnica"); tech.type="button"; tech.onclick=()=>{ closeTopSheet(); setTimeout(()=>{ go("allenamento"); setW("coach"); $("cEx").value=name; window.scrollTo(0,0); },250); };
   acts.append(yt,tech); box.appendChild(acts);
   const g=el("div","tut-guide"); box.appendChild(g);
