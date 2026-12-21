@@ -2566,7 +2566,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.50 (età corporea più bassa della tua età: ora è in verde)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.51 (camminata con un manubrio: figura con il peso da un lato solo)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -8819,6 +8819,9 @@ Object.assign(STR_FIG,{
    return [a,{...a,E2:[36,128],W2:[16,130],K2:[124,128],A2:[150,128],T2:[155,121]},a]; })()},
  "Curl-up":{props:FIG_GROUND,hold:1,poses:[{...FIG_LIE,E1:[70,138],W1:[92,138],E2:[70,138],W2:[92,138],K1:[118,106],A1:[130,134],T1:[140,134],K2:[124,132],A2:[150,132],T2:[154,125]},
    {...FIG_LIE,H:[42,114],N:[56,124],E1:[70,138],W1:[92,138],E2:[70,138],W2:[92,138],K1:[118,106],A1:[130,134],T1:[140,134],K2:[124,132],A2:[150,132],T2:[154,125]}]},
+ "Camminata con un manubrio":{front:1,dur:1.6,props:'<rect x="66" y="88" width="20" height="4" rx="2" fill="#8a837c"/><rect x="61" y="82" width="7" height="16" rx="2" fill="#5b544e"/><rect x="84" y="82" width="7" height="16" rx="2" fill="#5b544e"/>'+FIG_GROUND,poses:(()=>{ /* v5.51: un solo manubrio, nella mano destra (a sinistra di chi guarda), braccio fermo lungo il fianco; l'altra mano libera */
+   const a={E1:[83,65],W1:[76,89],E2:[114,64],W2:[117,82],K1:[93,110],A1:[93,133],T1:[88,134],K2:[107,113],A2:[108,138],T2:[113,139]};
+   const b={...a,K1:[93,113],A1:[92,138],T1:[87,139],K2:[107,110],A2:[107,133],T2:[112,134]}; return [a,b,a]; })()},
  "Superman":{props:FIG_GROUND,hold:1,poses:[{H:[148,130],N:[134,134],P:[86,134],E1:[156,136],W1:[176,136],E2:[156,136],W2:[176,136],K1:[60,136],A1:[34,136],T1:[30,140],K2:[60,136],A2:[34,136],T2:[30,140]},
    {H:[146,120],N:[132,128],P:[86,134],E1:[154,124],W1:[174,118],E2:[154,124],W2:[174,118],K1:[60,130],A1:[36,124],T1:[30,128],K2:[60,130],A2:[36,124],T2:[30,128]}]}
 });
