@@ -2272,6 +2272,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
   <div id="eqGroups" class="eqlist"></div>
   <div id="eqLim" class="card" style="margin-top:14px"></div>
   <div id="eqWish" class="card" style="margin-top:14px"></div>
+  <div id="eqFix" class="card" style="margin-top:14px"></div>
   <label class="lab" style="margin:14px 2px 0">Altri attrezzi che hai, separati da virgola (si vedono anche in «Selezionate»)<input class="field" id="eqOther" placeholder="Es. landmine, glute ham raise, manubri fino a 30 kg"></label>
   <div class="eqbar" id="eqBar"><div class="th" id="eqThumbs"></div><span id="eqBarN">0 selezionate</span><button class="btn" id="eqDone" type="button">Fatto</button></div>
 </main>
@@ -2566,7 +2567,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.51 (camminata con un manubrio: figura con il peso da un lato solo)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.52 (promemoria della palestra: come far sfiatare il condizionatore)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -10493,7 +10494,7 @@ function coachContext(){
 ${dateCtx()}
 Giornata ${state.date===todayISO()?"di oggi":"del "+state.date+" (pagina aperta)"}: ${eventText()}. Recupero: ${recoveryText()}.
 Profilo: ${displayName(p)? "si chiama "+displayName(p)+", ":""}${p.sex==="f"?"donna":"uomo"}, ${p.age||"?"} anni, ${p.height||"?"} cm, ${p.weight||"?"} kg. Obiettivo: ${g?g.t:"non indicato"}. Disponibilità di allenamento: ${trainText(p)}.
-Riepilogo completo del profilo: ${profileSummary()}.
+Riepilogo completo del profilo: ${profileSummary()}.${fixText()? "\n"+fixText() : ""}
 Cosa ha in frigo e dispensa: ${pantryText()||"non indicato"}.
 Andamento: ${progress? [progress.weight?"peso "+fmt(progress.weight.perWeek)+" kg/settimana":"peso: dati insufficienti", progress.avgK?"media ultimi giorni "+r(progress.avgK)+" kcal su "+r(progress.avgT):"", "allenamenti 7gg: "+progress.done+(progress.planned?"/"+progress.planned:"")].filter(Boolean).join("; ") : "non calcolato"}. ${lastCheck&&lastCheck.result? "Ultima analisi del "+lastCheck.date+": "+lastCheck.result.summary : ""}
 Se dai dati emerge che non sta raggiungendo l'obiettivo, diglielo chiaramente e proponi cosa cambiare; può anche usare "Analisi completa del coach" nel Diario per applicare le modifiche.
@@ -12960,7 +12961,7 @@ function renderEquip(){
       box.appendChild(b); }); }
   const th=$("eqThumbs"); th.innerHTML=""; sel.slice(0,5).forEach(nm=>{ const s0=el("span"); s0.innerHTML=eqSvg(nm); s0.title=nm; th.appendChild(s0); });
   $("eqBarN").textContent=`${n} ${n===1?"selezionata":"selezionate"}`;
-  renderEqLim(); renderEqWish();
+  renderEqLim(); renderEqWish(); renderEqFix();
   if(document.activeElement!==$("eqOther")) $("eqOther").value=draft.equipment.other; $("eqPick").hidden=!imgLimits||!sample;
 }
 function renderEqLim(){ const box=$("eqLim"); if(!box||box.contains(document.activeElement)) return; const e=(state.profile&&state.profile.equipment)||{}, mx=e.max||{};
@@ -13005,6 +13006,22 @@ function renderEqWish(){ const box=$("eqWish"); if(!box) return; const p=state.p
     const bt=el("button","btn","Comprato"); bt.type="button"; bt.style.cssText="flex:0 0 auto;width:auto;padding:8px 14px;font-size:14px";
     bt.onclick=()=>eqWishBought(i); r.append(t,bt);
     box.appendChild(makeSwipe(r,()=>{ const q=state.profile, ww=q.equipment.wish, it=ww[i]; delUndo("Tolto da comprare: "+it.n,()=>{ ww.splice(i,1); save("profile",q); renderEqWish(); },()=>{ ww.splice(i,0,it); save("profile",q); renderEqWish(); }); },x.n)); }); }
+/* v5.52: «Se qualcosa non va in palestra» = profile.fix [{t:titolo, s:[passi], img?:foto in ex/}]. Promemoria pratici della palestra di casa (es. sfiatare il condizionatore); il coach li vede in chat */
+let fixOpen=-1;
+function renderEqFix(){ const box=$("eqFix"); if(!box) return; const p=state.profile, f=(p&&Array.isArray(p.fix))? p.fix : [];
+  box.innerHTML=`<h2 style="margin:0 0 4px">🔧 Se qualcosa non va in palestra</h2><p class="note" style="margin:0 0 6px">Cosa fare quando qualcosa della palestra di casa non funziona. Tocca una voce per aprirla, scorri a sinistra per toglierla.</p>`;
+  if(!f.length) box.appendChild(el("p","note","Nessun promemoria."));
+  f.forEach((x,i)=>{ const r=el("div","vestrow"); r.style.cssText="display:block;cursor:pointer"; const b0=el("b"); b0.textContent=(fixOpen===i?"▾ ":"▸ ")+x.t; r.appendChild(b0);
+    if(fixOpen===i){ const ol=el("ol"); ol.style.cssText="margin:6px 0 0 18px;padding:0;line-height:1.45"; (x.s||[]).forEach(t=>ol.appendChild(el("li",null,t))); r.appendChild(ol);
+      if(x.img){ const im=el("img"); im.src=x.img; im.alt=x.t; im.loading="lazy"; im.style.cssText="display:block;width:100%;max-width:420px;border-radius:10px;margin-top:8px"; r.appendChild(im); } }
+    r.onclick=()=>{ fixOpen= fixOpen===i? -1 : i; renderEqFix(); };
+    box.appendChild(makeSwipe(r,()=>{ const q=state.profile, ff=q.fix, it=ff[i]; fixOpen=-1; delUndo("Tolto: "+it.t,()=>{ ff.splice(i,1); save("profile",q); renderEqFix(); },()=>{ ff.splice(i,0,it); save("profile",q); renderEqFix(); }); },x.t)); });
+  const add=el("button","gd-donelink","+ Aggiungi un promemoria"); add.type="button"; add.style.cssText="display:block;margin-top:10px;font-size:14px";
+  add.onclick=()=>{ const fm=el("div"); fm.style.cssText="margin-top:8px;display:grid;gap:6px"; const ti=el("input"); ti.placeholder="Cosa non va (es. la luce non si accende)"; const ta=el("textarea"); ta.rows=3; ta.placeholder="Cosa fare: un passo per riga";
+    const ok=el("button","btn","Salva"); ok.type="button"; ok.onclick=()=>{ const t=ti.value.trim(), st=ta.value.split(/\n+/).map(v=>v.trim()).filter(Boolean); if(!t||!st.length){ toast("Scrivi cosa non va e cosa fare"); return; } const q=state.profile; if(!q) return; q.fix=Array.isArray(q.fix)?q.fix:[]; q.fix.push({t,s:st}); save("profile",q); fixOpen=q.fix.length-1; renderEqFix(); };
+    fm.append(ti,ta,ok); add.replaceWith(fm); ti.focus(); };
+  box.appendChild(add); }
+function fixText(){ const f=(state.profile&&Array.isArray(state.profile.fix))? state.profile.fix : []; return f.length? "Promemoria della palestra di casa (se chiede di un problema, rispondi con questi passi): "+f.map(x=>x.t+": "+(x.s||[]).join(" ")).join(" | ") : ""; }
 function eqWishBought(i){ const p=state.profile; if(!p||!p.equipment||!Array.isArray(p.equipment.wish)) return; const x=p.equipment.wish[i]; if(!x) return;
   p.equipment.wish.splice(i,1);
   if(x.it&&ALL_EQ.includes(x.it)){ if(!draft.equipment.items.includes(x.it)) draft.equipment.items=[...draft.equipment.items,x.it]; }
@@ -14303,6 +14320,8 @@ async function loadAll(){
     [{n:"Power band",d:"banda per trazioni assistite",it:""},{n:"Cintura per zavorra",it:""},{n:"Trap bar",d:"bilanciere esagonale",it:""}].forEach(x=>{ if(!inOth(x.n)&&!w.some(y=>y.n===x.n)) w.push(x); });
     const ord=["Corda per saltare","Slider","Step regolabile","Tavoletta propriocettiva","Power band","Elastici con maniglie","Landmine","Cintura per zavorra","Anelli","Pistola massaggiante","Trap bar"], ix=x=>{ const i=ord.indexOf(x.n); return i<0? 99 : i; };
     e.wish=w.map((x,i)=>[x,i]).sort((a,b)=>ix(a[0])-ix(b[0])||a[1]-b[1]).map(a=>a[0]); p.eqSeed6=1; save("profile",p); }catch(e){ console.warn("attrezzatura",e); } }
+  /* v5.52: promemoria del condizionatore della palestra (Daniele, 21/12/2026), una volta sola */
+  if(p&&!p.fixSeed1&&hfMine(p)){ try{ p.fix=Array.isArray(p.fix)?p.fix:[]; if(!p.fix.some(x=>/condizionatore/i.test(x.t))) p.fix.push({t:"Il condizionatore non funziona",img:"ex/condizionatore-palestra.webp",s:["Apri lo sportello davanti del condizionatore: sotto i tubi di rame ci sono le due levette di ottone (le manopoline zigrinate, vedi la foto).","Tieni uno straccio sotto, per sicurezza.","Apri le due levette di poco, giusto quanto basta per sentire uscire l'aria: così lo fai sfiatare.","Non aprirle troppo: se le apri troppo esce acqua.","Quando smette di uscire aria (o vedi qualche goccia d'acqua) richiudile e riprova il condizionatore."]}); p.fixSeed1=1; save("profile",p); }catch(e){ console.warn("promemoria palestra",e); } }
   /* v5.28: blocco addominali attivato una volta (Daniele: «faccio quello che mi dici te») */
   if(p&&!p.absSeed1&&hfMine(p)){ try{ p.absBlock=1; p.absSeed1=1; save("profile",p); try{ localStorage.removeItem("hf:eqRedoAsk"); }catch{} }catch(e){ console.warn("addominali",e); } }
   /* v5.30: maratona ad aprile 2027 e ricomposizione, una volta sola (richiesta di Daniele) */
