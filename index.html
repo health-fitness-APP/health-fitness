@@ -2566,7 +2566,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.49 (gel grandi da 60-70 g: ne conto meno, uno copre più tempo)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.50 (età corporea più bassa della tua età: ora è in verde)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -10751,7 +10751,7 @@ const BINFO={
   bone:"Il peso stimato delle ossa. Cambia pochissimo nel tempo: piccole variazioni sono solo imprecisioni della stima.",
   protein:"La percentuale del corpo fatta di proteine, soprattutto nei muscoli. Circa 16-20% è nella norma.",
   bmr:"Il metabolismo basale: le calorie che il corpo brucia a riposo, solo per vivere. Più muscolo hai, più è alto.",
-  bodyAge:"Un'età stimata dalla bilancia confrontando i tuoi valori con la media delle persone. Se è più bassa della tua età vera, sei in forma."
+  bodyAge:"Un'età stimata dalla bilancia confrontando i tuoi valori con la media delle persone. Se è più bassa della tua età vera, sei in forma. Una singola pesata può cambiare di qualche anno: conta la media dei 7 giorni."
 };
 function binfoText(k){ if(BINFO[k]) return BINFO[k]; const m=METRICS.find(x=>x[0]===k); if(m&&m[2]==="cm") return `Circonferenza in cm presa con il metro. Confrontala a distanza di 2-4 settimane, sempre la mattina a digiuno: differenze sotto 0,5 cm possono dipendere da come tieni il metro.`; return ""; }
 const DMETA={weight:["Peso","kg"],muscle:["Muscolo scheletrico","kg"],muscleTot:["Massa muscolare totale","kg"],fatKg:["Massa grassa","kg"],waterKg:["Acqua corporea","kg"],fat:["Grasso corporeo","%"],bmi:["IMC",""],water:["Acqua","%"],visceral:["Grasso viscerale",""],bodyAge:["Età corporea","anni"],bone:["Massa ossea","kg"],protein:["Proteine","%"],subfat:["Grasso sottocutaneo","%"]};
@@ -10783,10 +10783,15 @@ function metricRow(k,es){
   const row=el("div","mrow");
   const jump= prev!=null&&Math.abs(v-prev)>Math.max(3,Math.abs(prev)*0.15)&&k!=="weight";
   const dd=prev==null||jump? 0 : Math.round((v-prev)*10)/10;
-  const d= prev==null||jump? "" : (dd>0?"+":dd<0?"−":"")+Math.abs(dd).toLocaleString("it-IT",{minimumFractionDigits:1,maximumFractionDigits:1});
+  const dec= unit==="anni"? 0 : 1, d= prev==null||jump? "" : (dd>0?"+":dd<0?"−":"")+Math.abs(dd).toLocaleString("it-IT",{minimumFractionDigits:dec,maximumFractionDigits:dec});
   let zone="", col="var(--basil)";
-  if(rg){ const good=k==="muscle"||k==="muscleTot";
-    if(v<rg[0]){ zone= good? "sotto la media" : "sotto la norma"; col= good? "var(--warn)" : "var(--c3)"; }
+  if(rg&&k==="bodyAge"){ const age=rg[1]; // v5.50: per l'età corporea stare sotto la tua età è un buon segno
+    if(v<age){ zone="più giovane della tua età"; col="var(--basil)"; }
+    else if(v===age){ zone="come la tua età"; col="var(--basil)"; }
+    else { zone="più alta della tua età"; col="var(--warn)"; } }
+  else if(rg){ const good=k==="muscle"||k==="muscleTot", okHigh=k==="water"||k==="protein";
+    if(okHigh&&v>rg[1]){ zone="sopra la media"; col="var(--basil)"; }
+    else if(v<rg[0]){ zone= good? "sotto la media" : "sotto la norma"; col= good? "var(--warn)" : "var(--c3)"; }
     else if(v>rg[1]){ zone= good? "sopra la media" : "sopra la norma"; col= good? "var(--basil)" : "var(--warn)"; }
     else zone= good? "nella media" : "nella norma"; }
   row.innerHTML=`<div class="mhead"><span class="l"></span></div><div class="mval"><b class="num">${unit==="kg"||unit==="%"? (Math.round(v*10)/10).toLocaleString("it-IT",{minimumFractionDigits:1,maximumFractionDigits:1}) : fmt(v)}${unit?`<small>${unit}</small>`:""}</b><span class="dl">${d}</span></div>`;
