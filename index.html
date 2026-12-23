@@ -2566,7 +2566,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.58 (ristorante: il menù lo legge l'app)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.59 (ristorante: menù salvati con la loro fonte)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -11503,7 +11503,7 @@ async function rsAddFiles(files){
 }
 function rsScanStop(){ clearInterval(rsTimer); rsTimer=null; if(rsZx){ try{ rsZx.reset(); }catch{} rsZx=null; }
   if(rsStream){ rsStream.getTracks().forEach(t=>t.stop()); rsStream=null; } if($("rsScanBox")) $("rsScanBox").hidden=true; }
-function rsGotCode(txt){ rsScanStop(); txt=String(txt||"").trim(); if(!txt) return; $("rsQ").value=txt;
+function rsGotCode(txt){ rsScanStop(); txt=String(txt||"").trim(); if(!txt) return; $("rsQ").value=txt; if(/^https?:|^www\./i.test(txt)){ rsPrevSel=rsSel; rsSel=null; try{ rsRenderArch(); }catch{} }
   if(navigator.vibrate) try{ navigator.vibrate(60); }catch{}
   toast(/^https?:/i.test(txt)? "Link del menù letto" : "QR letto"); rsGo(); }
 async function rsScan(){
@@ -11575,7 +11575,9 @@ Rispondi SOLO con un JSON valido, senza altro testo:
 {"restaurant":"nome del ristorante","where":"città o indirizzo se noto","found":true,"source":"link|ricerca|foto|generico","note":"una frase su dove hai trovato il menù o cosa non hai trovato",${rs? "" : `"seen":"dove hai letto il menù","menu":[{"n":"nome del piatto come sul menù","price":"prezzo se scritto"}],`}"budget":"una frase breve su quanto puoi mangiare in questo pasto","picks":[{"title":"nome breve della proposta","why":"perché va bene oggi, una frase","ask":"cosa chiedere al cameriere (facoltativo)","items":[{"name":"nome del piatto come sul menù","grams":0,"kcal":0,"p":0,"c":0,"f":0,"price":"prezzo se scritto"}]}],"avoid":["piatto da evitare: motivo breve"],"drink":"cosa bere","tips":["consiglio pratico"]}`;
 }
 async function rsGo(){
-  const q=$("rsQ").value.trim(), want=$("rsWant").value.trim(), mi=rsMealInfo(), rs=rsSel? restById(rsSel) : null;
+  const q=$("rsQ").value.trim(), want=$("rsWant").value.trim(), mi=rsMealInfo();
+  if(rsSel&&/^https?:|^www\./i.test(q)){ rsPrevSel=rsSel; rsSel=null; try{ rsRenderArch(); }catch{} }   // v5.59: un link o QR nuovo vince sul menù salvato
+  const rs=rsSel? restById(rsSel) : null;
   if(rs){ rs.lastAt=Date.now(); rs.visits=(rs.visits||0)+1; saveRests(); }
   if(!rs&&!q&&!rsPics.length){ setStatus("rsStatus","Scrivi il link o il nome del ristorante, scansiona il QR code oppure fotografa il menù.",true); return; }
   const run=++rsRun; rsScanStop(); $("rsGo").disabled=true; $("rsOut").innerHTML="";
@@ -11598,6 +11600,7 @@ async function rsGo(){
     setStatus("rsStatus","");
     if(!rs) rsRemember(q,out.restaurant||q);
     try{ localStorage.setItem("hf:rsLast",JSON.stringify({at:Date.now(),date:state.date,meal:mi.id,q,res:out,meta})); }catch{}
+    if(!rs&&meta.page) rsUpdateSaved(out,q);
     rsShow(out,meta); rsRenderRecent();
   }catch(e){ if(run===rsRun) setStatus("rsStatus", e&&e.code==="bad_output"? "Non sono riuscito a leggere il menù. Prova a fotografarlo (anche più foto) oppure scrivi il nome del ristorante e la città." : errCopy(e), true); }
   finally{ clearTimeout(slow); if(run===rsRun) $("rsGo").disabled=false; }
@@ -11612,6 +11615,10 @@ function rsOnMenu(name,names){ const iw=rsWords(name); if(!iw.length) return fal
 function rsMenuNames(o,meta){ const rs=meta&&meta.rest? restById(meta.rest) : null;
   if(rs) return (rs.dishes||[]).map(d=>d.n).filter(Boolean);
   return (Array.isArray(o.menu)? o.menu : []).map(d=>typeof d==="string"? d : d&&(d.n||d.name)).filter(Boolean); }
+function rsArchWarn(rs){ if(!rs) return "";
+  if(rs.unverified) return "⚠️ Il menù salvato di «"+rs.name+"» viene da "+(rs.src==="ricerca"? "una ricerca su internet" : "un link letto senza controllo")+", non da foto o dalla pagina del locale: alcuni piatti potrebbero non esserci. Inquadra il QR o fotografa il menù per aggiornarlo.";
+  if(!rs.src) return "⚠️ Per «"+rs.name+"» non so da dove era stato letto il menù (salvato prima del controllo): se un piatto non c'è, inquadra il QR o fotografa il menù per aggiornarlo.";
+  return ""; }
 function rsCheck(o,meta){
   if(!o||o.checked) return o; o.checked=true; o.dropped=[];
   let names=rsMenuNames(o,meta);
@@ -11634,7 +11641,9 @@ function rsShow(o,meta){
     const from= rs0? "il menù salvato di «"+rs0.name+"»"+(rs0.menuAt? " (letto il "+rs0.menuAt+")" : "")
       : o.found===false? "nessun menù trovato: sono piatti tipici, NON verificati sul menù"
       : meta&&meta.page? "la pagina del menù, letta dall'app" : (o.seen? o.seen : o.source==="foto"? "le tue foto del menù" : o.source==="link"? "il link del menù" : o.source==="ricerca"? "una ricerca su internet" : "non indicato");
-    box.appendChild(el("p","note","📍 Menù preso da: "+from));
+    box.appendChild(el("p","note","📍 Menù preso da: "+from+(rs0&&rs0.src? " ("+({foto:"dalle foto",pagina:"dalla pagina del locale",link:"da un link",ricerca:"da una ricerca su internet"}[rs0.src]||rs0.src)+")" : "")));
+    if(rs0&&rsArchWarn(rs0)) box.appendChild(el("p","note",rsArchWarn(rs0)));
+    if(!rs0&&!(meta&&meta.page)&&!rsPics.length&&meta&&meta.tools&&o.found!==false&&!/^https?:|^www\./i.test($("rsQ").value.trim())) box.appendChild(el("p","note","⚠️ Menù trovato con una ricerca su internet: potrebbe essere vecchio o di un altro locale con lo stesso nome. Per essere sicuro inquadra il QR o fotografa il menù."));
     if(o.unchecked) box.appendChild(el("p","note","⚠️ Non ho potuto controllare i piatti sul menù: verifica che ci siano prima di ordinare."));
     if(o.dropped&&o.dropped.length) box.appendChild(el("p","note","✂ Ho tolto "+(o.dropped.length===1? "una proposta con «"+o.dropped[0]+"»" : "le proposte con "+o.dropped.map(x=>"«"+x+"»").join(", "))+(o.dropped.length===1? ": non risulta" : ": non risultano")+" nel menù letto."));
     if(names.length){ const d=el("details"); d.className="rs-menu"; d.appendChild(el("summary",null,"📋 Piatti letti nel menù ("+names.length+")"));
@@ -11705,6 +11714,16 @@ async function rsShoot(arr,onDone,fallbackInput){
   upd();
 }
 /* ===== v3.91: archivio dei ristoranti e bar (doc "rests": nome, città, tipo, link e menù letto una volta, poi riusato) ===== */
+let rsPrevSel=null;
+// v5.59: menù letto dall'app da link/QR → sostituisce i piatti del locale salvato (stesso link, scelto prima o stesso nome)
+function rsUpdateSaved(o,q){ const menu=(Array.isArray(o.menu)? o.menu : []).filter(d=>d&&(d.n||d.name)); if(menu.length<3) return;
+  const nn=srchNorm(o.restaurant||""), uq=srchNorm(rsMenuUrl(q)||q);
+  const rs=(rests.list||[]).find(x=>x.url&&(srchNorm(x.url)===srchNorm(q)||srchNorm(rsMenuUrl(x.url)||x.url)===uq)) || (rsPrevSel&&restById(rsPrevSel)) || (nn&&(rests.list||[]).find(x=>srchNorm(x.name)===nn));
+  rsPrevSel=null; if(!rs) return;
+  const old=new Map((rs.dishes||[]).map(d=>[srchNorm(d.n),d]));
+  rs.dishes=menu.slice(0,250).map(d=>{ const n=String(d.n||d.name).slice(0,80), od=old.get(srchNorm(n)); return od? Object.assign({},od,{n,price:String(d.price||od.price||"").slice(0,12)}) : {n,cat:"",price:String(d.price||"").slice(0,12),g:0,k:0,p:0,c:0,f:0}; });
+  rs.src="pagina"; rs.unverified=false; rs.url=rs.url||q; rs.urlRead=q; rs.menuAt=todayISO(); rs.updated=Date.now(); saveRests();
+  toast("Menù di «"+rs.name+"» aggiornato: "+rs.dishes.length+" piatti"); }
 let rests={list:[]}, rsSel=null, rsEdId=null, rsEdPics=[];
 const RS_KINDS=["Ristorante","Trattoria","Pizzeria","Bar","Sushi / giapponese","Pub / hamburger","Self service / mensa","Altro"];
 function saveRests(){ save("rests",rests); try{ renderRsRow(); }catch{} }
@@ -11721,7 +11740,7 @@ function rsRenderArch(){
   if(!l.length) d.appendChild(el("p","note","Salva i locali dove vai spesso: l'app legge il menù una volta (foto, link o ricerca) e poi te lo consiglia subito, anche senza QR code."));
   const ul=el("ul","results");
   l.forEach(rs=>{ const li=el("li","rs-row"); const t=el("button","rs-rowb"); t.type="button";
-    t.append(el("span","nm",rs.name), el("span","note",[rs.kind,rs.city,(rs.dishes||[]).length+" piatti"].filter(Boolean).join(" · ")));
+    t.append(el("span","nm",rs.name), el("span","note",[rs.kind,rs.city,(rs.dishes||[]).length+" piatti",rs.unverified? "⚠️ da verificare" : !rs.src&&(rs.dishes||[]).length? "fonte non nota" : ""].filter(Boolean).join(" · ")));
     t.onclick=()=>{ rsSel=rs.id; $("rsQ").value=""; rsRenderArch(); $("rsGo").scrollIntoView({behavior:"smooth",block:"center"}); };
     const ed=el("button","linkbtn","Modifica"); ed.type="button"; ed.onclick=()=>rsEdOpen(rs.id);
     li.append(t,ed); ul.appendChild(swipeItem(li,()=>{ const idx=rests.list.indexOf(rs); if(idx<0) return; delUndo("Eliminato: "+rs.name,()=>{ rests.list.splice(idx,1); if(rsSel===rs.id) rsSel=null; saveRests(); rsRenderArch(); },()=>{ rests.list.splice(idx,0,rs); saveRests(); rsRenderArch(); }); },rs.name)); });
@@ -11753,22 +11772,27 @@ function rsEdRenderMenu(rs){ const b=$("rsEdMenu"); b.innerHTML=""; if(!rs||!(rs
     const upd=()=>{ saveRests(); rsEdRenderMenu(rs); rsRenderArch(); };
     ul.appendChild(swipeItem(li,()=>{ delUndo("Tolto: "+x.n,()=>{ rs.dishes.splice(i,1); upd(); },()=>{ rs.dishes.splice(i,0,x); upd(); }); },x.n)); });
   d.appendChild(ul); b.appendChild(d); }
-function rsMenuPrompt(name,city,kind,url,hasPics){
+function rsMenuPrompt(name,city,kind,url,hasPics,page){
   return `Devi trascrivere il menù di un locale per un'app di nutrizione. Rispondi in italiano.
 Locale: "${name}"${city? " a "+city : ""}${kind? " ("+kind+")" : ""}.
-${hasPics? "FOTO DEL MENÙ allegate: trascrivi TUTTI i piatti e le bevande che vedi, con il prezzo se scritto. Sono la fonte principale.\n" : ""}${url? "LINK DEL MENÙ: "+url+" → aprilo e leggilo (pagina web, PDF o app di menù).\n" : ""}${!hasPics&&!url? "Cerca con Google Search il menù aggiornato di questo locale (sito ufficiale, TheFork, TripAdvisor, Google Maps, Facebook, Instagram, Deliveroo/Just Eat/Glovo).\n" : (url? "Se il link non si apre, cerca il menù con Google Search.\n" : "")}
+${page? `TESTO DELLA PAGINA DEL MENÙ (scaricata dall'app dal link ${url}; è la fonte: trascrivi SOLO piatti e bevande che compaiono qui, con il nome come scritto qui; ignora pagamento, conto, cookie e testi del sito):\n"""\n${page}\n"""\n` : ""}${hasPics? "FOTO DEL MENÙ allegate: trascrivi TUTTI i piatti e le bevande che vedi, con il prezzo se scritto. Sono la fonte principale.\n" : ""}${url&&!page? "LINK DEL MENÙ: "+url+" → aprilo e leggilo (pagina web, PDF o app di menù). Se è solo una pagina d'ingresso (tavolo, «Sfoglia il menù», «Paga qui»), segui il link al menù; non usare le pagine di pagamento.\n" : ""}${!hasPics&&!url? "Cerca con Google Search il menù aggiornato di questo locale (sito ufficiale, TheFork, TripAdvisor, Google Maps, Facebook, Instagram, Deliveroo/Just Eat/Glovo).\n" : (url&&!page? "Se il link non si apre, cerca il menù con Google Search, ma solo di QUESTO locale.\n" : "")}
 Trascrivi solo piatti che ci sono davvero: non inventare. Per ogni piatto stima porzione da ristorante (grammi del piatto servito) e valori realistici (condimenti da ristorante).
 Rispondi SOLO con un JSON valido:
 {"found":true,"name":"nome del locale","city":"città","kind":"${RS_KINDS.join("|")}","note":"dove hai trovato il menù o cosa manca","dishes":[{"n":"nome del piatto come sul menù","cat":"antipasti|primi|secondi|contorni|pizze|panini|dolci|colazione|bevande|altro","price":"€ se scritto","g":0,"k":0,"p":0,"c":0,"f":0}]}
 Se non trovi il menù: "found": false e "dishes": [].`;
 }
 async function rsReadMenu(name,city,kind,url,pics,onStatus){
-  const G0=window.HF_GEMINI, txt=rsMenuPrompt(name,city,kind,url,pics.length>0); let out=null;
-  try{ const g=await G0.grounded(txt,{tools:!pics.length||!!url,images:pics,timeout:150000}); out=G0.parseJSON(g.text); }
+  let page="";
+  if(url){ onStatus&&onStatus("Apro la pagina del menù…"); const mu=rsMenuUrl(url); page=(mu? await rsFetchPage(mu) : "")||await rsFetchPage(/^www\./i.test(url)? "https://"+url : url); }
+  const G0=window.HF_GEMINI, txt=rsMenuPrompt(name,city,kind,url,pics.length>0,page); let out=null;
+  try{ const g=await G0.grounded(txt,{tools:!page&&(!pics.length||!!url),images:pics,timeout:150000}); out=G0.parseJSON(g.text); }
   catch(e){ if(e&&(e.code==="no_key"||e.code==="bad_key"||e.code==="cancelled")) throw e; }
   if((!out||!Array.isArray(out.dishes))&&pics.length){ onStatus&&onStatus("Ci riprovo in un altro modo…"); out=await sample.json(txt,{images:pics,modelTier:"default",maxTokens:0}); }
   if(!out||!Array.isArray(out.dishes)) throw {code:"bad_output"};
-  out.dishes=out.dishes.filter(d=>d&&d.n).map(d=>({n:String(d.n).slice(0,80),cat:String(d.cat||"").slice(0,20),price:String(d.price||"").slice(0,12),g:r(+d.g||0),k:r(+d.k||0),p:r(+d.p||0),c:r(+d.c||0),f:r(+d.f||0)})).slice(0,250);
+  // v5.59: da dove vengono i piatti (foto e pagina scaricata = sicuri; link letto da Gemini o ricerca = da verificare)
+  out.src= page? "pagina" : pics.length? "foto" : url? "link" : "ricerca";
+  const pn= page? " "+rsWords(page).join(" ")+" " : "";
+  out.dishes=out.dishes.filter(d=>d&&d.n&&(!pn||pics.length||rsInText(d.n,pn))).map(d=>({n:String(d.n).slice(0,80),cat:String(d.cat||"").slice(0,20),price:String(d.price||"").slice(0,12),g:r(+d.g||0),k:r(+d.k||0),p:r(+d.p||0),c:r(+d.c||0),f:r(+d.f||0)})).slice(0,250);
   return out;
 }
 async function rsEdSave(){
@@ -11786,7 +11810,8 @@ async function rsEdSave(){
         if(isNew&&!rsEdPics.length&&!url){ $("rsEdGo").disabled=false; return; } }
       else { const keep=!isNew&&$("rsEdKeep").checked&&rsEdPics.length&&!(url&&url!==rs.urlRead);
         if(keep){ const have=new Set((rs.dishes||[]).map(d=>normFood(d.n))); o.dishes.forEach(d=>{ if(!have.has(normFood(d.n))) rs.dishes.push(d); }); }
-        else rs.dishes=o.dishes;
+        else { rs.dishes=o.dishes; rs.src=o.src; rs.unverified= o.src==="ricerca"||o.src==="link"; }
+        if(keep&&(o.src==="foto"||o.src==="pagina")&&!rs.src) rs.src=o.src;
         rs.menuAt=todayISO(); if(url) rs.urlRead=url;
         if(isNew){ if(!city&&o.city) rs.city=String(o.city).slice(0,40); } }
     }catch(e){ $("rsEdGo").disabled=false; setStatus("rsEdStatus", e&&e.code==="bad_output"? "Non sono riuscito a leggere il menù. Riprova con foto più nitide (una pagina per foto)." : errCopy(e), true); return; }
