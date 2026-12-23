@@ -2566,7 +2566,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.56 (ristorante: solo piatti del menù letto)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.57 (ristorante: dal QR del tavolo al menù vero)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -11524,10 +11524,14 @@ async function rsScan(){
   }catch(e){ rsScanStop(); $("rsScanBox").hidden=true;
     toast(e&&e.name==="NotAllowedError"? "Permesso fotocamera negato: abilitalo per l'app" : "Non riesco ad aprire la fotocamera: fotografa il menù"); }
 }
+// v5.57: i QR dei tavoli spesso aprono una pagina d'ingresso (tavolo/pagamento) senza piatti: porto Gemini dritto al menù
+function rsMenuUrl(q){ try{ const u=new URL(/^www\./i.test(q)? "https://"+q : q);
+    if(/(^|\.)qodeup\.com$/i.test(u.hostname)&&u.searchParams.get("tableId")&&!u.searchParams.get("t")){ const id=u.searchParams.get("tableId"); u.searchParams.delete("tableId"); u.searchParams.set("t",id); return u.toString(); }
+  }catch{} return ""; }
 function rsPrompt(q,want,mi,hasPics,rs){
-  const isUrl=/^https?:\/\//i.test(q)||/^www\./i.test(q);
+  const isUrl=/^https?:\/\//i.test(q)||/^www\./i.test(q), mu=isUrl? rsMenuUrl(q) : "";
   const src= rs? `MENÙ SALVATO DEL LOCALE «${rs.name}»${rs.city? " ("+rs.city+")" : ""}${rs.kind? ", "+rs.kind : ""}, letto il ${rs.menuAt||"?"}${rs.notes? ". Note della persona: "+rs.notes : ""}:\n${restMenuText(rs)}\nUsa questi piatti (i valori tra parentesi sono stime già fatte: correggile solo se evidentemente sbagliate). In "restaurant" metti «${rs.name}», "found": true, "source": "archivio".`
-    : isUrl? `LINK DEL MENÙ (letto dal QR code o incollato): ${q}\nApri e leggi questo link (può essere una pagina web, un PDF o un'app di menù digitale). Se la pagina non si apre o non contiene i piatti, cerca con Google Search il menù di quel ristorante (sito ufficiale, TheFork, TripAdvisor, Google Maps, Facebook, Instagram, Deliveroo/Just Eat/Glovo).`
+    : isUrl? `LINK DEL MENÙ (letto dal QR code o incollato): ${q}${mu? "\nIl menù completo di questo QR è a questo indirizzo, aprilo per primo: "+mu : ""}\nApri e leggi questo link (può essere una pagina web, un PDF o un'app di menù digitale). Se è solo una pagina d'ingresso (numero del tavolo, «Sfoglia il menù», «Paga qui», scelta della lingua), segui il link al menù e leggi quello. Non usare le pagine di pagamento o del conto. Se non riesci ad arrivare ai piatti di QUESTO locale, metti "found": false e scrivi in "note" che non hai potuto leggere il menù: non prendere piatti da altri locali o da menù vecchi. Se la pagina non si apre o non contiene i piatti, cerca con Google Search il menù di quel ristorante (sito ufficiale, TheFork, TripAdvisor, Google Maps, Facebook, Instagram, Deliveroo/Just Eat/Glovo).`
     : q? `RISTORANTE: "${q}"\nCerca con Google Search il menù aggiornato di questo ristorante (sito ufficiale, TheFork, TripAdvisor, Google Maps, Facebook, Instagram, Deliveroo/Just Eat/Glovo). Se ci sono più locali con questo nome e la città non è indicata, scegli il più probabile in Italia e scrivi in "where" quale hai preso.` : "";
   const ate=mealList().map(m=>{ const it=state.day.meals[m.id]||[]; return it.length? m.name+": "+it.map(i=>i.name+" "+r(i.grams)+"g").join(", ") : ""; }).filter(Boolean).join("; ")||"niente";
   const planned= mi.foods&&mi.foods.length? mi.foods.map(f=>f.name+" "+r(+f.grams||0)+"g").join(", ") : "";
@@ -11593,7 +11597,7 @@ function rsCheck(o,meta){
   if(!o||o.checked) return o; o.checked=true; o.dropped=[];
   const names=rsMenuNames(o,meta);
   if(o.found===false){ o.unchecked=false; return o; }
-  if(!names.length){ o.unchecked=true; return o; }
+  if(!names.length){ o.found=false; o.unchecked=true; o.note="Non sono riuscito a leggere i piatti di questo menù."; return o; }
   o.picks=(o.picks||[]).filter(pk=>{ const items=(Array.isArray(pk.items)? pk.items : []).filter(x=>x&&x.name);
     const bad=items.filter(x=>!rsOnMenu(x.name,names)); if(bad.length){ bad.forEach(x=>o.dropped.push(x.name)); return false; } return items.length>0; });
   return o; }
