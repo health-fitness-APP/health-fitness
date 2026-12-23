@@ -2566,7 +2566,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.55 (Pallof press: guida chiara, è per l'addome)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.56 (ristorante: solo piatti del menù letto)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -11533,7 +11533,9 @@ function rsPrompt(q,want,mi,hasPics,rs){
   const planned= mi.foods&&mi.foods.length? mi.foods.map(f=>f.name+" "+r(+f.grams||0)+"g").join(", ") : "";
   return `Sei un nutrizionista sportivo pratico. La persona è al ristorante e deve scegliere cosa ordinare per il pasto "${mi.name}". Rispondi in italiano.
 ${src}${hasPics? "\nFOTO DEL MENÙ: leggi i piatti dalle foto allegate (sono la fonte più affidabile)." : ""}
-REGOLA FONDAMENTALE: consiglia SOLO piatti che sono davvero nel menù che hai letto o trovato, con il nome come sul menù. Non inventare piatti. Se non riesci a trovare il menù, metti "found": false, scrivilo in "note" e dai consigli per il tipo di locale (piatti tipici che quasi sempre ci sono), dicendolo chiaramente.
+REGOLA FONDAMENTALE: consiglia SOLO piatti che sono davvero nel menù che hai letto o trovato, con il nome come sul menù. Non inventare piatti e non aggiungere piatti "tipici" che sul menù non hai visto.${rs? "" : `
+PRIMA scrivi in "menu" TUTTI i piatti che hai letto davvero (nome esatto come scritto e prezzo se c'è, al massimo 120), POI scegli le proposte: ogni "name" negli "items" deve essere copiato da "menu". In "seen" scrivi dove hai letto il menù (es. "foto 1-2", "sito del locale", "TheFork", "Instagram").`}
+Se non riesci a trovare il menù, metti "found": false, "menu": [], scrivilo in "note" e dai consigli per il tipo di locale (piatti tipici che quasi sempre ci sono), dicendolo chiaramente.
 
 ${dateCtx()}
 Profilo: ${profileSummary()}.
@@ -11549,7 +11551,7 @@ COME SCEGLIERE:
 - Tieni conto degli allenamenti di oggi e di domani nel calendario: prima di una corsa dura o di un lungo più carboidrati, dopo la palestra proteine a sufficienza, nei giorni di riposo meno carboidrati.
 - Indica anche cosa evitare oggi (dal menù) e cosa bere.
 Rispondi SOLO con un JSON valido, senza altro testo:
-{"restaurant":"nome del ristorante","where":"città o indirizzo se noto","found":true,"source":"link|ricerca|foto|generico","note":"una frase su dove hai trovato il menù o cosa non hai trovato","budget":"una frase breve su quanto puoi mangiare in questo pasto","picks":[{"title":"nome breve della proposta","why":"perché va bene oggi, una frase","ask":"cosa chiedere al cameriere (facoltativo)","items":[{"name":"nome del piatto come sul menù","grams":0,"kcal":0,"p":0,"c":0,"f":0,"price":"prezzo se scritto"}]}],"avoid":["piatto da evitare: motivo breve"],"drink":"cosa bere","tips":["consiglio pratico"]}`;
+{"restaurant":"nome del ristorante","where":"città o indirizzo se noto","found":true,"source":"link|ricerca|foto|generico","note":"una frase su dove hai trovato il menù o cosa non hai trovato",${rs? "" : `"seen":"dove hai letto il menù","menu":[{"n":"nome del piatto come sul menù","price":"prezzo se scritto"}],`}"budget":"una frase breve su quanto puoi mangiare in questo pasto","picks":[{"title":"nome breve della proposta","why":"perché va bene oggi, una frase","ask":"cosa chiedere al cameriere (facoltativo)","items":[{"name":"nome del piatto come sul menù","grams":0,"kcal":0,"p":0,"c":0,"f":0,"price":"prezzo se scritto"}]}],"avoid":["piatto da evitare: motivo breve"],"drink":"cosa bere","tips":["consiglio pratico"]}`;
 }
 async function rsGo(){
   const q=$("rsQ").value.trim(), want=$("rsWant").value.trim(), mi=rsMealInfo(), rs=rsSel? restById(rsSel) : null;
@@ -11569,6 +11571,7 @@ async function rsGo(){
     }
     if(run!==rsRun) return;
     if(!out||!Array.isArray(out.picks)||!out.picks.length) throw {code:"bad_output"};
+    rsCheck(out,meta);
     setStatus("rsStatus","");
     if(!rs) rsRemember(q,out.restaurant||q);
     try{ localStorage.setItem("hf:rsLast",JSON.stringify({at:Date.now(),date:state.date,meal:mi.id,q,res:out,meta})); }catch{}
@@ -11576,13 +11579,44 @@ async function rsGo(){
   }catch(e){ if(run===rsRun) setStatus("rsStatus", e&&e.code==="bad_output"? "Non sono riuscito a leggere il menù. Prova a fotografarlo (anche più foto) oppure scrivi il nome del ristorante e la città." : errCopy(e), true); }
   finally{ clearTimeout(slow); if(run===rsRun) $("rsGo").disabled=false; }
 }
+// v5.56: controllo che i piatti proposti siano davvero nel menù letto (regola: mai dati inventati)
+const RS_STOP=new Set(["di","de","del","della","dello","dei","degli","delle","con","al","alla","allo","ai","alle","e","ed","il","lo","la","i","gli","le","un","una","uno","in","a","da","su","per","the","and","with","of"]);
+function rsWords(x){ return srchNorm(x).split(" ").filter(w=>w&&!RS_STOP.has(w)); }
+function rsOnMenu(name,names){ const iw=rsWords(name); if(!iw.length) return false;
+  const stem=w=>w.length>4? w.slice(0,w.length-2) : w;
+  return names.some(m=>{ const mw=rsWords(m); if(!mw.length) return false; const mh=" "+mw.join(" ")+" ", ih=" "+iw.join(" ")+" ";
+    return iw.every(w=>mh.includes(stem(w))) || (mw.length>=2&&mw.every(w=>ih.includes(stem(w)))); }); }
+function rsMenuNames(o,meta){ const rs=meta&&meta.rest? restById(meta.rest) : null;
+  if(rs) return (rs.dishes||[]).map(d=>d.n).filter(Boolean);
+  return (Array.isArray(o.menu)? o.menu : []).map(d=>typeof d==="string"? d : d&&(d.n||d.name)).filter(Boolean); }
+function rsCheck(o,meta){
+  if(!o||o.checked) return o; o.checked=true; o.dropped=[];
+  const names=rsMenuNames(o,meta);
+  if(o.found===false){ o.unchecked=false; return o; }
+  if(!names.length){ o.unchecked=true; return o; }
+  o.picks=(o.picks||[]).filter(pk=>{ const items=(Array.isArray(pk.items)? pk.items : []).filter(x=>x&&x.name);
+    const bad=items.filter(x=>!rsOnMenu(x.name,names)); if(bad.length){ bad.forEach(x=>o.dropped.push(x.name)); return false; } return items.length>0; });
+  return o; }
 function rsShow(o,meta){
+  rsCheck(o,meta);
   const box=$("rsOut"); box.innerHTML=""; const mi=rsMealInfo();
   const head=el("p","sub"); head.style.cssText="margin:12px 0 4px;font-weight:700;color:var(--ink,inherit)";
   head.textContent=(o.restaurant? o.restaurant+(o.where? " · "+o.where : "") : "Il tuo ristorante");
   box.appendChild(head);
   if(o.found===false) box.appendChild(el("p","note","⚠️ "+(o.note||"Non ho trovato il menù: sono consigli per questo tipo di locale.")+" Per consigli precisi fotografa il menù."));
   else if(o.note) box.appendChild(el("p","note",o.note));
+  { const rs0=meta&&meta.rest? restById(meta.rest) : null, names=rsMenuNames(o,meta);
+    const from= rs0? "il menù salvato di «"+rs0.name+"»"+(rs0.menuAt? " (letto il "+rs0.menuAt+")" : "")
+      : o.found===false? "nessun menù trovato: sono piatti tipici, NON verificati sul menù"
+      : (o.seen? o.seen : o.source==="foto"? "le tue foto del menù" : o.source==="link"? "il link del menù" : o.source==="ricerca"? "una ricerca su internet" : "non indicato");
+    box.appendChild(el("p","note","📍 Menù preso da: "+from));
+    if(o.unchecked) box.appendChild(el("p","note","⚠️ Non ho potuto controllare i piatti sul menù: verifica che ci siano prima di ordinare."));
+    if(o.dropped&&o.dropped.length) box.appendChild(el("p","note","✂ Ho tolto "+(o.dropped.length===1? "una proposta con «"+o.dropped[0]+"»" : "le proposte con "+o.dropped.map(x=>"«"+x+"»").join(", "))+": non risulta nel menù letto."));
+    if(names.length){ const d=el("details"); d.className="rs-menu"; d.appendChild(el("summary",null,"📋 Piatti letti nel menù ("+names.length+")"));
+      const u=el("ul"); u.style.cssText="margin:6px 0 0;padding-left:18px;font-size:.88rem";
+      const prices= rs0? (rs0.dishes||[]).map(x=>x.price) : (Array.isArray(o.menu)? o.menu.map(x=>x&&x.price) : []);
+      names.slice(0,120).forEach((n,i)=>u.appendChild(el("li",null,n+(prices[i]? " · "+prices[i] : "")))); d.appendChild(u); box.appendChild(d); }
+    if(!(o.picks||[]).length) box.appendChild(el("p","note","Nessuna proposta sicura: i piatti suggeriti non erano nel menù letto. Fotografa il menù (anche più pagine) e riprova.")); }
   if(o.budget) box.appendChild(el("p","note",o.budget));
   (o.picks||[]).slice(0,4).forEach((pk,i)=>{
     const items=(Array.isArray(pk.items)? pk.items : []).filter(x=>x&&x.name);
