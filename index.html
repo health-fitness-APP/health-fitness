@@ -2566,7 +2566,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.62 (bilancia: una pesata vecchia ripescata dalla memoria della bilancia non blocca più quella appena fatta, e la pesata persa di stamattina viene recuperata da sola; prima: bilancia: l'ascolto in Corpo non resta più bloccato se il telefono si sospende a metà lettura, e la diagnosi segna ogni tentativo; prima: ristorante: elimina scorrendo, calorie dei piatti salvati)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.63 (elenco «Da comprare» rimesso: il salvataggio del profilo lo cancellava; corda per saltare tra i tuoi attrezzi)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -13855,6 +13855,8 @@ $("saveProfile").onclick=()=>{
   p.meals=p.meals.map(m=>({id:m.id,name:(m.name||"").trim()||"Pasto",where:m.where||"casa"}));
   p.train={sessions:(draft.train.sessions||[]).filter(s=>s.days.length||s.start)};
   ["age","height","weight"].forEach(k=>{ if(!p[k]) delete p[k]; });
+  /* v5.63: il salvataggio del profilo non cancella più «Da comprare», pesi massimi e risposte sugli acquisti (prima sovrascriveva tutta l'attrezzatura con solo attrezzi e «Altro») */
+  { const oe=(state.profile&&state.profile.equipment)||{}; if(p.equipment) p.equipment={...oe,items:p.equipment.items,other:p.equipment.other}; }
   state.profile={...(state.profile||{}),...p}; save("profile",state.profile);
   toast(miss.length? "Salvato ✓ Completa anche: "+miss.join(", ")+" (in Profilo → I tuoi dati)" : !p.goal? "Salvato ✓ Ora scegli l'obiettivo in Allenamento → Coach" : "Profilo salvato ✓");
   if(miss.length||!p.goal){ try{ renderPfList(); }catch{} go("profilo"); return; }
@@ -14448,6 +14450,14 @@ async function loadAll(){
   /* v5.31: Daniele non fa la gara di dicembre: tolta dal piano gara una volta sola (copia in race.old); le corse già nella scheda restano come allenamento normale, poi si rifà la scheda verso la maratona di aprile */
   if(p&&!p.raceDrop1&&hfMine(p)){ try{ const g=race&&race.goal; if(g&&g.date&&g.date>=todayISO()&&g.date<"2027-04-01"){ race={...race,old:{goal:race.goal,plan:race.plan,removed:todayISO()}}; delete race.goal; race.plan=null; race.applied=null; save("race",race); try{ localStorage.removeItem("hf:eqRedoAsk"); }catch{} }
     p.raceDrop1=1; save("profile",p); }catch(e){ console.warn("gara",e); } }
+  /* v5.63: «Da comprare» rimesso una volta (era stato cancellato dal salvataggio del profilo); corda per saltare comprata il 24/12 */
+  if(p&&!p.eqSeed7&&hfMine(p)){ try{ const e=p.equipment=p.equipment||{items:[],other:""}; e.items=Array.isArray(e.items)?e.items:[];
+    if(!e.items.includes("Corda per saltare")) e.items.push("Corda per saltare");
+    const oth=String(e.other||"").split(/,\s*/).filter(Boolean), has=n=>e.items.includes(n)||oth.some(x=>x.toLowerCase()===n.toLowerCase());
+    const w=Array.isArray(e.wish)?e.wish:[];
+    [{n:"Slider",d:"dischetti per scivolare sul pavimento",it:""},{n:"Step regolabile",it:"Step"},{n:"Tavoletta propriocettiva",it:""},{n:"Power band",d:"banda per trazioni assistite",it:""},{n:"Elastici con maniglie",d:"kit Neolymp con ancoraggio per porta",it:"Elastici"},{n:"Landmine",d:"supporto per il bilanciere",it:""},{n:"Cintura per zavorra",it:""},{n:"Anelli",d:"da appendere alla sbarra",it:"TRX / anelli"},{n:"Pistola massaggiante",it:""},{n:"Trap bar",d:"bilanciere esagonale",it:""}]
+      .forEach(x=>{ if(!has(x.n)&&!(x.it&&has(x.it))&&!w.some(y=>y.n===x.n)) w.push(x); });
+    e.wish=w.filter(x=>x.n!=="Corda per saltare"); p.eqSeed7=1; save("profile",p); }catch(e){ console.warn("da comprare",e); } }
   state.profile=p; state.diet=diet; state.program=prog;
   if(prog&&prog.settings){ $("pDays").value=prog.settings.days; $("pPlace").value=prog.settings.place; $("pLevel").value=prog.settings.level; $("pNotes").value=prog.settings.notes||""; $("pGoal").value=prog.settings.spec||""; }
   await loadDay();
