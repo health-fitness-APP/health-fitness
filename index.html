@@ -2566,7 +2566,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.64 (kettlebell regolabile, cinghie da sospensione e tavoletta tra i tuoi attrezzi, con spiegazione e uso nella scheda)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.65 (i giorni già fatti restano com'erano quando la scheda cambia)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -3601,6 +3601,8 @@ function ovrApply(o){ if(!o||typeof o!=="object") return ""; const iso=String(o.
 function ovrText(){ const t=todayISO(), ks=Object.keys(dayOvr||{}).filter(k=>k>=t).sort(); if(!ks.length) return "";
   return "CAMBI DI UN SOLO GIORNO già decisi (la scheda settimanale non cambia): "+ks.map(k=>{ const x=dayOvr[k]; const sp= x.sport? ovrSportName(x).replace(/^\S+\s/,"").toUpperCase()+(x.sMin? " ("+x.sMin+" min)" : "") : ""; return k+" "+(x.wd!=null? "fa l'allenamento spostato da "+x.from : x.keep&&sp? sp+" in più all'allenamento della scheda" : x.to? (sp||"riposo")+" (allenamento spostato al "+x.to+")" : sp? sp+" al posto dell'allenamento" : "riposo"); }).join("; ")+"."; }
 function dayPlanFor(wd,iso){ const ov=ovrGet(iso);
+  try{ const a0=activeProg(), f0=iso&&a0&&pastGet(a0.pr,iso); if(f0){ const f1=pastGet(a0.pr,iso,true), q0=dayPlanFor1(wd,false,f0.d); if(!f1) return {...q0,past:true}; const q1=dayPlanFor1(wd,true,f1.d);
+    return {...q0, kind:q0.kind==="rest"? q1.kind : q0.kind, label:q0.label+" + "+q1.label, minutes:(q0.minutes||0)+(q1.minutes||0), kcal:(q0.kcal||0)+(q1.kcal||0), leg:Math.max(q0.leg||0,q1.leg||0), double:true, past:true}; } }catch(e){ console.warn("giorno fatto",e); }
   if(ov){ if(ov.wd!=null){ const p0=dayPlanForW(ov.wd); return {...p0, label:p0.label+" (spostato da "+dayTxt(ov.from)+")", moved:true}; }
     if(ov.sport&&ov.rest) return ovrSportPlan(ov);
     if(ov.sport&&ov.keep){ const p0=dayPlanForW(wd), s0=ovrSportPlan(ov); if(!p0||p0.kind==="rest") return s0; return {...p0, label:p0.label+" + "+s0.label, minutes:(p0.minutes||0)+s0.minutes, kcal:(p0.kcal||0)+s0.kcal, leg:Math.max(p0.leg||0,s0.leg), double:true, sportOvr:ov.sport}; }
@@ -3609,12 +3611,12 @@ function dayPlanFor(wd,iso){ const ov=ovrGet(iso);
 function dayPlanForW(wd){ const p1=dayPlanFor1(wd,false); let pr=null; try{ const a=activeProg(); pr=a&&a.pr; }catch{}
   const xi=pr&&pr.extraMap? pr.extraMap[wd] : null; if(xi==null||!pr.days[xi]) return p1; const p2=dayPlanFor1(wd,true);
   return {...p1, kind:p1.kind==="rest"? p2.kind : p1.kind, label:p1.label+" + "+p2.label, minutes:(p1.minutes||0)+(p2.minutes||0), kcal:(p1.kcal||0)+(p2.kcal||0), leg:Math.max(p1.leg||0,p2.leg||0), key:!!(p1.key||p2.key), double:true}; }
-function dayPlanFor1(wd,ex){
+function dayPlanFor1(wd,ex,dOv){
   const p=state.profile||{}, w=+p.weight||70;
   const ses=trainOf(p).sessions.filter(x=>x.days.includes(wd)), when=ses.map(x=>x.start?(x.start+(x.end?"-"+x.end:"")):"").filter(Boolean).join(", ");
   const sesMin=ses.reduce((a,x)=>a+(minsBetween(x.start,x.end)||60),0);
   let a=null; try{ a=activeProg(); }catch{}
-  const pr=a&&a.pr, di= pr? (ex? (pr.extraMap||{})[wd] : pr.weekMap? pr.weekMap[wd] : null) : null, d= di!=null&&pr.days? pr.days[di] : null;
+  const pr=a&&a.pr, di= dOv? -1 : pr? (ex? (pr.extraMap||{})[wd] : pr.weekMap? pr.weekMap[wd] : null) : null, d= dOv? dOv : di!=null&&pr.days? pr.days[di] : null;
   if(d&&d.kind==="run"){ const rp=runPlan(d), lv=Math.max(1,Math.min(5,+d.intensity||2)), MET=[0,6,8,9.5,11,12.5][lv];
     const kcal= rp.km? rp.km*w*(0.95+0.05*lv) : (rp.min||sesMin||45)*MET*w/60;
     return {kind:"run", label:`Corsa – ${d.runType||"corsa"}${rp.km?" "+fmt(rp.km)+" km":""}${rp.min?" ("+rp.min+" min)":""}${rp.ps?" a "+paceStr(rp.ps)+"/km":""}`, minutes:rp.min||sesMin||45, kcal, when, intensity:lv, key:isKeyRun(d)}; }
@@ -6082,15 +6084,16 @@ function renderProgram(){ try{ renderRaceRow(); }catch(e){ console.warn("gara",e
   const isGymTitle=title=>{ const dd=title&&pr.days.find(z=>z&&z.title===title); return !!dd&&dd.kind!=="run"; };
   const doneOn=(iso,title)=> Object.keys(pr.runResults||{}).some(k=>k.startsWith(iso+"|")&&pr.days[+k.split("|")[1]]&&pr.days[+k.split("|")[1]].title===title) || tlog.sessions.some(x=>x.date===iso&&(!title||x.title===title||(isGymTitle(title)&&!/corsa|run/i.test(x.source||"")))) || ((hist&&hist.items)||[]).some(x=>x.date===iso&&(!title||x.name===title||(isGymTitle(title)&&/palestra|pesi|forza|weight|strength/i.test(x.name||""))));
   try{ runAutoLink(); }catch(e){ console.warn("corsa del piano",e); }
+  try{ if(pastFreeze(pr)) saveActive(a); }catch(e){ console.warn("giorni fatti",e); }
   // corse rimandate: fatte in un giorno diverso da quello del piano
   const doneElse={}; Object.entries(pr.runResults||{}).forEach(([k,v])=>{ if(v&&v.on){ const dd=pr.days[+k.split("|")[1]]; (doneElse[v.on]=doneElse[v.on]||[]).push((dd&&dd.runType)||(dd&&dd.title)||"Corsa"); } });
   // corse della settimana (stile elenco allenamenti di corsa)
   const cw=$("corsaWeek"); if(cw) cw.innerHTML="";
-  const runDays=order.filter(wd=>{ const i=pr.weekMap[wd]; return i!=null&&pr.days[i]&&pr.days[i].kind==="run"; });
+  const runDays=order.filter(wd=>{ const fz=pastGet(pr,isoOf(wd)); if(fz) return fz.d.kind==="run"; const i=pr.weekMap[wd]; return i!=null&&pr.days[i]&&pr.days[i].kind==="run"; });
   if(runDays.length){
     const rc=el("section","card"); rc.appendChild(el("h2",null,"Le tue corse della settimana"));
     let nextMarked=false;
-    runDays.forEach((wd,k)=>{ const di=pr.weekMap[wd], d=pr.days[di], iso=isoOf(wd), res=(pr.runResults||{})[runKey(iso,di)], p=runPlan(d);
+    runDays.forEach((wd,k)=>{ const iso=isoOf(wd), fz=pastGet(pr,iso), di= fz? -1 : pr.weekMap[wd], d= fz? fz.d : pr.days[di], res= fz? (fz.rr||{done:1}) : (pr.runResults||{})[runKey(iso,di)], p=runPlan(d);
       const row=el("button","runrow"); row.type="button";
       const isNext=!res&&!nextMarked&&iso>=todayISO(); if(isNext) nextMarked=true;
       row.innerHTML=`<span class="ri">${runShapeSVG(d,46,26,false)}</span><span class="rt"><b></b><span class="ty"></span><span class="mt">${[p.km?p.km.toLocaleString("it-IT",{minimumFractionDigits:2,maximumFractionDigits:2})+" km":"", p.min?hms(p.min):"", p.ps?paceTxt(p.ps)+"/km":"", res&&res.on?"fatta "+dayTxt(res.on):""].filter(Boolean).join(" | ")}</span></span>${res&&res.score!=null?`<span class="score">${res.score}</span>`:res?`<span class="score">✓</span>`:isNext?`<span class="nextb">A seguire</span>`:""}`;
@@ -6102,19 +6105,20 @@ function renderProgram(){ try{ renderRaceRow(); }catch(e){ console.warn("gara",e
   const wk=el("div","wklist");
   order.flatMap(wd=>[[wd,false],...((pr.extraMap||{})[wd]!=null&&pr.days[pr.extraMap[wd]]? [[wd,true]] : [])]).forEach(([wd,ex])=>{
     const iso=isoOf(wd), ov=ovrGet(iso), owd= ov&&ov.wd!=null&&!ex? ov.wd : wd;
-    const di= ov&&ov.rest? null : ex? pr.extraMap[wd] : pr.weekMap[owd], d= di!=null? pr.days[di] : null, today=iso===todayISO(), done= d? (doneOn(iso,d.title)||(d.kind==="run"&&Object.keys(pr.runResults||{}).some(k=>k.startsWith(iso+"|")))) : !!doneElse[iso];
+    const fz=pastGet(pr,iso,ex), di= fz? -1 : ov&&ov.rest? null : ex? pr.extraMap[wd] : pr.weekMap[owd], d= fz? fz.d : di!=null? pr.days[di] : null, today=iso===todayISO(), done= fz? true : d? (doneOn(iso,d.title)||(d.kind==="run"&&Object.keys(pr.runResults||{}).some(k=>k.startsWith(iso+"|")))) : !!doneElse[iso];
     const card=el("button","wkday"+(progOpenWd===wd?" open":"")+(today?" today":"")); card.type="button";
     const focus= d? String(d.title||"Allenamento").replace(/^(giorno|day)\s*[a-z0-9]+\s*[–:-]\s*/i,"") : "";
     card.innerHTML=`<span class="tx"><b></b><span class="sb"></span></span><span class="ck ${done?"done":d?"":"rest"}">${done?"✓":d?(today?"oggi":""):"☾"}</span>`;
     card.querySelector("b").textContent=names[wd]+(ex?" · 2° allenamento":"")+(today?" · oggi":"");
     card.querySelector(".sb").textContent= d&&d.kind==="circuit"? `🔁 Circuito · ${(d.circuit&&d.circuit.rounds.length)||0} giri · ${(d.circuit&&d.circuit.exercises.length)||0} esercizi` : d&&d.kind==="run"? `🏃 ${d.runType||"Corsa"}`+(()=>{ const p=runPlan(d); return (p.km?` · ${fmt(p.km)} km`:"")+(p.min?` | ${hms(p.min)}`:"")+(p.ps?` | ${paceTxt(p.ps)}/km`:""); })() : d? focus+(d.minutes?` · ${d.minutes} min`:"")+(d.exercises&&d.exercises.length?` · ${d.exercises.length} ${d.exercises.length===1?"esercizio":"esercizi"}`:"") : "Giorno di riposo";
-    { const rr=d&&d.kind==="run"&&(pr.runResults||{})[runKey(iso,di)]; if(rr&&rr.on) card.querySelector(".sb").textContent+=" · fatta "+dayTxt(rr.on); }
+    if(fz) card.querySelector(".sb").textContent+= fz.log? " · ✓ fatto (quello che hai registrato)" : " · ✓ fatto";
+    { const rr=fz? fz.rr : d&&d.kind==="run"&&(pr.runResults||{})[runKey(iso,di)]; if(rr&&rr.on) card.querySelector(".sb").textContent+=" · fatta "+dayTxt(rr.on); }
     if(doneElse[iso]) card.querySelector(".sb").textContent+=" · ✓ recuperata: "+doneElse[iso].join(", ");
     if(ov&&!ex&&ov.sport){ const sb=card.querySelector(".sb"), sn=ovrSportName(ov); sb.textContent= ov.keep? sb.textContent+" + "+sn : sn+(ov.to? " · 📅 allenamento spostato a "+dayTxt(ov.to) : " · 📅 al posto dell'allenamento"); card.querySelector(".ck").textContent=ov.keep? card.querySelector(".ck").textContent : sn.split(" ")[0]; }
     else if(ov&&!ex) card.querySelector(".sb").textContent+= ov.wd!=null? " · 📅 spostato da "+dayTxt(ov.from)+" (solo questa settimana)" : ov.to? " · 📅 spostato a "+dayTxt(ov.to)+" (solo questa settimana)" : " · 📅 riposo solo questa settimana";
     if(d&&logCtx&&logCtx.live&&logCtx.title===(d.title||"Allenamento")) card.querySelector(".sb").textContent+= logCtx.paused? " · ⏸ in pausa" : " · ⏱ in corso";
     card.setAttribute("aria-expanded",progOpenWd===wd);
-    card.onclick=()=>{ progOpenWd=owd; progOpenExtra=ex; editDay=null; go("giorno"); renderDayPage(); };
+    card.onclick=()=>{ progOpenWd= fz? wd : owd; progOpenExtra=ex; editDay=null; go("giorno"); renderDayPage(); };
     wk.appendChild(card);
     if(false){
       const hold=el("div","wkdetail");
@@ -7852,7 +7856,7 @@ function raceRepair(){ const g=race&&race.goal; if(!g) return false; let ch=fals
 function applyRaceWeek(manual){
   const pl=race&&race.plan; if(!pl) return; const i=raceWeekIdx(); const w=pl.weeks[i]; if(!w){ if(manual) toast("Questa settimana non è nel piano"); return; }
   let a=activeProg(); if(!a){ state.program={name:"Il mio programma",summary:"",days:[],weekMap:{0:null,1:null,2:null,3:null,4:null,5:null,6:null},startDate:mondayOf(todayISO())}; save("program",state.program); a=activeProg(); }
-  const pr=a.pr; pr.weekMap=pr.weekMap||{0:null,1:null,2:null,3:null,4:null,5:null,6:null};
+  const pr=a.pr; pr.weekMap=pr.weekMap||{0:null,1:null,2:null,3:null,4:null,5:null,6:null}; try{ runAutoLink(); pastFreeze(pr); }catch(e){ console.warn("giorni fatti",e); }
   // tolgo le corse del piano gara precedente, tengo forza e circuiti
   const keep=pr.days.map((d,idx)=>({d,idx})).filter(x=>!x.d.fromRace), map={}; const newDays=keep.map(x=>x.d);
   Object.keys(pr.weekMap).forEach(wd=>{ const old=pr.weekMap[wd]; const k=keep.findIndex(x=>x.idx===old); map[wd]= old==null||k<0? null : k; });
@@ -8942,7 +8946,8 @@ function csApplyProgram(res,gym,run){
     list.forEach(d=>{ const i=free.indexOf(+d.wd); if(i>=0){ free.splice(i,1); put(d,+d.wd); } else rest.push(d); });
     rest.forEach(d=>{ if(free.length) put(d,free.shift()); }); }
   out.forEach(d=>{ const t=String(d.title||(d.kind==="run"?d.runType:"Allenamento")); d.title= WD_RE.test(t)? t.replace(WD_RE,WD[d.wd]) : WD[d.wd]+" – "+t; delete d.wd; });
-  state.program={name:res.name||"Il mio programma",summary:res.summary||"",progression:res.progression||"",days:out,weekMap:map,extraMap:xmap,startDate:mondayOf(todayISO()),
+  const past0=pastKeep();
+  state.program={name:res.name||"Il mio programma",summary:res.summary||"",progression:res.progression||"",days:out,weekMap:map,extraMap:xmap,startDate:mondayOf(todayISO()),pastDays:past0,
     settings:{days:String(out.length),place:(gym&&gym.place)||"",level:(gym&&gym.level)||"",notes:(gym&&gym.notes)||"",spec:cs.spec||""},fromCoach:true};
   save("program",state.program); if(imported&&imported.active){ imported.active=false; save("programImported",imported); } }
 $("csGen").onclick=async()=>{ csGet();
@@ -9732,6 +9737,31 @@ function runScore(d,r){ const p=runPlan(d); let parts=[];
   const rps=r.km&&r.minutes? r.minutes*60/r.km : paceSec(r.pace); if(p.ps&&rps) parts.push(Math.abs(rps-p.ps)/p.ps);
   if(!parts.length) return null; return Math.max(0,Math.min(100,Math.round(100-100*parts.reduce((a,b)=>a+b,0)/parts.length*1.6))); }
 function runKey(iso,di){ return iso+"|"+di; }
+/* v5.65: REGOLA di Daniele: quando la scheda si rifà o si adatta, i giorni già fatti della settimana restano com'erano.
+   pr.pastDays {"iso" o "iso|x" (2° allenamento): {d:copia del giorno, rr:risultato corsa, log:1 se ricostruito da ciò che hai registrato}} */
+function pastKeep(){ let a=null; try{ a=activeProg(); }catch{} const pr=a&&a.pr; if(!pr) return {}; try{ runAutoLink(); }catch{} try{ pastFreeze(pr); }catch(e){ console.warn("giorni fatti",e); } return JSON.parse(JSON.stringify(pr.pastDays||{})); }
+function pastGet(pr,iso,ex){ const P=pr&&pr.pastDays; return P? P[iso+(ex?"|x":"")]||null : null; }
+function pastGymOn(iso){ return tlog.sessions.some(x=>x.date===iso&&!/corsa|run/i.test(x.source||""))||((hist&&hist.items)||[]).some(x=>x.date===iso&&/palestra|pesi|forza|weight|strength/i.test(x.name||"")); }
+function pastFreeze(pr){ if(!pr||!Array.isArray(pr.days)) return false; const today=todayISO(), mon=mondayOf(today); let ch=false;
+  const P=pr.pastDays=pr.pastDays||{}; Object.keys(P).forEach(k=>{ if(k.slice(0,10)<mon){ delete P[k]; ch=true; } });
+  for(let t=new Date(mon+"T12:00:00");todayISO(t)<=today;t.setDate(t.getDate()+1)){ const iso=todayISO(t), wd=t.getDay(), ov=ovrGet(iso);
+    [false,true].forEach(ex=>{ const key=iso+(ex?"|x":""); if(P[key]) return;
+      const di= ex? (pr.extraMap||{})[wd] : (ov&&ov.rest? null : pr.weekMap? pr.weekMap[ov&&ov.wd!=null?ov.wd:wd] : null), d= di!=null? pr.days[di] : null; if(!d) return;
+      const rr= d.kind==="run"? (pr.runResults||{})[runKey(iso,di)] : null, done= d.kind==="run"? !!rr : pastGymOn(iso);
+      if(done){ P[key]={d:JSON.parse(JSON.stringify(d)),rr:rr? {...rr} : null}; ch=true; } }); }
+  return ch; }
+/* una volta: i giorni di questa settimana già fatti prima della 5.65 li ricostruisco da quello che hai registrato davvero (la scheda vecchia non c'è più) */
+function pastFromLog(pr){ if(!pr||!Array.isArray(pr.days)) return false; const today=todayISO(), mon=mondayOf(today), P=pr.pastDays=pr.pastDays||{}; let ch=false;
+  for(let t=new Date(mon+"T12:00:00");todayISO(t)<=today;t.setDate(t.getDate()+1)){ const iso=todayISO(t), L=[];
+    ((hist&&hist.items)||[]).filter(x=>x.date===iso&&isRun(x)).sort((a,b)=>(+b.distance||0)-(+a.distance||0)).slice(0,1).forEach(c=>{ const km=+c.distance||null, min=+c.minutes||0;
+      L.push({d:{title:c.name||"Corsa",kind:"run",runType:c.name||"Corsa",distanceKm:km,minutes:Math.round(min)||null,pace: km&&min? paceStr(Math.round(min*60/km)) : (c.pace||null),exercises:[],segments:[],fromLog:true},
+        rr:{km,minutes:min,pace: km&&min? paceOf(min,km) : (c.pace||null),avgHr:+c.avgHr||null,kcal:Math.round(+c.kcal||0)||null,at:iso,wid:c.id},log:1}); });
+    tlog.sessions.filter(x=>x.date===iso&&!/corsa|run/i.test(x.source||"")).slice(-1).forEach(sx=>{
+      L.push({d:{title:sx.title||"Palestra",kind:"strength",minutes:+sx.minutes||null,exercises:(sx.exercises||[]).map(e=>({name:e.name,sets:(e.sets||[]).length||null,reps:(e.sets||[]).map(z=>z.text? z.text : (z.kg!=null? z.kg+" kg × " : "")+(z.reps||"")).join(" / ")})),fromLog:true},rr:null,log:1}); });
+    if(!L.length) continue;
+    Object.keys(pr.runResults||{}).forEach(k=>{ if(k.startsWith(iso+"|")&&pr.runResults[k]&&pr.runResults[k].auto){ delete pr.runResults[k]; } });
+    delete P[iso]; delete P[iso+"|x"]; P[iso]=L[0]; if(L[1]) P[iso+"|x"]=L[1]; ch=true; }
+  return ch; }
 /* v5.12: corsa del piano di un giorno (con gli spostamenti della settimana): {di,d} o null */
 function runPlanOn(pr,iso){ if(!pr||!Array.isArray(pr.days)||!pr.weekMap) return null; const wd=new Date(iso+"T12:00:00").getDay(), ov=ovrGet(iso);
   const L=[]; if(!(ov&&ov.rest)){ const owd= ov&&ov.wd!=null? ov.wd : wd; L.push(pr.weekMap[owd]); } if(pr.extraMap&&pr.extraMap[wd]!=null) L.push(pr.extraMap[wd]);
@@ -9742,7 +9772,7 @@ function runAutoLink(){ const A=activeProg(); if(!A) return false; const pr=A.pr
   const its=((hist&&hist.items)||[]).filter(x=>x&&x.date&&(isRun(x)||x.src==="watch"&&!x.sport||/corsa|run|jog|lungo|ripetute|fartlek/i.test((x.name||"")+" "+(x.intensity||""))&&!/cammin|bici|sci/i.test(x.name||""))), used=new Set(Object.values(pr.runResults).map(v=>v&&v.wid).filter(Boolean)), onDays=new Set(Object.values(pr.runResults).map(v=>v&&v.on).filter(Boolean));
   const today=todayISO(); let ch=false;
   for(let i=0;i<14;i++){ const t=new Date(today+"T12:00:00"); t.setDate(t.getDate()-i); const iso=todayISO(t), pd=runPlanOn(pr,iso); if(!pd) continue;
-    const k=runKey(iso,pd.di); if(pr.runResults[k]||onDays.has(iso)) continue;
+    const k=runKey(iso,pd.di); if(pr.runResults[k]||onDays.has(iso)||pastGet(pr,iso)||pastGet(pr,iso,true)) continue;
     // risultato salvato con un altro numero di seduta (scheda cambiata dal coach o dal piano gara): lo sposto sul giorno giusto
     const old=Object.keys(pr.runResults).find(x=>x.startsWith(iso+"|")&&x!==k);
     if(old){ pr.runResults[k]=pr.runResults[old]; delete pr.runResults[old]; ch=true; continue; }
@@ -9826,10 +9856,20 @@ function renderRunPage(box,a,pr,d,di,wd,names,isoOf){
     if(!km&&!min){ setStatus("runStatus","Inserisci almeno km o tempo.",true); return; }
     saveRunResult(a,pr,d,di,iso,{km,minutes:min,avgHr:+$("rmHr").value||null}); renderProgram(); renderDayPage(); window.scrollTo(0,0); };
 }
+function renderPastDay(box,fz,wd,names){ const d=fz.d, c=el("section","card");
+  c.appendChild(el("h2",null,`✓ ${names[wd]} · già fatto`));
+  c.appendChild(el("p","note", fz.log? "Ecco quello che hai registrato quel giorno. È già fatto, quindi resta così anche quando la scheda viene rifatta o adattata: cambia solo quello che resta da fare." : "Questo allenamento è già fatto: resta com'era anche quando la scheda viene rifatta o adattata. Cambia solo quello che resta da fare."));
+  c.appendChild(el("p",null,String(d.title||d.runType||"Allenamento").replace(/^(giorno|day)\s*[a-z0-9]+\s*[–:-]\s*/i,"")));
+  if(d.kind==="run"){ const p=runPlan(d), r=fz.rr;
+    c.appendChild(el("p","note",(fz.log? "Fatto: " : "Previsto: ")+[p.km?fmt(p.km)+" km":"",p.min?hms(p.min):"",p.ps?paceTxt(p.ps)+"/km":""].filter(Boolean).join(" | ")));
+    if(r&&!fz.log&&(r.km||r.minutes)) c.appendChild(el("p","note","Fatto: "+[r.km?fmt(r.km)+" km":"",r.minutes?hms(r.minutes):"",r.pace?r.pace+"/km":""].filter(Boolean).join(" | ")+(r.score!=null?" · punteggio "+r.score:""))); }
+  else (d.exercises||[]).forEach(x=>c.appendChild(el("p","note","• "+x.name+(x.sets||x.reps? " — "+[x.sets?x.sets+" serie":"",x.reps||""].filter(Boolean).join(", ") : ""))));
+  box.appendChild(c); }
 function renderDayPage(){
   if(!_prog||progOpenWd==null) return;
   const {a,pr,renderDayInto,names,doneOn,isoOf}=_prog, wd=progOpenWd, MK= progOpenExtra? "extraMap" : "weekMap"; pr[MK]=pr[MK]||{}; const di=pr[MK][wd], d= di!=null? pr.days[di] : null;
   const box=$("gdBody"); box.innerHTML="";
+  { const fz=pastGet(pr,isoOf(wd),progOpenExtra); if(fz){ renderPastDay(box,fz,wd,names); return; } }
   const moveSel=()=>{ const lab=el("label","lab gd-move","Allenamento di "+names[wd].toLowerCase()), sel=el("select","field");
     const o0=el("option",null,"Riposo"); o0.value=""; sel.appendChild(o0);
     pr.days.forEach((x,i)=>{ const o=el("option",null,x.title||("Allenamento "+(i+1))); o.value=String(i); sel.appendChild(o); });
@@ -10365,7 +10405,7 @@ Un solo esercizio per voce: mai nomi che ne uniscono più di uno (es. «Circuito
 Se l'obiettivo specifico o il profilo riguardano la corsa (gara, 10 km, mezza, maratona, trail) o la persona corre regolarmente, includi le sedute di corsa necessarie con una progressione realistica rispetto alle corse recenti: ${runsRecent()}. Le sedute di CORSA vanno come giorni a sé con questi campi in più: "kind":"run","runType":"Jogging|Corsa lenta|Lungo|Fartlek|Ripetute|Corsa in soglia|Progressivo|Recupero attivo","distanceKm":number|null,"minutes":number,"pace":"m:ss ritmo medio al km o null","intensity":1-5,"description":"1-2 frasi sull'obiettivo della seduta","segments":[{"kind":"warmup|work|recovery|cooldown","label":"es. Jogging leggero di 5 minuti","km":number|null,"minutes":number|null,"pace":"m:ss o null","hr":"es. fino a 115 bpm o vuoto"}] ed "exercises":[]. Per fartlek e ripetute alterna segmenti work e recovery. Corsa lenta, Jogging, Lungo e Recupero attivo sono guidati dal battito: nei segmenti metti "hr":"sotto ${hrCapOf()} bpm" e scrivilo nella description${hrAdvice().lvl===2? "; nelle prime 2-3 settimane fai corsa-cammino (es. 4 minuti di corsa e 1 di cammino) perché il battito nelle corse facili recenti è stato troppo alto" : ""}. I CIRCUITI (esercizi fatti uno dopo l'altro a giri, es. piramidi 1-2-3…10…3-2-1) vanno come giorno a sé: "kind":"circuit","circuit":{"exercises":["nome esercizio 1","nome 2",...],"rounds":[[ripetizioni di ciascun esercizio nel giro 1],[giro 2],...],"rest":"riposo tra un giro e l'altro, es. 90 s"},"exercises":[]. Scrivi TUTTI i giri in ordine (andata e ritorno). Per brevi parti di cardio dentro una seduta di forza usa invece il campo "detail" (es. "15 minuti di tapis roulant"). Esattamente ${days} giorni; le sedute di forza con 3-7 esercizi.
 ${(()=>{ const rw=raceWeekText(); if(!rw) return COMBO_RULES; const w=race.plan.weeks[raceWeekIdx()]||{}; return rw+" Le corse le mette il piano gara in questi giorni: "+(w.runs||[]).map(r0=>WD_IT[r0.wd]+" "+(r0.runType||"corsa")+(r0.km?" "+fmt(r0.km)+" km":"")).join(", ")+". Quindi NON creare giorni di corsa: crea solo sedute di forza o circuiti e scrivi nel titolo giorni diversi da quelli delle corse.\n"+COMBO_RULES; })()}`,{modelTier:"default",pro:true});
     if(!res||!Array.isArray(res.days)) throw {code:"bad_output"};
-    state.program={...res,startDate:mondayOf(todayISO()),settings:{days,place,level,notes,spec}}; save("program",state.program);
+    { const past0=pastKeep(); state.program={...res,startDate:mondayOf(todayISO()),settings:{days,place,level,notes,spec},pastDays:past0}; } save("program",state.program);
     if(imported&&imported.active){ imported.active=false; save("programImported",imported); }
     if(race&&race.plan){ try{ applyRaceWeek(false); }catch(e){ console.warn("gara",e); } }   // rimetto le corse del piano gara nel programma nuovo
     setStatus("progStatus",""); renderProgram();
@@ -10447,7 +10487,7 @@ function applySched(turn){
   const sc=turn.sched; if(!sc||sc.status==="applied") return;
   const a=activeProg(), useImported= a&&a.kind==="imported"&&sc.mode==="user";
   const prev= useImported? JSON.parse(JSON.stringify(imported)) : (state.program? JSON.parse(JSON.stringify(state.program)) : null);
-  const target= useImported? imported : (state.program||{});
+  const target= useImported? imported : (state.program||{}); try{ runAutoLink(); pastFreeze(target); }catch(e){ console.warn("giorni fatti",e); }
   const oldMap=target.weekMap, sameLen= target.days&&target.days.length===sc.program.days.length;
   const today=todayISO();
   const days=sc.program.days.map(d=>({...d, editedByMe: sc.mode==="user", regenAt: sc.mode==="coach"? today : null}));
@@ -14469,6 +14509,8 @@ async function loadAll(){
     e.max=Object.assign({},e.max,{Kettlebell:24});
     p.eqSeed8=1; save("profile",p); try{ localStorage.setItem("hf:eqShowNew","Kettlebell|Cinghie da sospensione|Tavoletta propriocettiva"); localStorage.removeItem("hf:eqRedoAsk"); }catch{} }catch(e){ console.warn("attrezzatura",e); } }
   state.profile=p; state.diet=diet; state.program=prog;
+  /* v5.65: una volta: i giorni già fatti di questa settimana tornano a quello che hai registrato (la scheda rifatta li aveva cambiati) */
+  try{ const A0=activeProg(); if(A0&&!A0.pr.pastFix1){ pastFromLog(A0.pr); A0.pr.pastFix1=1; saveActive(A0); } }catch(e){ console.warn("giorni fatti",e); }
   if(prog&&prog.settings){ $("pDays").value=prog.settings.days; $("pPlace").value=prog.settings.place; $("pLevel").value=prog.settings.level; $("pNotes").value=prog.settings.notes||""; $("pGoal").value=prog.settings.spec||""; }
   await loadDay();
   lastCheck=await store.getDoc("progressCheck");
