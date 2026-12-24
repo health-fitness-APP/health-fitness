@@ -2566,7 +2566,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.60 (ristorante: elimina scorrendo, calorie dei piatti salvati)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.61 (bilancia: l'ascolto in Corpo non resta più bloccato se il telefono si sospende a metà lettura, e la diagnosi segna ogni tentativo; prima: ristorante: elimina scorrendo, calorie dei piatti salvati)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -6730,12 +6730,18 @@ function renderScaleAuto(){ const n=$("bScaleNote"); if(!n) return;
       : `✅ ${big("Peso ricevuto: "+fw(lv.w)+" kg")} <span class="muted">· lo salvo…</span>`; }
   else n.innerHTML= SCA.on? (SCA.err? "⚠️ Bilancia non raggiungibile: controlla che il Bluetooth sia acceso. Riprovo da solo." : "🟢 <b>Sali sulla bilancia…</b> scalzo, e resta fermo finché il numero lampeggia, la pesata si salva da sola (l'app Lepulse deve essere chiusa)."+(SCA.seen? ` <span class="muted">Ultimo segnale dalla bilancia alle ${SCA.seen.toLocaleTimeString("it-IT",{hour:"2-digit",minute:"2-digit"})}.</span>` : " <span class=\"muted\">Nessun segnale dalla bilancia per ora.</span>"))
     : "Tocca il pulsante e <b>poi</b> sali sulla bilancia, scalzo (chiudi prima l'app Lepulse).";
-  if(localStorage.getItem("hf:probe-scale-auto")) n.innerHTML+=' <button class="linkbtn" id="bScaleDiag" type="button">📋 Copia diagnosi per Claude</button>';
-  const dg=$("bScaleDiag"); if(dg) dg.onclick=async()=>{ const t="BILANCIA IN ASCOLTO (Corpo):\n"+(localStorage.getItem("hf:probe-scale-auto")||"")+"\n\nBILANCIA (prova):\n"+(localStorage.getItem("hf:probe-scale")||"(non provata)");
+  if(localStorage.getItem("hf:probe-scale-auto")||localStorage.getItem("hf:scale-rounds")) n.innerHTML+=' <button class="linkbtn" id="bScaleDiag" type="button">📋 Copia diagnosi per Claude</button>';
+  const dg=$("bScaleDiag"); if(dg) dg.onclick=async()=>{ const t="GIRI DI ASCOLTO:\n"+scaleRoundsTxt()+"\n\nBILANCIA IN ASCOLTO (Corpo):\n"+(localStorage.getItem("hf:probe-scale-auto")||"")+"\n\nBILANCIA (prova):\n"+(localStorage.getItem("hf:probe-scale")||"(non provata)");
     try{ const C=NAT(); if(C&&C.Plugins.Clipboard) await C.Plugins.Clipboard.write({string:t}); else await navigator.clipboard.writeText(t); toast("Copiato: incollalo nella chat con Claude"); }catch{ toast("Fai uno screenshot di questa parte"); } }; }
-async function scaleAutoLoop(){ if(SCA.on||!scaleAutoOk()) return; SCA.on=true; SCA.err=false; SCA.live=null; scaleLiveListen(); renderScaleAuto();
+/* v5.61: diario breve di ogni giro di ascolto (anche quelli senza segnale) e controllo che l'ascolto non resti bloccato */
+function scaleRound(t){ try{ const a=JSON.parse(localStorage.getItem("hf:scale-rounds")||"[]"); a.unshift(new Date().toLocaleString("it-IT")+" · "+t); localStorage.setItem("hf:scale-rounds",JSON.stringify(a.slice(0,40))); }catch{} }
+function scaleRoundsTxt(){ try{ return JSON.parse(localStorage.getItem("hf:scale-rounds")||"[]").join("\n")||"(nessuno)"; }catch{ return "(nessuno)"; } }
+async function scaleInspect(op){ const ms=((op.seconds||25)+20)*1000; let tm; try{ return await Promise.race([HRN().inspect({address:localStorage.getItem("hf:scaleAddr"),...op,profile:scaleProfile()}), new Promise((_,rj)=>{ tm=setTimeout(()=>rj(new Error("nessuna risposta dal Bluetooth del telefono dopo "+Math.round(ms/1000)+" s")),ms); })]); } finally{ clearTimeout(tm); } }
+async function scaleAutoLoop(){ /* se il telefono si sospende a metà lettura e la risposta si perde, scaleInspect la chiude dopo un po' e riparto */
+  if(SCA.on||!scaleAutoOk()) return; SCA.on=true; scaleRound("ascolto avviato (app nativa v"+(await scaleNatVer())+")"); SCA.err=false; SCA.live=null; scaleLiveListen(); renderScaleAuto();
   try{ while(scaleAutoOk()){ let res=null;
-      try{ const op=await scaleOpts(); const r0=await HRN().inspect({address:localStorage.getItem("hf:scaleAddr"),...op,profile:scaleProfile()}), lg=(r0&&r0.log)||[]; res=parseScaleLog(lg); SCA.live=null;
+      try{ const op=await scaleOpts(); SCA.t0=Date.now(); const r0=await scaleInspect(op), lg=(r0&&r0.log)||[]; SCA.t0=0; res=parseScaleLog(lg); SCA.live=null;
+        if(!lg.some(l=>/✓ collegato|⇢|annuncio/.test(String(l)))) SCA.quiet=(SCA.quiet||0)+1; else { scaleRound(`bilancia raggiunta dopo ${SCA.quiet||0} giri vuoti: ${res&&res.weight? "peso "+String(res.weight).replace(".",",")+" kg"+(res.final?" definitivo":" non definitivo") : "nessun peso"}`); SCA.quiet=0; }
         // peso in tempo reale fermo per 3 letture di fila: lo prendo anche se il pacchetto finale non è arrivato
         if(res&&!res.final){ const lv=lg.map(l=>String(l).match(/⇢\s*ffb[23]:\s*([0-9a-f ]+)/i)).filter(Boolean).map(m=>m[1].trim().split(/\s+/).map(x=>parseInt(x,16))).filter(b=>b[3]===0xa2&&b.length>8).map(b=>((b[6]<<16)|(b[7]<<8)|b[8])/1000).filter(w=>w>20&&w<250);
           // se la bilancia sta ancora misurando le impedenze (fase 03) aspetto il risultato finale
@@ -6744,7 +6750,7 @@ async function scaleAutoLoop(){ if(SCA.on||!scaleAutoOk()) return; SCA.on=true; 
         const sig=lg.some(l=>/✓ collegato|⇢|annuncio/.test(String(l))); if(sig) SCA.seen=new Date();
         SCA.lg=sig? lg : null;
         if(SCA.err){ SCA.err=false; } renderScaleAuto(); }
-      catch{ if(!SCA.err){ SCA.err=true; renderScaleAuto(); } await new Promise(r=>setTimeout(r,4000)); continue; }
+      catch(e){ SCA.t0=0; scaleRound("errore: "+((e&&e.message)||e)); if(!SCA.err){ SCA.err=true; renderScaleAuto(); } await new Promise(r=>setTimeout(r,4000)); continue; }
       // se prima avevo solo il peso e ora arrivano anche le impedenze, aggiorno la pesata di oggi
       if(res&&res.weight&&res.final&&view==="corpo"){ const hasImp=!!(res.imp&&res.imp.length);
         if(Date.now()-SCA.last>90000||(hasImp&&!SCA.lastImp)){ SCA.last=Date.now(); SCA.lastImp=hasImp; scaleSave(res,true); res.saved=true; SCA.done={w:res.weight,t:Date.now()}; renderScaleAuto(); } }
@@ -6752,7 +6758,7 @@ async function scaleAutoLoop(){ if(SCA.on||!scaleAutoOk()) return; SCA.on=true; 
       if(SCA.lg) try{ const fmtW=v=>String(v).replace(".",","), esito= !res||!res.weight? "nessun peso" : `peso ${fmtW(res.weight)} kg${res.stored?" (dalla memoria della bilancia)":""}, ${res.final?"definitivo":"non definitivo"}, impedenze ${res.imp?res.imp.length:0}, ${res.saved?"SALVATA":"non salvata"}`;
         const txt=new Date().toLocaleString("it-IT")+" · "+esito+"\n"+SCA.lg.filter(l=>/⇢|⇠|scollegato|annuncio/.test(String(l))).join("\n");
         const old=(localStorage.getItem("hf:probe-scale-auto")||"").split("\n\n=====\n").filter(Boolean).slice(0,2); localStorage.setItem("hf:probe-scale-auto",[txt,...old].join("\n\n=====\n")); }catch{} } }
-  finally{ SCA.on=false; SCA.live=null; renderScaleAuto(); } }
+  finally{ SCA.on=false; SCA.live=null; SCA.t0=0; scaleRound(`ascolto fermato (${view!=="corpo"?"uscito da Corpo":document.visibilityState!=="visible"?"schermo spento o app in secondo piano":"altro: corsa o battito in registrazione"}; ${SCA.quiet||0} giri senza segnale)`); SCA.quiet=0; renderScaleAuto(); } }
 document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible"&&view==="corpo") scaleAutoLoop(); });
 async function scaleWeigh(){ if(SCA.on){ toast("Sali pure sulla bilancia: con Corpo aperto la pesata si salva da sola"); return; } const P=HRN(), addr=localStorage.getItem("hf:scaleAddr"); if(!P||!P.inspect||!addr){ toast("Serve l'app Android aggiornata e la prova della bilancia"); return; }
   const btn=$("devWeigh"); btn.disabled=true; btn.textContent="⏳ Sali sulla bilancia…"; toast("Sali ora sulla bilancia, scalzo, e resta fermo");
@@ -6768,7 +6774,7 @@ $("bScaleBtn").onclick=async()=>{ const b=$("bScaleBtn"); b.disabled=true; b.tex
 $("bTapeSetup").onclick=()=>{ go("profilo"); setTimeout(()=>{ try{ openPset("Dispositivi collegati","Dispositivi collegati","dev"); const row=[...document.querySelectorAll("#devCard .acc-row")].find(x=>/Metro a nastro/.test(x.textContent)); if(row) accToggle("accTape",row); toast("Tocca “Prova collegamento”, premi il tasto del metro e scegli ES-Tape"); }catch{} },300); };
 $("bScaleSetup").onclick=()=>{ go("profilo"); setTimeout(()=>{ try{ openPset("Dispositivi collegati","Dispositivi collegati","dev"); const row=[...document.querySelectorAll("#devCard .acc-row")].find(x=>/Lepulse/.test(x.textContent)); if(row){ accToggle("accScale",row); } toast("Tocca “Prova collegamento” e scegli F8: dopo ti basta “Pesati”"); }catch{} },300); };
 $("devScBtn").onclick=()=>devProbe("scale"); $("devTpBtn").onclick=()=>devProbe("tape");
-$("devCopy").onclick=async()=>{ const t=["BILANCIA:\n"+(localStorage.getItem("hf:probe-scale")||"(non provata)"),"BILANCIA IN ASCOLTO (Corpo):\n"+(localStorage.getItem("hf:probe-scale-auto")||"(nessun segnale)"),"METRO:\n"+(localStorage.getItem("hf:probe-tape")||"(non provato)")].join("\n\n");
+$("devCopy").onclick=async()=>{ const t=["BILANCIA:\n"+(localStorage.getItem("hf:probe-scale")||"(non provata)"),"BILANCIA IN ASCOLTO (Corpo):\n"+(localStorage.getItem("hf:probe-scale-auto")||"(nessun segnale)"),"GIRI DI ASCOLTO:\n"+scaleRoundsTxt(),"METRO:\n"+(localStorage.getItem("hf:probe-tape")||"(non provato)")].join("\n\n");
   try{ const C=NAT(); if(C&&C.Plugins.Clipboard) await C.Plugins.Clipboard.write({string:t}); else await navigator.clipboard.writeText(t); toast("Copiato: incollalo nella chat con Claude"); }catch{ toast("Fai uno screenshot dei risultati"); } };
 /* palestra: battito registrato dal motore nativo (APK) o ricollegamento automatico (browser) */
 const NATHR={on:false,st:null};
