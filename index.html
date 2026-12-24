@@ -2566,7 +2566,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.61 (bilancia: l'ascolto in Corpo non resta più bloccato se il telefono si sospende a metà lettura, e la diagnosi segna ogni tentativo; prima: ristorante: elimina scorrendo, calorie dei piatti salvati)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.62 (bilancia: una pesata vecchia ripescata dalla memoria della bilancia non blocca più quella appena fatta, e la pesata persa di stamattina viene recuperata da sola; prima: bilancia: l'ascolto in Corpo non resta più bloccato se il telefono si sospende a metà lettura, e la diagnosi segna ogni tentativo; prima: ristorante: elimina scorrendo, calorie dei piatti salvati)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -6640,9 +6640,9 @@ $("bTapeGo").onclick=async()=>{ const P=HRN(), addr=localStorage.getItem("hf:tap
 /* bilancia F8 (Lepulse/FitDays, servizio FFB0): trame da 20 byte [seq, lung, 00, comando, …, somma&0x1f].
    a2 = peso in tempo reale (grammi su 3 byte, 6..8), a3 = risultato finale con 8 impedenze (braccia, gambe a due frequenze).
    Le impedenze arrivano solo se l'APK risponde all'a1 della bilancia con il profilo (altezza, età, sesso). */
-function parseScaleLog(lines){ let live=null, fin=null, last=0, hist=null; const imp=[], himp=[];
+function parseScaleLog(lines){ let live03=false, live=null, fin=null, last=0, hist=null; const imp=[], himp=[];
   (lines||[]).forEach(l=>{ const m=String(l).match(/⇢\s*(ffb2|ffb3):\s*([0-9a-f ]+)/i); if(!m) return; const b=m[2].trim().split(/\s+/).map(x=>parseInt(x,16)), ok=z=>z.every(v=>v>50&&v<2000), z16=(i)=>((b[i]<<8)|b[i+1])/10;
-    if(b[3]===0xa2&&b.length>8){ const w=((b[6]<<16)|(b[7]<<8)|b[8])/1000; if(w>20&&w<250) live=w; }
+    if(b[3]===0xa2&&b.length>8){ const w=((b[6]<<16)|(b[7]<<8)|b[8])/1000; if(w>20&&w<250){ live=w; live03=b[4]===3; } }
     // a3 (trama 0): peso 5..7, 4 impedenze a bassa frequenza (decimi di Ω) in 11..18; trama seguente (byte 2 = 1): 4 ad alta frequenza in 5..12
     if(b[3]===0xa3&&b[2]===0&&b.length>=19){ last=0xa3; const w=((b[5]<<16)|(b[6]<<8)|b[7])/1000; if(w>20&&w<250){ fin=w; const z=[11,13,15,17].map(z16); if(ok(z)){ imp.length=0; imp.push(...z); } } }
     // a4 = pesata salvata nella bilancia (anche fatta senza telefono): ora 4..7, peso 9..11, impedenze 15..18 + seguito 3..6 e 9..16
@@ -6650,9 +6650,13 @@ function parseScaleLog(lines){ let live=null, fin=null, last=0, hist=null; const
       if(w>20&&w<250){ hist={w,t}; himp.length=0; const z=[15,17].map(z16); if(ok(z)) himp.push(...z); } }
     else if(b[2]===1&&b.length>=17){ if(last===0xa3&&imp.length===4){ const z=[5,7,9,11].map(z16); if(ok(z)) imp.push(...z); }
       else if(last===0xa4&&himp.length===2){ const z=[3,5,9,11,13,15].map(z16); if(ok(z)) himp.push(...z); } last=0; } });
-  if(fin) return {weight:fin, final:true, imp:imp.length?imp:null};
-  if(hist&&himp.length===8){ const d=new Date(hist.t*1000); if(Math.abs(Date.now()-d)<3*864e5) return {weight:hist.w, final:true, imp:himp, date:todayISO(d), stored:true}; }
-  return {weight:live, final:false, imp:null}; }
+  // v5.62: la pesata vecchia dalla memoria della bilancia viaggia a parte (h), così non prende mai il posto di quella appena fatta
+  let h=null; if(hist&&himp.length===8){ const d=new Date(hist.t*1000); if(Math.abs(Date.now()-d)<3*864e5) h={weight:hist.w, final:true, imp:[...himp], date:todayISO(d), stored:true}; }
+  if(fin) return {weight:fin, final:true, imp:imp.length?imp:null, hist:h};
+  // fase 03 = la bilancia ha bloccato il peso e sta misurando grasso e muscoli: il peso è già quello definitivo
+  if(live&&live03) return {weight:live, final:true, imp:null, hist:h, locked:true};
+  if(!live&&h) return {...h, hist:null};
+  return {weight:live, final:false, imp:null, hist:h}; }
 /* composizione corporea dalle impedenze (bilancia a 8 elettrodi): equazioni pubblicate + calibrazione personale su FitDays.
    impedenze: [braccio, braccio, gamba, gamba] a bassa frequenza, poi le stesse ad alta frequenza */
 function biaRaw(imp,w){ const p=state.profile||{}, h=+p.height, age=+p.age||35, male=p.sex!=="f"; if(!imp||!imp.length||!h||!w) return null;
@@ -6709,13 +6713,14 @@ function scaleSave(res,auto){ const w=Math.round(res.weight*10)/10;
 /* pesata automatica: con Corpo aperto (APK, bilancia già associata) resto in ascolto e salvo da solo appena la bilancia dà il peso definitivo */
 var SCA={on:false,last:0,err:false};
 /* v5.30: con l'app Android nuova (plugin v3) la lettura si chiude appena la bilancia dà la pesata completa e il peso si vede in diretta mentre sei sopra */
-var SCV=null; async function scaleNatVer(){ if(SCV!=null) return SCV; try{ const r=await HRN().available(); SCV=+(r&&r.version)||0; }catch{ SCV=0; } return SCV; }
+/* v5.62: il metodo nativo si chiama isAvailable (prima chiamavo available(), che non esiste: la lettura veloce non partiva mai e restavano le finestre da 25 s) */
+var SCV=null; async function scaleNatVer(){ if(SCV) return SCV; try{ const r=await HRN().isAvailable(); SCV=+(r&&r.version)||0; }catch{ return 0; } return SCV; }
 async function scaleOpts(){ return (await scaleNatVer())>=3? {seconds:60,stopOnFinal:true,live:true} : {seconds:25}; }
 let scaleLiveSub=null; function scaleLiveListen(){ const P=HRN(); if(!P||scaleLiveSub) return; try{ scaleLiveSub=P.addListener("inspectData",e=>scaleLiveLine(e&&e.line)); }catch{} }
 function scaleLiveLine(l){ l=String(l||""); const fw=w=>String(Math.round(w*10)/10).replace(".",",");
   if(/✓ collegato/.test(l)){ if(!SCA.live) SCA.live={st:"conn"}; }
   else { const m=l.match(/⇢\s*ffb[23]:\s*([0-9a-f ]+)/i); if(!m) return; const b=m[1].trim().split(/\s+/).map(x=>parseInt(x,16)); SCA.seen=new Date();
-    if(b[3]===0xa2&&b.length>8){ const w=((b[6]<<16)|(b[7]<<8)|b[8])/1000; if(w>20&&w<250) SCA.live={st:b[4]===3?"bia":"w",w}; }
+    if(b[3]===0xa2&&b.length>8){ const w=((b[6]<<16)|(b[7]<<8)|b[8])/1000; if(w>20&&w<250){ SCA.live={st:b[4]===3?"bia":"w",w}; if(b[4]===3&&SCA.on) try{ scaleTake({weight:w,final:true,imp:null}); }catch{} } }
     else if(b[3]===0xa3&&b[2]===0&&b.length>=19){ const w=((b[5]<<16)|(b[6]<<8)|b[7])/1000; if(w>20&&w<250) SCA.live={st:"fin",w}; }
     else return; }
   const lv=SCA.live; ["devWeigh","bScaleBtn"].forEach(id=>{ const x=$(id); if(x&&x.disabled&&lv&&lv.w) x.textContent=`⚖️ ${fw(lv.w)} kg…`; });
@@ -6726,13 +6731,28 @@ function renderScaleAuto(){ const n=$("bScaleNote"); if(!n) return;
   if(SCA.on&&!SCA.err&&(lv||dn)){ n.innerHTML= !lv? `✅ ${big("Peso ricevuto: "+fw(dn.w)+" kg")} <span class="muted">alle ${new Date(dn.t).toLocaleTimeString("it-IT",{hour:"2-digit",minute:"2-digit"})}, salvato. Resto in ascolto.</span>`
       : lv.st==="conn"? "🔵 <b>Bilancia collegata</b>: sali scalzo e resta fermo…"
       : lv.st==="w"? `⚖️ ${big(fw(lv.w)+" kg")} <span class="muted">· resta fermo, sto leggendo il peso…</span>`
-      : lv.st==="bia"? `⚖️ ${big(fw(lv.w)+" kg")} <span class="muted">· resta fermo ancora qualche secondo: misuro grasso e muscoli…</span>`
+      : lv.st==="bia"? `✅ ${big(fw(lv.w)+" kg")} <span class="muted">· peso salvato. Resta fermo ancora qualche secondo se vuoi anche grasso e muscoli…</span>`
       : `✅ ${big("Peso ricevuto: "+fw(lv.w)+" kg")} <span class="muted">· lo salvo…</span>`; }
   else n.innerHTML= SCA.on? (SCA.err? "⚠️ Bilancia non raggiungibile: controlla che il Bluetooth sia acceso. Riprovo da solo." : "🟢 <b>Sali sulla bilancia…</b> scalzo, e resta fermo finché il numero lampeggia, la pesata si salva da sola (l'app Lepulse deve essere chiusa)."+(SCA.seen? ` <span class="muted">Ultimo segnale dalla bilancia alle ${SCA.seen.toLocaleTimeString("it-IT",{hour:"2-digit",minute:"2-digit"})}.</span>` : " <span class=\"muted\">Nessun segnale dalla bilancia per ora.</span>"))
     : "Tocca il pulsante e <b>poi</b> sali sulla bilancia, scalzo (chiudi prima l'app Lepulse).";
   if(localStorage.getItem("hf:probe-scale-auto")||localStorage.getItem("hf:scale-rounds")) n.innerHTML+=' <button class="linkbtn" id="bScaleDiag" type="button">📋 Copia diagnosi per Claude</button>';
   const dg=$("bScaleDiag"); if(dg) dg.onclick=async()=>{ const t="GIRI DI ASCOLTO:\n"+scaleRoundsTxt()+"\n\nBILANCIA IN ASCOLTO (Corpo):\n"+(localStorage.getItem("hf:probe-scale-auto")||"")+"\n\nBILANCIA (prova):\n"+(localStorage.getItem("hf:probe-scale")||"(non provata)");
     try{ const C=NAT(); if(C&&C.Plugins.Clipboard) await C.Plugins.Clipboard.write({string:t}); else await navigator.clipboard.writeText(t); toast("Copiato: incollalo nella chat con Claude"); }catch{ toast("Fai uno screenshot di questa parte"); } }; }
+/* v5.62: pesate complete arrivate ma non salvate (ricavate dalla diagnosi): le recupero se quel giorno non ha una pesata dalla bilancia */
+function scaleRecoverFromDiag(){ try{ const raw=localStorage.getItem("hf:probe-scale-auto"); if(!raw) return; let n=0, lastW=0;
+    raw.split("\n\n=====\n").reverse().forEach(bl=>{ const ls=bl.split("\n"), m=(ls[0]||"").match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/); if(!m||!/non salvata/.test(ls[0])) return;
+      const dk=`${m[3]}-${m[2].padStart(2,"0")}-${m[1].padStart(2,"0")}`, age=(Date.now()-new Date(dk+"T12:00:00"))/864e5; if(age>3) return;
+      const res=parseScaleLog(ls.slice(1)); if(!res||!res.final||res.stored||!res.weight) return;
+      if(body.entries.some(e=>e.date===dk&&e.source==="bilancia")) return; res.date=dk; scaleSave(res,true); n++; lastW=res.weight; });
+    if(n) setTimeout(()=>toast(`⚖️ Ho recuperato la pesata che non avevo salvato: ${String(Math.round(lastW*10)/10).replace(".",",")} kg ✓`),1500); }catch(e){ console.warn("recupero pesata",e); } }
+/* v5.62: unico punto che decide se salvare una pesata. Regole: una pesata vecchia (dalla memoria della bilancia) si salva solo se quel giorno non ne ha già una e non blocca mai quella di oggi;
+   il peso di oggi si salva appena è bloccato (anche prima di grasso e muscoli) e la stessa pesata si completa quando arrivano le impedenze */
+function scaleTake(res){ if(!res||!res.weight||!res.final||view!=="corpo") return false; const hasImp=!!(res.imp&&res.imp.length), dk=res.date||todayISO();
+  if(res.stored){ if(body.entries.some(e=>e.date===dk&&e.source==="bilancia")) return false; scaleSave(res,true); res.saved=true; scaleRound(`salvata pesata del ${dk} dalla memoria della bilancia`); return true; }
+  const T=SCA.today&&SCA.today.d===dk? SCA.today : null, same=T&&Math.abs(T.w-res.weight)<0.25&&Date.now()-T.t<10*60000;
+  if(same&&(T.imp||!hasImp)) return false;          // già salvata (con le impedenze, o di nuovo solo il peso)
+  SCA.today={d:dk,w:res.weight,t:Date.now(),imp:hasImp}; scaleSave(res,true); res.saved=true; SCA.done={w:res.weight,t:Date.now()};
+  scaleRound(`salvata pesata di oggi ${String(res.weight).replace(".",",")} kg${hasImp?" con grasso e muscoli":" (solo peso, grasso e muscoli in arrivo)"}`); renderScaleAuto(); return true; }
 /* v5.61: diario breve di ogni giro di ascolto (anche quelli senza segnale) e controllo che l'ascolto non resti bloccato */
 function scaleRound(t){ try{ const a=JSON.parse(localStorage.getItem("hf:scale-rounds")||"[]"); a.unshift(new Date().toLocaleString("it-IT")+" · "+t); localStorage.setItem("hf:scale-rounds",JSON.stringify(a.slice(0,40))); }catch{} }
 function scaleRoundsTxt(){ try{ return JSON.parse(localStorage.getItem("hf:scale-rounds")||"[]").join("\n")||"(nessuno)"; }catch{ return "(nessuno)"; } }
@@ -6751,9 +6771,8 @@ async function scaleAutoLoop(){ /* se il telefono si sospende a metà lettura e 
         SCA.lg=sig? lg : null;
         if(SCA.err){ SCA.err=false; } renderScaleAuto(); }
       catch(e){ SCA.t0=0; scaleRound("errore: "+((e&&e.message)||e)); if(!SCA.err){ SCA.err=true; renderScaleAuto(); } await new Promise(r=>setTimeout(r,4000)); continue; }
-      // se prima avevo solo il peso e ora arrivano anche le impedenze, aggiorno la pesata di oggi
-      if(res&&res.weight&&res.final&&view==="corpo"){ const hasImp=!!(res.imp&&res.imp.length);
-        if(Date.now()-SCA.last>90000||(hasImp&&!SCA.lastImp)){ SCA.last=Date.now(); SCA.lastImp=hasImp; scaleSave(res,true); res.saved=true; SCA.done={w:res.weight,t:Date.now()}; renderScaleAuto(); } }
+      if(res&&res.hist) scaleTake(res.hist);
+      if(res) scaleTake(res);
       // diagnosi: tengo gli ultimi 3 collegamenti con la bilancia, solo i dati scambiati e l'esito
       if(SCA.lg) try{ const fmtW=v=>String(v).replace(".",","), esito= !res||!res.weight? "nessun peso" : `peso ${fmtW(res.weight)} kg${res.stored?" (dalla memoria della bilancia)":""}, ${res.final?"definitivo":"non definitivo"}, impedenze ${res.imp?res.imp.length:0}, ${res.saved?"SALVATA":"non salvata"}`;
         const txt=new Date().toLocaleString("it-IT")+" · "+esito+"\n"+SCA.lg.filter(l=>/⇢|⇠|scollegato|annuncio/.test(String(l))).join("\n");
@@ -11021,7 +11040,7 @@ function renderBody(){ try{ calMigrate(); }catch(e){ console.warn("taratura",e);
   if(!$("bDate").value) $("bDate").value=todayISO();
   $("bShotBtn").hidden=!imgLimits||!sample; $("bTapeBtn").hidden=!(localStorage.getItem("hf:tapeAddr")&&HRN());
   { const nat=!!HRN(); $("bTapeSetup").hidden=!(nat&&!localStorage.getItem("hf:tapeAddr")); }
-  { const hasSc=!!localStorage.getItem("hf:scaleAddr"), nat=!!HRN(); $("bScaleBtn").hidden=!(hasSc&&nat); $("bScaleNote").hidden=!(hasSc&&nat); $("bScaleSetup").hidden=!(nat&&!hasSc); try{ renderScaleAuto(); setTimeout(scaleAutoLoop,300); }catch{} }
+  { const hasSc=!!localStorage.getItem("hf:scaleAddr"), nat=!!HRN(); $("bScaleBtn").hidden=!(hasSc&&nat); $("bScaleNote").hidden=!(hasSc&&nat); $("bScaleSetup").hidden=!(nat&&!hasSc); try{ if(!window.__scRec){ window.__scRec=1; scaleRecoverFromDiag(); } renderScaleAuto(); setTimeout(scaleAutoLoop,300); }catch{} }
   const lastE=es[es.length-1]; try{ $("bRecover").hidden=!!all.length||!NAT(); }catch{}
   { const lastAll=all[all.length-1], fd=iso=>new Date(iso+"T12:00:00").toLocaleDateString("it-IT",{weekday:"long",day:"numeric",month:"long"}), src=e=>e&&e.source==="screenshot"?" · da screenshot":e&&e.source==="health"?" · da Samsung Health":e&&e.source==="bilancia"?" · dalla bilancia"+(e.fatHc?" (grasso misurato, letto da Health Connect)":"")+(e.est?((body.cal&&body.cal.fat&&body.cal.fat.n)? " (composizione stimata, calibrata su Lepulse)" : " (composizione stimata: carica uno screenshot di Lepulse dello stesso giorno per calibrarla)") : ""):"";
     const cur=es[es.length-1];
