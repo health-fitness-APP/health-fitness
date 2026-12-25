@@ -1407,6 +1407,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <div class="row"><span id="eqTargetLbl">Fabbisogno senza allenamenti</span><b id="eqTarget">–</b></div>
       <div class="row"><span id="eqBurnLbl">Allenamenti</span><b id="eqBurn">+0</b></div>
       <div class="row" id="eqPreRow" hidden><span id="eqPreLbl">Carboidrati per domani</span><b id="eqPre">+0</b></div>
+      <div class="row" id="eqFeastRow" hidden><span>Recupero degli extra dei giorni scorsi</span><b id="eqFeast">−0</b></div>
       <div class="row eqtot"><span>Da mangiare</span><b id="eqGoal">–</b></div>
       <div class="row"><span>Mangiate</span><b id="eqEaten">0</b></div>
       <div class="row" hidden><span id="goalName" style="color:var(--basil);font-weight:600"></span></div>
@@ -2568,7 +2569,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.66 (X-Warriors di Molveno nel Coach)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.67 (recupero degli extra delle feste)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -3694,7 +3695,8 @@ function walkExtra(d){ d=d||state.day; const a=d&&d.activity, z={steps:0,km:0,kc
   return {steps:Math.round(extra),km:Math.round(km*10)/10,kcal:Math.round(km*w*0.5/10)*10}; }
 /* v4.97: obiettivo calorico di un giorno qualsiasi, calcolato come nel Diario (base + allenamenti fatti o previsti + camminate in più + carico per domani).
    Serve all'analisi e al coach: il piano salvato non va sommato, perché dopo i pasti mangiati la parte che manca viene spostata sui pasti successivi */
-function dayGoalFor(iso){ try{
+function dayGoalFor(iso){ const g=dayGoalRaw(iso); if(g==null||iso!==todayISO()) return g; return g-(feastCut(iso).kcal||0); }
+function dayGoalRaw(iso){ try{
   const u=upDayFor(iso); if(u){ const t=upDayTotals(u); if(t.kcal>300) return Math.round(t.kcal); }
   const tg=targets(state.profile); if(!tg) return null; const d=dayDoc(iso)||{};
   let burn=(d.workouts||[]).reduce((a,w)=>a+(+w.kcal||0),0)+(+d.burned||0);
@@ -3706,9 +3708,43 @@ function dayTargets(){
   if(d){ const t=upDayTotals(d);
     if(t.kcal>300) return {kcal:t.kcal,prot:t.p,carb:t.c,fat:t.f,burn,goal:t.kcal,P:t.p,C:t.c,F:t.f,fromDiet:true}; }
   const tg=targets(state.profile); if(!tg) return null;
-  const pre=preloadFor(state.date), goal=tg.kcal+burn+pre.kcal;
-  return {...tg, burn, walk:wk, pre:pre.kcal, preLabel:pre.label, goal, planned:!workoutKcal()&&pb?pb:null, P:tg.prot, C:tg.carb+burn*0.85/4+pre.kcal/4, F:tg.fat+burn*0.15/9};
+  const pre=preloadFor(state.date), fc= state.date===todayISO()? feastCut(state.date) : {kcal:0}, fk=fc.kcal||0, goal=tg.kcal+burn+pre.kcal-fk;
+  // recupero degli extra: solo da carboidrati (70%) e grassi (30%), proteine uguali
+  return {...tg, burn, walk:wk, pre:pre.kcal, preLabel:pre.label, feast:fk, feastInfo:fc, goal, planned:!workoutKcal()&&pb?pb:null, P:tg.prot, C:Math.max(0,tg.carb+burn*0.85/4+pre.kcal/4-fk*0.7/4), F:Math.max(0,tg.fat+burn*0.15/9-fk*0.3/9)};
 }
+/* v5.67: recupero degli extra, sempre attivo (feste, cene fuori, weekend), non solo a Natale.
+   Guarda i 7 giorni prima di oggi: calorie mangiate meno l'obiettivo di quel giorno (dayGoalRaw, senza recupero, così i giorni di recupero contano come «restituiti»).
+   I giorni sotto l'80% dell'obiettivo sono registrati solo in parte e non contano. Se l'extra netto supera FEAST_MIN toglie 100-200 kcal oggi,
+   solo da carboidrati e grassi, mai oggi o il giorno prima di una corsa dura o di una gara, mai sotto il minimo, e con il deficit totale
+   (ricomposizione + controllo grasso hf:fatCut + recupero) al massimo del 20% di quello che consumi. Un extra più vecchio di 7 giorni esce dal conto: si recupera solo una parte. hf:feastOff=1 lo spegne. */
+const FEAST_MIN=500, FEAST_DAYS=7; let feastMemo=null;
+function dayEatenKcal(dd){ if(!dd||!dd.meals) return null; const L=Object.values(dd.meals).filter(l=>Array.isArray(l)&&l.length); if(!L.length) return null;
+  return L.reduce((a,l)=>a+l.reduce((b,x)=>b+(+x.kcal||0),0),0); }
+function feastBank(iso){ iso=iso||todayISO(); let net=0; const rows=[];
+  for(let i=1;i<=FEAST_DAYS;i++){ const d=shiftDate(iso,-i), eaten=dayEatenKcal(dayDoc(d)); if(eaten==null) continue; const goal=dayGoalRaw(d); if(!goal) continue;
+    const diff=eaten-goal;
+    if(diff>0){ net+=diff; if(diff>=150) rows.push({d,diff:Math.round(diff)}); }
+    else if(eaten>=goal*0.8) net+=diff; }   // giorno completo sotto l'obiettivo: è recupero già fatto
+  return {net:Math.round(net), rows}; }
+function feastCut(iso){ iso=iso||todayISO(); const now=Date.now();
+  const pf=state.profile||{}, k=[iso,localStorage.getItem("hf:feastOff")||"",pf.weight,pf.kcalAdjust,pf.goal,pf.activity,!!pf.recomp].join("|"); if(feastMemo&&feastMemo.k===k&&now-feastMemo.t<30000) return feastMemo.v;
+  let v={kcal:0}; try{ v=feastCut0(iso); }catch(e){ console.warn("recupero extra",e); } if(targets(pf)) feastMemo={k,t:now,v}; return v; }
+function feastCut0(iso){ const p=state.profile||{}, h=p.health||{};
+  if(localStorage.getItem("hf:feastOff")==="1"||upActive()||h.ins||h.kid) return {kcal:0,off:true};
+  const b=feastBank(iso); if(b.net<FEAST_MIN) return {kcal:0,bank:b};
+  const wdOf=x=>new Date(x+"T12:00:00").getDay(), nx=shiftDate(iso,1), dp=dayPlanFor(wdOf(iso),iso), dn=dayPlanFor(wdOf(nx),nx);
+  const ev=String(((dayDoc(iso)||{}).event||{}).type||""), evN=String(((dayDoc(nx)||{}).event||{}).type||"");
+  if(dp&&dp.key||/gara|partita|endurance/i.test(ev)) return {kcal:0,bank:b,skip:"oggi hai un allenamento duro: oggi mangi pieno e il recupero riprende domani"};
+  if(dn&&dn.key||/gara|partita|endurance/i.test(evN)) return {kcal:0,bank:b,skip:"domani hai un allenamento duro: oggi mangi pieno per arrivarci carico"};
+  const tg=targets(p), g0=dayGoalRaw(iso); if(!tg||!g0) return {kcal:0,bank:b};
+  const burn=Math.max(0,g0-tg.kcal), base=tg.tdee+burn, room=0.2*base-(base-g0), floor=(p.sex==="m"?1500:1200)+burn;
+  let cut=Math.min(200,Math.max(100,Math.round(b.net/4/10)*10), room, g0-floor); cut=Math.floor(cut/10)*10;
+  if(cut<50) return {kcal:0,bank:b,skip:"la dieta ha già il taglio massimo che ti faccio fare"};
+  return {kcal:cut, bank:b, days:Math.min(FEAST_DAYS,Math.ceil(b.net/cut))}; }
+function feastText(){ try{ const f=feastCut(todayISO()); if(!f||f.off||!f.bank||f.bank.net<FEAST_MIN) return "";
+  return `RECUPERO DEGLI EXTRA (automatico, dell'app): negli ultimi ${FEAST_DAYS} giorni la persona ha mangiato in tutto circa ${f.bank.net} kcal più dei suoi obiettivi`+(f.bank.rows.length? " ("+f.bank.rows.map(x=>dayTxt(x.d)+" +"+x.diff).join(", ")+")" : "")+". "+
+    (f.kcal? `Oggi l'obiettivo è già ridotto di ${f.kcal} kcal, solo da carboidrati e grassi (proteine uguali); continua per qualche giorno finché l'extra rientra.` : "Oggi niente taglio: "+(f.skip||"")+".")+
+    " Non proporre altri tagli, digiuni o pasti saltati: basta seguire la dieta di oggi. Un giorno di festa non fa ingrassare: conta la media della settimana."; }catch{ return ""; } }
 const WD=["Domenica","Lunedì","Martedì","Mercoledì","Giovedì","Venerdì","Sabato"], WD_ORDER=[1,2,3,4,5,6,0];
 const FED={digiuno:"a digiuno",leggero:"dopo un pasto leggero",abbondante:"dopo un pasto abbondante",pasto:"dopo aver mangiato"};
 function trainOf(p){ const t=(p&&p.train)||{}; let sessions;
@@ -3751,7 +3787,7 @@ function healthOf(p){ return (p||state.profile||{}).health||{}; }
 function healthText(){ const p=state.profile||{}, h=healthOf(p), age=+p.age||0, R=[];
   if(h.diab) R.push("DIABETE/glicemia alta: carboidrati soprattutto integrali e a basso indice glicemico, divisi in modo regolare tra i pasti (mai un pasto con molti carboidrati da soli: sempre insieme a verdure, proteine e un po' di grassi buoni), legumi e verdure spesso, frutta intera in porzioni piccole e non succhi, niente zuccheri aggiunti, bibite dolci, miele, marmellata o dolci se non raramente e in piccola quantità; niente digiuni né pasti saltati; calo di peso lento");
   if(h.ins) R.push("prende insulina o pastiglie per il diabete: rischio di ipoglicemia, quindi MAI tagli forti di calorie o di carboidrati e mai saltare i pasti; prima di cambiare dieta o iniziare esercizi deve sentire il medico; durante l'attività tenere a portata zucchero o succo");
-  try{ const bt=bfText(); if(bt) R.push(bt); const at=absText(); if(at) R.push(at); const mt=marText(); if(mt) R.push(mt); const fw=fatWatchText(); if(fw) R.push(fw); }catch{}
+  try{ const bt=bfText(); if(bt) R.push(bt); const at=absText(); if(at) R.push(at); const mt=marText(); if(mt) R.push(mt); const fw=fatWatchText(); if(fw) R.push(fw); const ft=feastText(); if(ft) R.push(ft); }catch{}
   if(h.back) R.push("nell'app c'è la routine guidata «Schiena dolce» (Diario, "+stretchMin("schiena")+" min, fatta "+backN(7)+" volte negli ultimi 7 giorni): consigliala ogni giorno e mettila nella scheda nei giorni senza altro"); if(h.back) R.push("MAL DI SCHIENA: solo esercizi dolci e a basso impatto (camminata, cyclette, mobilità, stretching delicato, rinforzo leggero di addome e glutei da sdraiato o seduto, tipo ponte, bird-dog, ginocchia al petto); NIENTE stacchi, squat con bilanciere, piegamenti in avanti con carico, sollevamenti pesanti, torsioni brusche, salti e corsa; se il dolore aumenta fermarsi e sentire il medico o il fisioterapista");
   if(h.press) R.push("PRESSIONE ALTA: poco sale (niente cibi molto salati, salumi e formaggi stagionati con moderazione), niente sforzi massimali o a fiato trattenuto");
   if(h.heart) R.push("PROBLEMI AL CUORE: attività solo leggera o moderata e approvata dal medico, niente sforzi intensi");
@@ -3822,6 +3858,7 @@ function renderDiary(){
   $("eqGoal").textContent = dt? r(dt.goal) : "–";
   try{ renderKcalSummary(dt,t); }catch(e){ console.warn("riepilogo",e); }
   { const pre=dt&&!dt.fromDiet? dt.pre||0 : 0; $("eqPreRow").hidden=!pre; if(pre){ $("eqPre").textContent="+"+r(pre); $("eqPreLbl").textContent=dt.preLabel==="recupero dopo lo sci"? "Recupero dopo lo sci" : "Carico per domani"; $("eqPreRow").title="Carboidrati in più per arrivare carico a: "+(dt.preLabel||"l'allenamento di domani"); } }
+  { const fk=dt&&!dt.fromDiet? dt.feast||0 : 0, fr=$("eqFeastRow"); if(fr){ fr.hidden=!fk; if(fk) $("eqFeast").textContent="−"+r(fk); } }
   const remain = dt? dt.goal-t.kcal : 0;
   $("remain").textContent = dt? r(Math.abs(remain)) : "–";
   $("remainLbl").textContent = !dt? "completa il profilo" : remain>=0? "kcal rimanenti":"kcal oltre l'obiettivo";
@@ -3917,7 +3954,7 @@ function renderKcalSummary(dt,t){
       <div class="kh-s"><b class="num">${fmtK(burn)}</b><span>Movimento in più</span></div>
     </div>
     <div class="kh-goal">🎯 Obiettivo <b class="num">${fmtK(goal)}</b> kcal</div>
-    ${dt.fromDiet? "" : `<div class="kh-why">${fmtK(dt.kcal)} di base${burn? " + "+fmtK(burn)+" di movimento in più" : ""}${dt.pre? " + "+fmtK(dt.pre)+" di carico per domani" : ""}. La base conta già una giornata normale (fino a circa ${(BASE_STEPS[+(state.profile||{}).activity]||5000).toLocaleString("it-IT")} passi): qui si aggiungono solo gli allenamenti e i passi oltre quella soglia, non tutte le calorie da attività dell'orologio.</div>`}
+    ${dt.fromDiet? "" : `<div class="kh-why">${fmtK(dt.kcal)} di base${burn? " + "+fmtK(burn)+" di movimento in più" : ""}${dt.pre? " + "+fmtK(dt.pre)+" di carico per domani" : ""}${dt.feast? " − "+fmtK(dt.feast)+" di recupero degli extra dei giorni scorsi (solo carboidrati e grassi)" : ""}. La base conta già una giornata normale (fino a circa ${(BASE_STEPS[+(state.profile||{}).activity]||5000).toLocaleString("it-IT")} passi): qui si aggiungono solo gli allenamenti e i passi oltre quella soglia, non tutte le calorie da attività dell'orologio.</div>`}
     <div class="kh-macros">${mac("Carboidrati",t.c||0,dt.C||0,"var(--carb)")}${mac("Proteine",t.p||0,dt.P||0,"var(--pro)")}${mac("Grassi",t.f||0,dt.F||0,"var(--fat)")}</div>
   </div>`;
   // info nutrizionali
@@ -11475,7 +11512,7 @@ async function notifSchedule(){ const L=LN(); if(!L||localStorage.getItem("hf:no
       if(!lp||lp<=shiftDate(todayISO(),-28)){ push(shiftDate(todayISO(),1),"09:30","📸 Foto del fisico","Una al mese, stessa luce e stessa posa: Corpo → Foto del fisico."); push(shiftDate(todayISO(),3),"09:30","📸 Foto del fisico","Non l'hai ancora fatta: bastano 2 minuti."); } }catch{} }
   if(out.length) try{ await L.schedule({notifications:out}); }catch(e){ console.warn("notifiche",e); } }
 /* riquadri nascosti: dal Profilo si rimettono */
-const HIDE_KEYS=[["hf:waterOff","💧 Acqua","1"],["hf:chalOff","🎯 Sfide del mese","1"],["hf:warmOff","🔥 Proposta del riscaldamento in palestra","1"],["hf:stretchOff","🧘 Proposta dello stretching a fine seduta","1"],["hf:kneeAskOff","🦵 Proposta degli esercizi per le ginocchia","1"],["hf:omegaOff","🐟 Proposta dell'omega 3 nella dieta","1"]];
+const HIDE_KEYS=[["hf:waterOff","💧 Acqua","1"],["hf:chalOff","🎯 Sfide del mese","1"],["hf:warmOff","🔥 Proposta del riscaldamento in palestra","1"],["hf:stretchOff","🧘 Proposta dello stretching a fine seduta","1"],["hf:kneeAskOff","🦵 Proposta degli esercizi per le ginocchia","1"],["hf:omegaOff","🐟 Proposta dell'omega 3 nella dieta","1"],["hf:feastOff","🍽 Recupero degli extra dei giorni scorsi","1"]];
 const SEEN_KEYS=["hf:fatSeen","hf:fuelSeen","hf:nightSeen","hf:painSeen","hf:deloadSeen","hf:weekSeen","hf:monthSeen"];
 function renderHiddenBox(id){ const box=$(id||"hiddenBox"); if(!box) return; box.innerHTML=""; const re=()=>{ renderHiddenBox(); renderHidCard(); }; const g=k=>{ try{ return localStorage.getItem(k); }catch{ return null; } };
   const h=el("h3",null,"👁 Riquadri nascosti"); h.style.cssText="margin:14px 0 4px;font-size:1rem"; box.appendChild(h);
@@ -12353,6 +12390,11 @@ function renderChkCard(){ const card=$("chkCard"); if(!card) return; card.hidden
     else { t="Grasso: sotto controllo"; sub="Peso, grasso e vita non salgono. Ricontrollo ogni giorno."; }
     if(f.miss.length) sub+=" Mi serve: "+f.miss.join("; ")+".";
     row("⚖️",t,sub,cls,()=>{ go("corpo"); }); } }
+  // recupero degli extra dei giorni scorsi (feste, cene fuori)
+  { const f=feastCut(todayISO()); if(f&&!f.off&&f.bank&&f.bank.net>=FEAST_MIN){ const n=f.bank.net.toLocaleString("it-IT");
+    const t= f.kcal? `Recupero degli extra: oggi −${f.kcal} kcal` : "Recupero degli extra: oggi in pausa";
+    const sub= f.kcal? `Negli ultimi ${FEAST_DAYS} giorni hai mangiato circa ${n} kcal oltre l'obiettivo. Oggi tolgo ${f.kcal} kcal da carboidrati e grassi, le proteine restano uguali${f.days>1? ", per circa "+f.days+" giorni" : ""}. Niente digiuni: segui la dieta di oggi.` : `Hai circa ${n} kcal di extra negli ultimi ${FEAST_DAYS} giorni, ma ${f.skip||"oggi non taglio"}.`;
+    row("🍽",t,sub,f.kcal?"on":"",()=>{ actionToast("Il recupero toglie poche calorie per qualche giorno, mai nei giorni di corsa dura. Lo spegni?","Spegni",()=>{ localStorage.setItem("hf:feastOff","1"); feastMemo=null; try{ renderAll(); }catch{} toast("Recupero degli extra spento: lo riaccendi da Profilo → Riquadri nascosti"); },9000); }); } }
   // settimana di scarico
   { let t, sub, cls="";
     if(deloadOn()){ t="Settimana di scarico: in corso"; sub="Palestra una serie in meno e carichi -10%, corse più corte e senza lavori duri."; cls="on"; }
