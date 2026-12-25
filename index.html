@@ -2569,7 +2569,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.67 (recupero degli extra delle feste)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.68 (i tuoi soliti nel pasto)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -4227,6 +4227,12 @@ function renderMealPage(){
   addRow("Aggiungi alimenti",()=>openAdd(m));
   addRow("Aggiungi calorie rapide",()=>{ openAdd(m); setTab("search"); $("manBox").hidden=false; $("newFoodBox").hidden=true; setTimeout(()=>$("mnK").focus(),80); });
   box.appendChild(card);
+  { const us=usualFoods(m.id); if(us.length){ box.appendChild(el("p","mp-h","⚡ I tuoi soliti a "+String(m.name||"").toLowerCase()));
+    const uc=el("div","card mp-list mp-usual");
+    us.forEach(e=>{ const b=el("button","mp-add"); b.type="button"; b.innerHTML=`<span class="mp-tx"><span class="n"></span><span class="q"></span></span><b>+</b>`;
+      b.querySelector(".n").textContent=(e.fav?"★ ":"")+e.it.name; b.querySelector(".q").textContent=qtyText(e.it)+(e.n>=2? ` · ${e.n} volte`:"");
+      b.setAttribute("aria-label","Aggiungi "+e.it.name+", "+qtyText(e.it)); b.onclick=()=>addUsual(m.id,e); uc.appendChild(b); });
+    box.appendChild(uc); } }
   // v3.94: ristoranti direttamente dal pasto (Daniele: apro Pranzo → Ristoranti → chiedo cosa mangiare)
   { const nR=((typeof rests!=="undefined"&&rests.list)||[]).length, rb=el("button","card raceRow mp-rest"); rb.type="button";
     rb.innerHTML=`<span class="mi">🍽</span><span class="mt"><b>Ristoranti e bar</b><span class="ms"></span></span><span class="chev">›</span>`;
@@ -4719,6 +4725,21 @@ function addRecents(list){
   foods.favs=foods.favs.map(f=>{ const n=list.find(it=>fkey(it.name)===f.key); return n? {...f,grams:Math.round(+n.grams||f.grams)} : f; });
   saveFoods();
 }
+/* v5.68: «I tuoi soliti» (Daniele: il cappuccino va cercato ogni volta). Gli alimenti che mangi più spesso in QUEL pasto
+   negli ultimi 60 giorni (con la tua ultima porzione), poi i preferiti ⭐ e gli usati di recente. Un tocco e sono nel pasto. */
+function usualFoods(mealId,n=8){
+  const map=new Map(), now=new Set(((state.day.meals||{})[mealId]||[]).map(x=>fkey(x.name)));
+  for(let i=0;i<60;i++){ const d=shiftDate(todayISO(),-i); if(d===state.date) continue; const doc=dayLocal(d); const L=(doc&&doc.meals&&doc.meals[mealId])||[];
+    L.forEach(it=>{ if(!it||it.manual||it.supp||!it.name||!(+it.grams>0)) return; const k=fkey(it.name), e=map.get(k); if(e) e.n++; else map.set(k,{k,it,n:1,d}); }); }
+  let out=[...map.values()].filter(e=>e.n>=2).sort((a,b)=>b.n-a.n||(b.d>a.d?1:-1)).map(e=>({k:e.k,it:e.it,n:e.n}));
+  const add=(e)=>{ if(out.length>=n||out.some(x=>x.k===e.key)) return; out.push({k:e.key,it:itemFromEntry(e),n:0,fav:isFav(e.name)}); };
+  foods.favs.forEach(add); foods.recents.slice(0,10).forEach(add);
+  return out.filter(e=>!now.has(e.k)).slice(0,n);
+}
+function usualItem(e){ const src=e.it, it=normItem(src); ["unit","portion","portionKnown","portions","brand"].forEach(k=>{ if(src[k]!=null) it[k]=src[k]; }); return it; }
+function addUsual(mealId,e){ const L=(state.day.meals[mealId]||[]), before=L.length; currentMeal=mealId; addItems([usualItem(e)],mealId,true);
+  const added=(state.day.meals[mealId]||[]).slice(before).map(x=>x.id);
+  actionToast("Aggiunto: "+e.it.name,"Annulla",()=>{ state.day.meals[mealId]=(state.day.meals[mealId]||[]).filter(x=>!added.includes(x.id)); saveDay(); renderAll(); },6000); }
 function saveMealFav(m,items){
   const def=m.name+" – "+items.map(x=>x.name).slice(0,2).join(", ");
   const name=(prompt("Nome del pasto preferito:",def)||"").trim(); if(!name) return;
@@ -4737,6 +4758,8 @@ const mySupps=()=>((state.profile&&state.profile.supplements)||[]).filter(x=>x&&
 function suppQuickItem(x){ const f=suppFood(x); const it=normItem(f); it.supp=1; if(f.unit){ it.unit=f.unit; it.portion=+f.portion||it.grams; it.portionKnown=true; it.portions=Math.round(it.grams/(+f.portion||it.grams)*10)/10; } return it; }
 function renderQuick(){
   const box=$("quickBody"); box.innerHTML="";
+  if(currentMeal&&currentMeal!=="__staples"){ const us=usualFoods(currentMeal); if(us.length){ box.appendChild(el("p","rq-h","⚡ I tuoi soliti")); const ul=el("ul","results");
+    us.forEach(e=>ul.appendChild(quickRow((e.fav?"★ ":"")+e.it.name, qtyText(e.it)+(e.n>=2? ` · ${e.n} volte`:""), ()=>pushQuick([usualItem(e)])))); box.appendChild(ul); } }
   if(mySupps().length&&currentMeal!=="__staples"){ box.appendChild(el("p","rq-h","💊 I tuoi integratori")); const ul=el("ul","results");
     mySupps().forEach(x=>{ const it=suppQuickItem(x), taken=suppInMeal(x,state.date)&&Object.values(state.day.meals||{}).some(l=>(l||[]).some(y=>suppIs(x.name,y.name)));
       const sub=[x.dose||"", it.kcal? r(it.kcal)+" kcal" : "", taken? "✓ già segnato oggi" : ""].filter(Boolean).join(" · ")||"la tua dose";
