@@ -1,0 +1,173 @@
+#!/usr/bin/env node
+// PROVE AUTOMATICHE DI HEALTHFIT
+// Uso:  node tests/prove.js                (tutte le prove)
+//       node tests/prove.js --base main    (controlla anche che versione e cache siano salite rispetto a "main")
+// Apre l'app vera (index.html) in un browser senza schermo, con DATI INVENTATI (tests/dati-finti.js), senza rete esterna.
+// Ogni prova parte da un telefono "pulito". Esce con codice 1 se una prova fallisce: in quel caso la versione NON va pubblicata.
+const {chromium}=require('playwright');
+const {execSync}=require('child_process');
+const fs=require('fs'), path=require('path');
+const {start}=require('./server.js');
+const seed=require('./dati-finti.js');
+const ROOT=path.resolve(__dirname,'..');
+
+const PROVE=[];
+const prova=(nome,fn)=>PROVE.push({nome,fn});
+function ok(c,msg){ if(!c) throw new Error(msg); }
+function vicino(a,b,tol,msg){ if(!(Math.abs(a-b)<=tol)) throw new Error(`${msg}: ${a} invece di circa ${b}`); }
+
+/* ============ 1. FUNZIONI PRINCIPALI (quello che già va bene non si deve rompere) ============ */
+prova('L\'app si apre senza errori e mostra il Diario', async ({T,errori})=>{
+  ok(await T('view')==='diario','la pagina iniziale non è il Diario');
+  ok(await T('!!state.profile&&state.profile.weight===76'),'il profilo non è stato caricato');
+  const txt=await T('document.querySelector("#view-diario").innerText');
+  ok(txt.length>100,'il Diario è vuoto');
+  ok(!errori.length,'errori al caricamento: '+errori.join(' | '));
+});
+for(const [v,nome] of [['diario','Diario'],['cibo','Cibo'],['attivita','Attività'],['dieta','Dieta'],['allenamento','Allenamento'],['corpo','Corpo'],['profilo','Profilo']]){
+  prova(`La pagina ${nome} si apre senza errori`, async ({T,errori})=>{
+    await T(`go(${JSON.stringify(v)})`); await new Promise(r=>setTimeout(r,700));
+    ok(await T(`!document.getElementById("view-${v}").hidden`),'la pagina resta nascosta');
+    const n=await T(`document.getElementById("view-${v}").innerText.trim().length`);
+    ok(n>30,'la pagina è vuota');
+    ok(!errori.length,'errori: '+errori.join(' | '));
+  });
+}
+prova('Diario: obiettivo di calorie ragionevole e cibo mangiato contato', async ({T})=>{
+  const g=await T('dayTargets().goal'); ok(g>=1800&&g<=3500,`obiettivo di oggi ${g} kcal fuori misura`);
+  ok(await T('dayEatenKcal(state.day)')===160,'lo yogurt di oggi (160 kcal) non risulta mangiato');
+  const t=await T('targets(state.profile)'); ok(t.prot>60&&t.prot<250,'proteine fuori misura: '+t.prot);
+});
+prova('Dati salvati: dopo la riapertura non si perde niente', async ({T,pg})=>{
+  const prima=await pg.evaluate(()=>{ const o={}; for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(k.startsWith('diario:')) o[k]=localStorage.getItem(k); } return o; });
+  await pg.reload(); await pg.waitForFunction(()=>window.__T&&window.__T('!!state.profile'),null,{timeout:15000}); await new Promise(r=>setTimeout(r,2500));
+  const dopo=await pg.evaluate(()=>{ const o={}; for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(k.startsWith('diario:')) o[k]=localStorage.getItem(k); } return o; });
+  for(const k of Object.keys(prima)) ok(k in dopo,'dato sparito: '+k);
+  const b=JSON.parse(dopo['diario:body']); ok(b.entries.length===8,'pesate: '+b.entries.length+' invece di 8');
+  const h=JSON.parse(dopo['diario:workoutHistory']); ok(h.items.some(x=>x.id==='w1')&&h.items.some(x=>x.id==='w2'),'allenamenti spariti dalla cronologia');
+  const p=JSON.parse(dopo['diario:profile']); ok(p.weight===76&&p.height===178,'profilo cambiato');
+  ok(await T('dayEatenKcal(state.day)')===160,'il pasto di oggi è sparito');
+});
+prova('Corsa: la corsa vera è nella cronologia con passo e battito giusti', async ({T})=>{
+  const w=await T('hist.items.find(x=>x.id==="w1")'); ok(w&&w.distance===10&&w.avgHr===145,'corsa di prova cambiata');
+  const s=await T('fitnessSeries(14)'); ok(s.some(x=>x.L>0),'il carico non vede la corsa');
+});
+
+/* ============ 2. GLI ERRORI DEL 26/12 NON DEVONO TORNARE ============ */
+prova('Pesata anomala (grasso 2%, metabolismo 2330) non cambia le calorie', async ({T})=>{
+  const k0=await T('targets(state.profile).kcal');
+  await T(`body.entries.push({id:"bx",date:todayISO(),source:"bilancia",weight:76.1,fat:2.1,bmr:2330}); 0`);
+  const b=await T('bodyNow()'); vicino(b.fat,18.1,1,'grasso usato'); vicino(b.bmr,1705,30,'metabolismo usato');
+  vicino(await T('targets(state.profile).kcal'),k0,30,'calorie cambiate dalla pesata sbagliata');
+});
+const A3=(w)=>{ const g=Math.round(w*1000), b=new Array(20).fill(0); b[0]=1;b[1]=20;b[2]=0;b[3]=0xa3;b[5]=g>>16&255;b[6]=g>>8&255;b[7]=g&255;
+  [5000,5100,4000,4100].forEach((z,i)=>{ b[11+i*2]=z>>8; b[12+i*2]=z&255; }); return '⇢ ffb2: '+b.map(x=>x.toString(16).padStart(2,'0')).join(' '); };
+const A3b=()=>{ const b=new Array(20).fill(0); b[0]=2;b[1]=20;b[2]=1;b[3]=0xa3; [4500,4600,3600,3700].forEach((z,i)=>{ b[5+i*2]=z>>8; b[6+i*2]=z&255; }); return '⇢ ffb2: '+b.map(x=>x.toString(16).padStart(2,'0')).join(' '); };
+prova('Bilancia che manda solo il primo messaggio: salvo il peso, niente grasso inventato', async ({T})=>{
+  const r=await T(`parseScaleLog(${JSON.stringify([A3(75.4)])})`);
+  ok(Math.abs(r.weight-75.4)<0.05,'peso letto: '+r.weight); ok(!(r.imp&&r.imp.length===8),'con un solo messaggio non ci sono 8 impedenze');
+  ok(await T('biaRaw([500,510,400,410],75.4)')===null,'con 4 impedenze non deve stimare il grasso');
+  await T(`scaleSave(parseScaleLog(${JSON.stringify([A3(75.4)])}),true); 0`);
+  const e=await T('body.entries.find(x=>x.date===todayISO()&&x.source==="bilancia")');
+  ok(e&&e.weight===75.4,'peso non salvato'); ok(e.fat==null&&e.bmr==null,'grasso o metabolismo salvati senza dati completi: '+e.fat);
+  const r2=await T(`parseScaleLog(${JSON.stringify([A3(75.4),A3b()])})`); ok(r2.imp&&r2.imp.length===8,'con i due messaggi servono 8 impedenze');
+});
+prova('Corsa riconosciuta a metà e poi arrivata dall\'orologio: una sola corsa con i dati veri', async ({T})=>{
+  const r=await T(`(async()=>{ const d=new Date(); d.setHours(8,0,0,0); const iso=todayISO();
+    const auto={id:"auto1",name:"Corsa",minutes:60,intensity:"rilevata dall'orologio",kcal:700,start:"08:00",end:"09:00",auto:true,src:"watch-auto",avgHr:124,steps:9000};
+    state.day.workouts=[...(state.day.workouts||[]),auto]; hist.items=[...hist.items,{...auto,date:iso}];
+    await saveWatchResult({seconds:3000,startedAt:d.getTime()+2*60000,km:10,avgHr:148,maxHr:172,kcal:750,title:"Corsa"});
+    const runs=state.day.workouts.filter(x=>/Corsa/.test(x.name)); return {runs, hist:hist.items.filter(x=>x.date===iso&&/Corsa/.test(x.name))}; })()`);
+  ok(r.runs.length===1,`corse nel giorno: ${r.runs.length} invece di 1`); ok(r.hist.length===1,`corse nella cronologia: ${r.hist.length} invece di 1`);
+  const w=r.runs[0]; ok(!w.auto,'è rimasta la corsa riconosciuta da sola'); ok(w.avgHr===148,'battito '+w.avgHr+' invece di 148');
+  ok(w.pace==='5:00','passo '+w.pace+' invece di 5:00'); vicino(w.kcal,750-Math.round(76*24/1440*50),5,'calorie al netto del riposo');
+});
+prova('Stessa corsa dal telefono e dall\'orologio: contata una volta', async ({T})=>{
+  const r=await T(`(async()=>{ const d=new Date(); d.setHours(8,0,0,0); const iso=todayISO();
+    await saveWatchResult({seconds:3000,startedAt:d.getTime(),km:10,avgHr:148,maxHr:172,kcal:750,title:"Corsa"});
+    await aaImport([{type:"run",start:d.getTime()+60000,end:d.getTime()+49*60000}]);
+    return state.day.workouts.filter(x=>/Corsa/.test(x.name)).length; })()`);
+  ok(r===1,`corse nel giorno: ${r} invece di 1`);
+  // due righe vere sovrapposte (es. telefono + orologio) nella cronologia: il carico le conta una volta
+  const c=await T(`(()=>{ const iso=shiftDate(todayISO(),-5); const a={id:"d1",date:iso,name:"Corsa",minutes:40,distance:8,start:"07:00",avgHr:150,src:"watch"}, b={...a,id:"d2",src:"health"};
+    return [histClean([a]).length, histClean([a,b]).length]; })()`);
+  ok(c[0]===1&&c[1]===1,'la stessa corsa doppia viene contata due volte nel carico');
+});
+prova('Giorno dopo un extra: taglio piccolo (100-200 kcal), mai sotto il minimo', async ({T})=>{
+  const r=await T(`(()=>{ const y=shiftDate(todayISO(),-1), g=dayGoalRaw(y);
+    localStorage.setItem("diario:day-"+y,JSON.stringify({meals:{cena:[{id:"x",name:"Cenone",grams:1000,kcal:g+1500,p:80,c:300,f:120}]},workouts:[]}));
+    feastMemo=null; const f=feastCut(todayISO()); return {cut:f.kcal, goal:dayTargets().goal, raw:dayGoalRaw(todayISO()), skip:f.skip||""}; })()`);
+  ok(r.skip||(r.cut>=100&&r.cut<=200),'taglio '+r.cut+' kcal (deve stare tra 100 e 200)');
+  ok(r.goal>=1500,'obiettivo sotto il minimo: '+r.goal);
+  if(!r.skip) vicino(r.goal,r.raw-r.cut,1,'obiettivo di oggi');
+});
+
+/* ============ 3. CONTROLLO GENERALE DEI VALORI (v5.78) ============ */
+prova('Calorie impossibili di un allenamento non entrano nei conti', async ({T})=>{
+  ok(await T('wkKcal({name:"Corsa",minutes:50,distance:10,kcal:600})')===600,'calorie normali cambiate');
+  const k=await T('wkKcal({name:"Corsa",minutes:30,distance:6,kcal:9000})'); ok(k>0&&k<=600,'9000 kcal in 30 min accettate: '+k);
+  const g0=await T('dayTargets().goal');
+  await T('state.day.workouts.push({id:"z",name:"Palestra",minutes:45,kcal:12000}); 0');
+  const g1=await T('dayTargets().goal'); ok(g1-g0<=900,`obiettivo salito di ${g1-g0} kcal per un allenamento sbagliato`);
+});
+prova('Passi impossibili non danno calorie in più', async ({T})=>{
+  ok(await T('walkExtra({activity:{steps:250000},workouts:[]}).kcal')===0,'250.000 passi contati');
+  ok(await T('walkExtra({activity:{steps:16000},workouts:[]}).kcal')>0,'16.000 passi veri non contati');
+});
+prova('Obiettivo di calorie sempre tra il minimo e un massimo possibile', async ({T})=>{
+  ok(await T('goalSane(400,targets(state.profile))')===1500,'obiettivo troppo basso accettato');
+  const hi=await T('goalSane(50000,targets(state.profile))'); ok(hi<10000,'obiettivo troppo alto accettato: '+hi);
+  ok(await T('goalSane(2400,targets(state.profile))')===2400,'obiettivo normale cambiato');
+});
+prova('Peso sbagliato (es. 7,6 o +10 kg) non cambia le calorie finché non è confermato', async ({T})=>{
+  ok(await T('weightOdd(7.6,todayISO())'),'7,6 kg accettato'); ok(!(await T('weightOdd(76.4,todayISO())')),'peso normale scartato');
+  await T('body.entries.push({id:"bw1",date:todayISO(),source:"manuale",weight:86.5}); syncProfileFromBody(); 0');
+  ok(await T('state.profile.weight')===76,'peso di 86,5 kg usato subito: '+await T('state.profile.weight'));
+  await T('body.entries=body.entries.filter(x=>x.id!=="bw1"); body.entries.push({id:"bw0",date:shiftDate(todayISO(),-1),source:"manuale",weight:86.3},{id:"bw2",date:todayISO(),source:"manuale",weight:86.6}); syncProfileFromBody(); 0');
+  ok(await T('state.profile.weight')===86.6,'peso confermato da due pesate non accettato');
+});
+prova('Battito a riposo e battito medio impossibili ignorati', async ({T})=>{
+  const f=await T(`(()=>{ const D={}; for(let i=3;i<20;i++) D[shiftDate(todayISO(),-i)]=52; D[todayISO()]=250; localStorage.setItem("hf:rhrDay",JSON.stringify(D)); return fatigueNow(); })()`);
+  ok(!f.signs.some(s=>/250/.test(s)),'battito a riposo 250 preso come segnale di fatica');
+  const l=await T('wLoad({minutes:50,avgHr:400,kcal:600})'), l2=await T('wLoad({minutes:50,kcal:600})'); vicino(l,l2,0.01,'carico con battito 400');
+});
+prova('Corsa con km impossibili non entra nei km della settimana', async ({T})=>{
+  ok(await T('runKmOk({name:"Corsa",distance:60,minutes:30})')===0,'60 km in 30 minuti accettati');
+  ok(await T('runKmOk({name:"Corsa",distance:10,minutes:50})')===10,'corsa normale scartata');
+});
+
+/* ============ 4. VERSIONE (il telefono vede l'aggiornamento solo se salgono) ============ */
+function verOf(html){ const m=/id="verLine">HealthFit · versione (\d+)\.(\d+)/.exec(html); return m? +m[1]*1000+ +m[2] : null; }
+function cacheOf(sw){ const m=/const CACHE="hf-v(\d+)"/.exec(sw); return m? +m[1] : null; }
+function provaVersione(base){
+  const html=fs.readFileSync(path.join(ROOT,'index.html'),'utf8'), sw=fs.readFileSync(path.join(ROOT,'sw.js'),'utf8');
+  const v=verOf(html), c=cacheOf(sw); const out=[];
+  if(v==null) out.push('numero di versione non trovato in index.html'); if(c==null) out.push('cache hf-vNNN non trovata in sw.js');
+  if(base){ let h0='',s0=''; try{ h0=execSync(`git show ${base}:index.html`,{cwd:ROOT,maxBuffer:64e6}).toString(); s0=execSync(`git show ${base}:sw.js`,{cwd:ROOT}).toString(); }catch{ return out; }
+    if(h0!==html){ if(!(v>verOf(h0))) out.push('index.html è cambiato ma il numero di versione non è salito'); if(!(c>cacheOf(s0))) out.push('index.html è cambiato ma la cache in sw.js non è salita (hf-v'+c+')'); } }
+  return out;
+}
+
+(async()=>{
+  const ai=process.argv.indexOf('--base'), base= ai>0? process.argv[ai+1] : null;
+  const solo=(process.argv.find(a=>a.startsWith('--solo='))||'').slice(7);
+  const srv=await start(0), port=srv.address().port, url=`http://127.0.0.1:${port}/`;
+  const browser=await chromium.launch();
+  let falliti=0, n=0;
+  for(const p of PROVE){ if(solo&&!p.nome.toLowerCase().includes(solo.toLowerCase())) continue; n++;
+    const ctx=await browser.newContext({serviceWorkers:'block',timezoneId:'Europe/Rome',locale:'it-IT',viewport:{width:412,height:900}});
+    await ctx.addInitScript(seed);
+    await ctx.route('**/*',r=>{ const u=r.request().url(); if(u.startsWith(url)) return r.continue(); return r.fulfill({status:200,body:'',contentType:'text/plain'}); });
+    const pg=await ctx.newPage(), errori=[]; pg.on('pageerror',e=>errori.push(e.message));
+    const T=expr=>pg.evaluate(s=>window.__T(s),expr);
+    try{ await pg.goto(url); await pg.waitForFunction(()=>window.__T&&window.__T('!!state.profile'),null,{timeout:15000}); await new Promise(r=>setTimeout(r,2500));
+      await Promise.race([p.fn({T,pg,errori}), new Promise((_,rj)=>setTimeout(()=>rj(new Error('tempo scaduto (30 s)')),30000))]);
+      if(errori.length) throw new Error('errori nella pagina: '+errori.join(' | '));
+      console.log('  ✓ '+p.nome); }
+    catch(e){ falliti++; console.log('  ✗ '+p.nome+'\n      → '+String(e.message||e).split('\n')[0]); }
+    await ctx.close(); }
+  if(!solo){ n++; const v=provaVersione(base); if(v.length){ falliti++; console.log('  ✗ Versione e cache\n      → '+v.join('; ')); } else console.log('  ✓ Versione e cache'+(base?' salite rispetto a '+base:'')); }
+  await browser.close(); srv.close();
+  console.log(`\n${n-falliti} prove su ${n} superate.`+(falliti? ` ${falliti} FALLITE: questa versione NON va pubblicata.` : ' Si può pubblicare.'));
+  process.exit(falliti?1:0);
+})().catch(e=>{ console.error(e); process.exit(2); });

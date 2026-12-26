@@ -1,0 +1,105 @@
+name: Prove HealthFit
+
+# Come si pubblica (vale per tutti i thread):
+#   1. si carica la nuova versione sul ramo "prova" (partendo dall'ultimo main)
+#   2. qui partono le prove automatiche (tests/prove.js, dati inventati)
+#   3. solo se passano tutte, questa Action porta la versione su main e GitHub Pages la pubblica
+# Rete di sicurezza: se qualcuno carica direttamente su main una versione che non passa le prove,
+# questa Action rimette da sola l'ultima versione buona (tag "ultima-buona") con la cache di sw.js più alta,
+# così i telefoni che avevano preso la versione rotta tornano a quella buona.
+
+on:
+  push:
+    branches: [main, prova]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: prove-healthfit
+  cancel-in-progress: false
+
+jobs:
+  prove:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+
+      - name: Prepara il browser per le prove
+        run: |
+          npm i --no-save --no-package-lock playwright@1.63.0
+          npx playwright install --with-deps chromium
+
+      - name: Esegui le prove
+        id: prove
+        continue-on-error: true
+        run: |
+          if [ "${GITHUB_REF_NAME}" = "prova" ]; then BASE=origin/main; else BASE="${{ github.event.before }}"; fi
+          if ! git cat-file -e "${BASE}^{commit}" 2>/dev/null; then BASE=""; fi
+          node tests/prove.js ${BASE:+--base "$BASE"} 2>&1 | tee prove.log
+          exit ${PIPESTATUS[0]}
+
+      - name: Prove superate sul ramo prova → pubblico su main
+        if: steps.prove.outcome == 'success' && github.ref_name == 'prova'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git fetch -q origin main
+          if ! git merge-base --is-ancestor origin/main HEAD; then
+            echo "::error::Il ramo prova non parte dall'ultimo main: aggiornalo (git fetch origin main && git rebase origin/main) e caricalo di nuovo. Niente pubblicato."
+            exit 1
+          fi
+          git push origin HEAD:main
+          git tag -f ultima-buona HEAD && git push -f origin ultima-buona
+          gh api -X POST "repos/${GITHUB_REPOSITORY}/pages/builds" >/dev/null || echo "richiesta di pubblicazione non riuscita (Pages parte comunque dal push)"
+          echo "### ✅ Prove superate: versione pubblicata su main" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Prove superate su main → segno l'ultima versione buona
+        if: steps.prove.outcome == 'success' && github.ref_name == 'main'
+        run: |
+          git tag -f ultima-buona HEAD && git push -f origin ultima-buona
+          echo "### ✅ Prove superate: questa è l'ultima versione buona" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Prove fallite su main → rimetto l'ultima versione buona
+        if: steps.prove.outcome != 'success' && github.ref_name == 'main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git fetch -q -f origin "refs/tags/ultima-buona:refs/tags/ultima-buona" || true
+          if ! git rev-parse -q --verify ultima-buona >/dev/null; then echo "::error::Nessuna versione buona salvata: non posso tornare indietro"; exit 1; fi
+          git fetch -q origin main
+          if [ "$(git rev-parse origin/main)" != "$(git rev-parse HEAD)" ]; then echo "main è già cambiato di nuovo: ci pensa la prossima prova"; exit 1; fi
+          BAD=$(git rev-parse HEAD); GOOD=$(git rev-parse ultima-buona)
+          git config user.name "Prove HealthFit"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git read-tree -u --reset "$GOOD"
+          git checkout "$BAD" -- .github          # le Action restano quelle di adesso
+          N_BAD=$(git show "$BAD:sw.js" | sed -n 's/.*const CACHE="hf-v\([0-9]*\)".*/\1/p')
+          N_GOOD=$(sed -n 's/.*const CACHE="hf-v\([0-9]*\)".*/\1/p' sw.js)
+          N=$(( (N_BAD > N_GOOD ? N_BAD : N_GOOD) + 1 ))
+          sed -i "s/const CACHE=\"hf-v[0-9]*\"/const CACHE=\"hf-v${N}\"/" sw.js
+          git add -A
+          git commit -q -m "Ritorno automatico all'ultima versione buona (${GOOD:0:7}): la versione ${BAD:0:7} non ha passato le prove (cache hf-v${N})"
+          git push origin HEAD:main
+          gh api -X POST "repos/${GITHUB_REPOSITORY}/pages/builds" >/dev/null || true
+          {
+            echo "### ❌ Prove fallite: rimessa l'ultima versione buona"
+            echo "La versione ${BAD:0:7} è stata tolta da main. Correggila e caricala di nuovo sul ramo prova."
+            echo '```'; grep -E "✗|→|prove su" prove.log || true; echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit 1
+
+      - name: Esito
+        if: steps.prove.outcome != 'success'
+        run: |
+          { echo "### ❌ Prove fallite: niente pubblicato"; echo '```'; grep -E "✗|→|prove su" prove.log || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit 1
