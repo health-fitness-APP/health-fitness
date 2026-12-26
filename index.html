@@ -2569,7 +2569,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.70 (i tuoi gel nel pasto con un tocco)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.71 (integratori in alto nel pasto)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -4227,6 +4227,9 @@ function renderMealPage(){
   const addRow=(label,fn)=>{ const b=el("button","mp-add"); b.type="button"; b.innerHTML=`<span></span><b>+</b>`; b.querySelector("span").textContent=label; b.onclick=fn; card.appendChild(b); };
   addRow("Aggiungi alimenti",()=>openAdd(m));
   addRow("Aggiungi calorie rapide",()=>{ openAdd(m); setTab("search"); $("manBox").hidden=false; $("newFoodBox").hidden=true; setTimeout(()=>$("mnK").focus(),80); });
+  // v5.71: i tuoi integratori non ancora presi oggi, subito in alto nel pasto (Daniele: «non sono tra i primi»)
+  mySupps().filter(x=>!Object.values(state.day.meals||{}).some(l=>(l||[]).some(y=>suppIs(x.name,y.name)))).slice(0,6).forEach(x=>addRow("💊 "+x.name+(x.dose? " ("+x.dose+")" : ""),()=>{ const L0=(state.day.meals[m.id]||[]).length; currentMeal=m.id; addItems([suppQuickItem(x)],m.id,true);
+    const added=(state.day.meals[m.id]||[]).slice(L0).map(y=>y.id); actionToast("Integratore aggiunto: "+x.name,"Annulla",()=>{ state.day.meals[m.id]=(state.day.meals[m.id]||[]).filter(y=>!added.includes(y.id)); saveDay(); renderAll(); },6000); }));
   // v5.70: nei giorni di corsa lunga il tuo gel si aggiunge da qui con un tocco (niente scansione)
   if(gelRunToday()) myGels().slice(0,2).forEach(g=>addRow("Aggiungi il gel: "+g.name,()=>{ const L0=(state.day.meals[m.id]||[]).length; currentMeal=m.id; addItems([gelItem(g)],m.id,true);
     const added=(state.day.meals[m.id]||[]).slice(L0).map(x=>x.id); actionToast("Gel aggiunto: "+g.name,"Annulla",()=>{ state.day.meals[m.id]=(state.day.meals[m.id]||[]).filter(x=>!added.includes(x.id)); saveDay(); renderAll(); },6000); }));
@@ -4786,13 +4789,13 @@ function gelRunToday(){ try{ const pl=dayPlanFor(new Date(state.date+"T12:00:00"
 function gelSub(g,it){ return ["1 gel", r(it.kcal)+" kcal", g.caf? "caffeina":""].filter(Boolean).join(" · "); }
 function renderQuick(){
   const box=$("quickBody"); box.innerHTML="";
-  if(myGels().length&&currentMeal&&currentMeal!=="__staples"){ box.appendChild(el("p","rq-h","🍯 I tuoi gel"+(gelRunToday()? " (per la corsa di oggi)" : ""))); const ul=el("ul","results");
-    myGels().forEach(g=>{ const it=gelItem(g); ul.appendChild(quickRow((g.fav?"★ ":"")+g.name, gelSub(g,it), ()=>pushQuick([gelItem(g)]))); }); box.appendChild(ul); }
   if(mySupps().length&&currentMeal!=="__staples"){ box.appendChild(el("p","rq-h","💊 I tuoi integratori")); const ul=el("ul","results");
     mySupps().forEach(x=>{ const it=suppQuickItem(x), taken=suppInMeal(x,state.date)&&Object.values(state.day.meals||{}).some(l=>(l||[]).some(y=>suppIs(x.name,y.name)));
       const sub=[x.dose||"", it.kcal? r(it.kcal)+" kcal" : "", taken? "✓ già segnato oggi" : ""].filter(Boolean).join(" · ")||"la tua dose";
       ul.appendChild(quickRow(x.name, sub, ()=>pushQuick([suppQuickItem(x)]))); });
     box.appendChild(ul); }
+  if(myGels().length&&currentMeal&&currentMeal!=="__staples"){ box.appendChild(el("p","rq-h","🍯 I tuoi gel"+(gelRunToday()? " (per la corsa di oggi)" : ""))); const ul=el("ul","results");
+    myGels().forEach(g=>{ const it=gelItem(g); ul.appendChild(quickRow((g.fav?"★ ":"")+g.name, gelSub(g,it), ()=>pushQuick([gelItem(g)]))); }); box.appendChild(ul); }
   if(currentMeal&&currentMeal!=="__staples"){ const us=usualFoods(currentMeal); if(us.length){ box.appendChild(el("p","rq-h","⚡ I tuoi soliti")); const ul=el("ul","results");
     us.forEach(e=>ul.appendChild(quickRow((e.fav?"★ ":"")+e.it.name, qtyText(e.it)+(e.n>=2? ` · ${e.n} volte`:""), ()=>pushQuick([usualItem(e)])))); box.appendChild(ul); } }
   if(recipes.list.length&&currentMeal!=="__staples"){ box.appendChild(el("p","rq-h","📖 Le tue ricette")); const ul=el("ul","results");
