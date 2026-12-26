@@ -2569,7 +2569,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.74 (bilancia: se grasso e muscoli arrivano incompleti o fuori misura salvo solo il peso e ti dico di ripesarti, la pesata del 26/12 con grasso 2% è stata corretta; prima: corsa contata una volta sola, passo e calorie giusti)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.75 (bilancia: la lettura resta aperta finché arrivano anche grasso e muscoli, mentre il peso si vede e si salva subito; prima: bilancia: se grasso e muscoli arrivano incompleti o fuori misura salvo solo il peso e ti dico di ripesarti, la pesata del 26/12 con grasso 2% è stata corretta; prima: corsa contata una volta sola, passo e calorie giusti)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -6876,11 +6876,16 @@ var SCA={on:false,last:0,err:false};
 /* v5.30: con l'app Android nuova (plugin v3) la lettura si chiude appena la bilancia dà la pesata completa e il peso si vede in diretta mentre sei sopra */
 /* v5.62: il metodo nativo si chiama isAvailable (prima chiamavo available(), che non esiste: la lettura veloce non partiva mai e restavano le finestre da 25 s) */
 var SCV=null; async function scaleNatVer(){ if(SCV) return SCV; try{ const r=await HRN().isAvailable(); SCV=+(r&&r.version)||0; }catch{ return 0; } return SCV; }
-async function scaleOpts(){ return (await scaleNatVer())>=3? {seconds:60,stopOnFinal:true,live:true} : {seconds:25}; }
+/* v5.75: in ascolto automatico NON chiudo più la lettura appena arriva il primo messaggio finale (così si perdeva il secondo, con grasso e muscoli):
+   la lettura resta aperta fino a 60 s e io salvo dai dati in diretta appena la pesata è completa (scaleLiveLine). Solo il pulsante «Pesati adesso» chiude prima. */
+async function scaleOpts(manual){ return (await scaleNatVer())>=3? (manual? {seconds:60,stopOnFinal:true,live:true} : {seconds:60,live:true}) : {seconds:25}; }
 let scaleLiveSub=null; function scaleLiveListen(){ const P=HRN(); if(!P||scaleLiveSub) return; try{ scaleLiveSub=P.addListener("inspectData",e=>scaleLiveLine(e&&e.line)); }catch{} }
 function scaleLiveLine(l){ l=String(l||""); const fw=w=>String(Math.round(w*10)/10).replace(".",",");
-  if(/✓ collegato/.test(l)){ if(!SCA.live) SCA.live={st:"conn"}; }
+  if(/✓ collegato/.test(l)){ SCA.buf=[]; if(!SCA.live) SCA.live={st:"conn"}; }
   else { const m=l.match(/⇢\s*ffb[23]:\s*([0-9a-f ]+)/i); if(!m) return; const b=m[1].trim().split(/\s+/).map(x=>parseInt(x,16)); SCA.seen=new Date();
+    // pesata completa in diretta: dopo la seconda trama (alta frequenza) che segue l'a3 salvo subito, senza aspettare la fine della lettura
+    (SCA.buf=SCA.buf||[]).push(l); if(SCA.buf.length>400) SCA.buf.splice(0,100);
+    if(SCA.on&&b[2]===1){ try{ const r=parseScaleLog(SCA.buf); if(r&&r.final&&!r.stored&&r.imp&&r.imp.length===8) scaleTake(r); }catch{} }
     if(b[3]===0xa2&&b.length>8){ const w=((b[6]<<16)|(b[7]<<8)|b[8])/1000; if(w>20&&w<250){ SCA.live={st:b[4]===3?"bia":"w",w}; if(b[4]===3&&SCA.on) try{ scaleTake({weight:w,final:true,imp:null}); }catch{} } }
     else if(b[3]===0xa3&&b[2]===0&&b.length>=19){ const w=((b[5]<<16)|(b[6]<<8)|b[7])/1000; if(w>20&&w<250) SCA.live={st:"fin",w}; }
     else return; }
@@ -6945,7 +6950,7 @@ async function scaleAutoLoop(){ /* se il telefono si sospende a metà lettura e 
 document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible"&&view==="corpo") scaleAutoLoop(); });
 async function scaleWeigh(){ if(SCA.on){ toast("Sali pure sulla bilancia: con Corpo aperto la pesata si salva da sola"); return; } const P=HRN(), addr=localStorage.getItem("hf:scaleAddr"); if(!P||!P.inspect||!addr){ toast("Serve l'app Android aggiornata e la prova della bilancia"); return; }
   const btn=$("devWeigh"); btn.disabled=true; btn.textContent="⏳ Sali sulla bilancia…"; toast("Sali ora sulla bilancia, scalzo, e resta fermo");
-  try{ scaleLiveListen(); const r0=await P.inspect({address:addr,...(await scaleOpts()),profile:scaleProfile()}); const res=parseScaleLog((r0&&r0.log)||[]);
+  try{ scaleLiveListen(); const r0=await P.inspect({address:addr,...(await scaleOpts(true)),profile:scaleProfile()}); const res=parseScaleLog((r0&&r0.log)||[]);
     if(!res.weight){ toast("Non ho ricevuto il peso: riprova salendo subito dopo aver toccato il pulsante"); return; }
     const w=Math.round(res.weight*10)/10;
     if(!confirm(`La bilancia dice ${String(w).replace(".",",")} kg${res.final?"":" (lettura non definitiva)"}.\nÈ il numero sul display? Salvo la pesata di oggi?`)) return;
