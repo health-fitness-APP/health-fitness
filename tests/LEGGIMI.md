@@ -10,3 +10,5 @@ Coprono: apertura dell'app e di tutte le pagine principali senza errori, calcolo
 **Pubblicare**: caricare sul ramo `prova` (partendo dall'ultimo main). La Action `.github/workflows/prove.yml` esegue le prove e, solo se passano, porta la versione su `main` (GitHub Pages la pubblica). Se una versione caricata direttamente su `main` non passa, la Action rimette da sola l'ultima versione buona (tag `ultima-buona`).
 
 Nuovo errore trovato? Aggiungi una prova in `prove.js` che lo riproduce **prima** di correggerlo.
+
+Prova del percorso ramo prova → main fatta il 26/12/2026.
