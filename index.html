@@ -2569,7 +2569,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.73 (corsa contata una volta sola, passo e calorie giusti)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.74 (bilancia: se grasso e muscoli arrivano incompleti o fuori misura salvo solo il peso e ti dico di ripesarti, la pesata del 26/12 con grasso 2% è stata corretta; prima: corsa contata una volta sola, passo e calorie giusti)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -6799,14 +6799,15 @@ function parseScaleLog(lines){ let live03=false, live=null, fin=null, last=0, hi
       else if(last===0xa4&&himp.length===2){ const z=[3,5,9,11,13,15].map(z16); if(ok(z)) himp.push(...z); } last=0; } });
   // v5.62: la pesata vecchia dalla memoria della bilancia viaggia a parte (h), così non prende mai il posto di quella appena fatta
   let h=null; if(hist&&himp.length===8){ const d=new Date(hist.t*1000); if(Math.abs(Date.now()-d)<3*864e5) h={weight:hist.w, final:true, imp:[...himp], date:todayISO(d), stored:true}; }
-  if(fin) return {weight:fin, final:true, imp:imp.length?imp:null, hist:h};
+  // v5.74: senza la seconda trama (alta frequenza) le 4 impedenze da sole non bastano per grasso e muscoli: solo il peso, e lo dico
+  if(fin) return {weight:fin, final:true, imp:imp.length===8?imp:null, partial:imp.length>0&&imp.length<8, hist:h};
   // fase 03 = la bilancia ha bloccato il peso e sta misurando grasso e muscoli: il peso è già quello definitivo
   if(live&&live03) return {weight:live, final:true, imp:null, hist:h, locked:true};
   if(!live&&h) return {...h, hist:null};
   return {weight:live, final:false, imp:null, hist:h}; }
 /* composizione corporea dalle impedenze (bilancia a 8 elettrodi): equazioni pubblicate + calibrazione personale su FitDays.
    impedenze: [braccio, braccio, gamba, gamba] a bassa frequenza, poi le stesse ad alta frequenza */
-function biaRaw(imp,w){ const p=state.profile||{}, h=+p.height, age=+p.age||35, male=p.sex!=="f"; if(!imp||!imp.length||!h||!w) return null;
+function biaRaw(imp,w){ const p=state.profile||{}, h=+p.height, age=+p.age||35, male=p.sex!=="f"; if(!imp||imp.length<8||!h||!w) return null; /* v5.74: con 4 impedenze prendevo un braccio solo come corpo intero → grasso 2% */
   const avg=(a,b)=>(a+b)/2, z50= imp.length>=8? (()=>{ const zLo=avg(imp[0],imp[1])+avg(imp[2],imp[3])+25, zHi=avg(imp[4],imp[5])+avg(imp[6],imp[7])+20; return zLo+0.57*(zHi-zLo); })() : imp[0], ri=h*h/z50;
   const ffm= male? -10.68+0.65*ri+0.26*w+0.02*z50 : -9.53+0.69*ri+0.17*w+0.02*z50;   // Sun 2003
   const tbw= male? 1.203+0.449*ri+0.176*w : 3.747+0.45*ri+0.113*w;                     // Sun 2003
@@ -6847,16 +6848,29 @@ function biaLearn(shot){ const dd=(a,b)=>Math.abs((new Date(a+"T12:00:00")-new D
   if(learned){ const est=biaCalibrated(sc.imp,sc.weight); biaApply(sc,est); save("body",body); }
   return learned; }
 function scaleProfile(){ const p=state.profile||{}; return {height:Math.round(+p.height||0), age:Math.round(+p.age||0), male:p.sex!=="f"}; }
-function scaleSave(res,auto){ const w=Math.round(res.weight*10)/10;
-  const entry={id:uid(),date:res.date||todayISO(),source:"bilancia",weight:w,...(res.imp&&res.imp.length?{imp:res.imp}:{})};
-  const est=res.imp&&res.imp.length? biaCalibrated(res.imp,w) : null; biaApply(entry,est);
+/* v5.74: controllo di plausibilità. Grasso troppo lontano dalle ultime pesate (oltre 6 punti) = lettura disturbata: tengo solo il peso */
+function biaOdd(est,date){ if(!est||!(est.fat>0)) return false; if(est.fat<4||est.fat>45) return true;
+  const v=body.entries.filter(e=>e.source==="bilancia"&&e.est&&e.fat>0&&e.date!==date).sort((a,b)=>a.date<b.date?1:-1).slice(0,10).map(e=>+e.fat).sort((a,b)=>a-b);
+  if(v.length<3) return false; const med=v[Math.floor(v.length/2)]; return Math.abs(est.fat-med)>6; }
+function scaleSave(res,auto){ const w=Math.round(res.weight*10)/10, dk=res.date||todayISO();
+  const entry={id:uid(),date:dk,source:"bilancia",weight:w,...(res.imp&&res.imp.length===8?{imp:res.imp}:{})};
+  let est=entry.imp? biaCalibrated(entry.imp,w) : null, odd=false; if(biaOdd(est,dk)){ est=null; odd=true; delete entry.imp; }
+  biaApply(entry,est); if(entry.est) SCA.warn=null;
+  // stessa mattina, stesso peso: se questa lettura non ha grasso e muscoli, tengo quelli della lettura completa di prima
+  const prev=body.entries.find(e=>e.date===dk&&e.source==="bilancia");
+  if(!entry.est&&prev&&prev.est&&Math.abs(+prev.weight-w)<0.6){ const keep={...prev,weight:w}; Object.assign(entry,keep,{id:entry.id}); }
   body.entries=[...body.entries.filter(e=>!(e.date===entry.date&&e.source==="bilancia")),entry]; save("body",body); bodyDate=null;
   // prima taratura: uso lo screenshot della bilancia caricato negli ultimi 2 giorni, senza dover riaprire Lepulse
   calReset(); if(entry.imp&&entry.imp.length){ const dd=(a,b)=>Math.abs((new Date(a+"T12:00:00")-new Date(b+"T12:00:00"))/864e5);
     const shot=body.entries.filter(e=>e.source==="screenshot"&&e.fat&&!e.calUsed&&dd(e.date,entry.date)<=2).sort((a,b)=>dd(a.date,entry.date)-dd(b.date,entry.date))[0];
     if(shot) try{ if(biaLearn(shot)){ const c2=biaCalibrated(entry.imp,w); biaApply(entry,c2); save("body",body); } }catch{} }
   try{ syncProfileFromBody(); }catch{} try{ hcWriteBody(entry); }catch{} renderAll(); try{ navigator.vibrate&&navigator.vibrate(auto?[80,60,80]:60); }catch{}
-  toast(`${auto?"⚖️ Pesata presa in automatico":"Pesata salvata"}: ${String(w).replace(".",",")} kg ✓`+(entry.est? ` · grasso ${String(entry.fat).replace(".",",")}% (stima${(est||{}).n? " calibrata" : ""})` : "")); }
+  toast(`${auto?"⚖️ Pesata presa in automatico":"Pesata salvata"}: ${String(w).replace(".",",")} kg ✓`+(entry.est? ` · grasso ${String(entry.fat).replace(".",",")}% (stima${(est||{}).n? " calibrata" : ""})` : "")
+    +(odd? " · grasso e muscoli fuori misura rispetto ai tuoi soliti: non li salvo. Ripesati scalzo, fermo, con mani e piedi sugli elettrodi" : (res.partial&&!entry.est)? " · grasso e muscoli non sono arrivati completi: se li vuoi, ripesati e resta fermo finché il numero lampeggia" : ""));
+  if(odd||(res.partial&&!entry.est)){ SCA.warn={t:Date.now(),odd}; renderScaleAuto(); } }
+/* v5.74: pesate salvate con 4 impedenze sole (grasso 2%, metabolismo alto): tolgo i valori stimati, resta il peso */
+function bodyFixPartial(){ let n=0; (body.entries||[]).forEach(e=>{ if(e.source==="bilancia"&&e.est&&Array.isArray(e.imp)&&e.imp.length<8){ BIA_KEYS.forEach(k=>delete e[k]); delete e.bodyAge; delete e.est; delete e.imp; n++; } });
+  if(n){ save("body",body); try{ syncProfileFromBody(); }catch{} } return n; }
 /* pesata automatica: con Corpo aperto (APK, bilancia già associata) resto in ascolto e salvo da solo appena la bilancia dà il peso definitivo */
 var SCA={on:false,last:0,err:false};
 /* v5.30: con l'app Android nuova (plugin v3) la lettura si chiude appena la bilancia dà la pesata completa e il peso si vede in diretta mentre sei sopra */
@@ -6875,7 +6889,10 @@ function scaleLiveLine(l){ l=String(l||""); const fw=w=>String(Math.round(w*10)/
 function scaleAutoOk(){ return view==="corpo"&&document.visibilityState==="visible"&&!!HRN()&&!!HRN().inspect&&!!localStorage.getItem("hf:scaleAddr")&&!(typeof CD!=="undefined"&&CD&&CD.running)&&!NATHR.on; }
 function renderScaleAuto(){ const n=$("bScaleNote"); if(!n) return;
   const fw=w=>String(Math.round(w*10)/10).replace(".",","), lv=SCA.live, dn=SCA.done&&Date.now()-SCA.done.t<15*60000? SCA.done : null, big=t=>`<span style="font-size:1.35em;font-weight:700">${t}</span>`;
-  if(SCA.on&&!SCA.err&&(lv||dn)){ n.innerHTML= !lv? `✅ ${big("Peso ricevuto: "+fw(dn.w)+" kg")} <span class="muted">alle ${new Date(dn.t).toLocaleTimeString("it-IT",{hour:"2-digit",minute:"2-digit"})}, salvato. Resto in ascolto.</span>`
+  const wn=SCA.warn&&Date.now()-SCA.warn.t<15*60000? SCA.warn : null;
+  if(wn&&!lv){ n.innerHTML= wn.odd? "⚠️ <b>Peso salvato, ma grasso e muscoli erano fuori misura</b> rispetto alle tue ultime pesate e non li ho salvati. Se li vuoi: ripesati scalzo, fermo, con talloni e mani ben sugli elettrodi."
+      : "⚠️ <b>Peso salvato, ma grasso e muscoli non sono arrivati completi.</b> Se li vuoi: risali sulla bilancia e resta fermo finché il numero lampeggia e la bilancia si spegne."; }
+  else if(SCA.on&&!SCA.err&&(lv||dn)){ n.innerHTML= !lv? `✅ ${big("Peso ricevuto: "+fw(dn.w)+" kg")} <span class="muted">alle ${new Date(dn.t).toLocaleTimeString("it-IT",{hour:"2-digit",minute:"2-digit"})}, salvato. Resto in ascolto.</span>`
       : lv.st==="conn"? "🔵 <b>Bilancia collegata</b>: sali scalzo e resta fermo…"
       : lv.st==="w"? `⚖️ ${big(fw(lv.w)+" kg")} <span class="muted">· resta fermo, sto leggendo il peso…</span>`
       : lv.st==="bia"? `✅ ${big(fw(lv.w)+" kg")} <span class="muted">· peso salvato. Resta fermo ancora qualche secondo se vuoi anche grasso e muscoli…</span>`
@@ -6894,7 +6911,7 @@ function scaleRecoverFromDiag(){ try{ const raw=localStorage.getItem("hf:probe-s
     if(n) setTimeout(()=>toast(`⚖️ Ho recuperato la pesata che non avevo salvato: ${String(Math.round(lastW*10)/10).replace(".",",")} kg ✓`),1500); }catch(e){ console.warn("recupero pesata",e); } }
 /* v5.62: unico punto che decide se salvare una pesata. Regole: una pesata vecchia (dalla memoria della bilancia) si salva solo se quel giorno non ne ha già una e non blocca mai quella di oggi;
    il peso di oggi si salva appena è bloccato (anche prima di grasso e muscoli) e la stessa pesata si completa quando arrivano le impedenze */
-function scaleTake(res){ if(!res||!res.weight||!res.final||view!=="corpo") return false; const hasImp=!!(res.imp&&res.imp.length), dk=res.date||todayISO();
+function scaleTake(res){ if(!res||!res.weight||!res.final||view!=="corpo") return false; const hasImp=!!(res.imp&&res.imp.length===8), dk=res.date||todayISO();
   if(res.stored){ if(body.entries.some(e=>e.date===dk&&e.source==="bilancia")) return false; scaleSave(res,true); res.saved=true; scaleRound(`salvata pesata del ${dk} dalla memoria della bilancia`); return true; }
   const T=SCA.today&&SCA.today.d===dk? SCA.today : null, same=T&&Math.abs(T.w-res.weight)<0.25&&Date.now()-T.t<10*60000;
   if(same&&(T.imp||!hasImp)) return false;          // già salvata (con le impedenze, o di nuovo solo il peso)
@@ -11257,7 +11274,7 @@ $("mzTape").onclick=async()=>{ const P=HRN(), addr=localStorage.getItem("hf:tape
   finally{ clearInterval(iv); b.disabled=false; } };
 $("mzTrend").onclick=()=>{ bMetric=mzKey; closeTopSheet(); setTimeout(()=>{ renderBody(); $("bChartCard").scrollIntoView({behavior:"smooth",block:"start"}); },120); };
 function latestBodyFrom(es){ const last={}; es.forEach(x=>METRICS.forEach(([k])=>{ if(x[k]!=null) last[k]={v:x[k],date:x.date}; })); return last; }
-function renderBody(){ try{ calMigrate(); }catch(e){ console.warn("taratura",e); } try{ renderBPhotos(); }catch(e){ console.warn("foto fisico",e); }
+function renderBody(){ try{ calMigrate(); }catch(e){ console.warn("taratura",e); } try{ if(bodyLoaded) bodyFixPartial(); }catch(e){ console.warn("pesate parziali",e); } try{ renderBPhotos(); }catch(e){ console.warn("foto fisico",e); }
   const bd=bodyDay(), all=sortedEntries(), es=all.filter(e=>e.date<=bd), last=latestBodyFrom(es); renderBodyNav();
   if(!$("bDate").value) $("bDate").value=todayISO();
   $("bShotBtn").hidden=!imgLimits||!sample; $("bTapeBtn").hidden=!(localStorage.getItem("hf:tapeAddr")&&HRN());
