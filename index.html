@@ -2569,7 +2569,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.69 (i tuoi soliti con la ricerca)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.70 (i tuoi gel nel pasto con un tocco)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -4227,6 +4227,9 @@ function renderMealPage(){
   const addRow=(label,fn)=>{ const b=el("button","mp-add"); b.type="button"; b.innerHTML=`<span></span><b>+</b>`; b.querySelector("span").textContent=label; b.onclick=fn; card.appendChild(b); };
   addRow("Aggiungi alimenti",()=>openAdd(m));
   addRow("Aggiungi calorie rapide",()=>{ openAdd(m); setTab("search"); $("manBox").hidden=false; $("newFoodBox").hidden=true; setTimeout(()=>$("mnK").focus(),80); });
+  // v5.70: nei giorni di corsa lunga il tuo gel si aggiunge da qui con un tocco (niente scansione)
+  if(gelRunToday()) myGels().slice(0,2).forEach(g=>addRow("Aggiungi il gel: "+g.name,()=>{ const L0=(state.day.meals[m.id]||[]).length; currentMeal=m.id; addItems([gelItem(g)],m.id,true);
+    const added=(state.day.meals[m.id]||[]).slice(L0).map(x=>x.id); actionToast("Gel aggiunto: "+g.name,"Annulla",()=>{ state.day.meals[m.id]=(state.day.meals[m.id]||[]).filter(x=>!added.includes(x.id)); saveDay(); renderAll(); },6000); }));
   box.appendChild(card);
   // v3.94: ristoranti direttamente dal pasto (Daniele: apro Pranzo → Ristoranti → chiedo cosa mangiare)
   { const nR=((typeof rests!=="undefined"&&rests.list)||[]).length, rb=el("button","card raceRow mp-rest"); rb.type="button";
@@ -4744,7 +4747,7 @@ function addRecents(list){
 function usualFoods(mealId,n=8,minN=2){
   const map=new Map(), now=new Set(((state.day.meals||{})[mealId]||[]).map(x=>fkey(x.name)));
   for(let i=0;i<60;i++){ const d=shiftDate(todayISO(),-i); if(d===state.date) continue; const doc=dayLocal(d); const L=(doc&&doc.meals&&doc.meals[mealId])||[];
-    L.forEach(it=>{ if(!it||it.manual||it.supp||!it.name||!(+it.grams>0)) return; const k=fkey(it.name), e=map.get(k); if(e) e.n++; else map.set(k,{k,it,n:1,d}); }); }
+    L.forEach(it=>{ if(!it||it.manual||it.supp||it.gelId||!it.name||!(+it.grams>0)) return; const k=fkey(it.name), e=map.get(k); if(e) e.n++; else map.set(k,{k,it,n:1,d}); }); }
   let out=[...map.values()].filter(e=>e.n>=minN).sort((a,b)=>b.n-a.n||(b.d>a.d?1:-1)).map(e=>({k:e.k,it:e.it,n:e.n}));
   const add=(e)=>{ if(out.length>=n||out.some(x=>x.k===e.key)) return; out.push({k:e.key,it:itemFromEntry(e),n:0,fav:isFav(e.name)}); };
   foods.favs.forEach(add); (n>8? foods.custom:[]).forEach(add); foods.recents.slice(0,n>8?30:10).forEach(add);
@@ -4760,7 +4763,7 @@ function saveMealFav(m,items){
   foods.saved=[{id:uid(),name:name.slice(0,60),mealId:m.id,items:items.map(it=>({name:it.name,grams:it.grams,kcal:it.kcal,p:it.p,c:it.c,f:it.f}))},...foods.saved].slice(0,40);
   saveFoods(); toast("⭐ Pasto salvato: lo trovi in “Rapidi”");
 }
-const hasQuick=()=>!!(mySupps().length||foods.saved.length||foods.favs.length||foods.custom.length||foods.recents.length||((state.yday&&state.yday.meals&&state.yday.meals[currentMeal])||[]).length);
+const hasQuick=()=>!!(mySupps().length||myGels().length||foods.saved.length||foods.favs.length||foods.custom.length||foods.recents.length||((state.yday&&state.yday.meals&&state.yday.meals[currentMeal])||[]).length);
 function quickRow(label,sub,onAdd,extra){
   const li=el("li","row2"), b=el("button"); b.append(el("span",null,label), el("small",null,sub)); b.onclick=onAdd; li.appendChild(b); if(extra) li.appendChild(extra); return li;
 }
@@ -4770,15 +4773,28 @@ function pushQuick(items){ quickPicked.push(...items); renderFound($("quickPicke
 /* v5.47: i tuoi integratori (Cibo → Integratori) in cima a «Rapidi» quando aggiungi dal Diario: un tocco e vanno nel pasto, con la tua dose */
 const mySupps=()=>((state.profile&&state.profile.supplements)||[]).filter(x=>x&&x.name&&String(x.name).trim());
 function suppQuickItem(x){ const f=suppFood(x); const it=normItem(f); it.supp=1; if(f.unit){ it.unit=f.unit; it.portion=+f.portion||it.grams; it.portionKnown=true; it.portions=Math.round(it.grams/(+f.portion||it.grams)*10)/10; } return it; }
+/* v5.70: i tuoi gel (Allenamento → Corsa → I miei gel) aggiunti al pasto con un tocco, senza scansionarli ogni volta (Daniele).
+   Se il gel è già stato segnato in un pasto (scansionato) si riusano quei valori, altrimenti carboidrati del gel × 4 kcal. */
+const myGels=()=>((typeof gels!=="undefined"&&gels.list)||[]).filter(g=>g&&g.name&&+g.carbs>0).sort((a,b)=>(b.fav?1:0)-(a.fav?1:0)||(+b.qty||0)-(+a.qty||0));
+function gelPast(g){ for(let i=0;i<120;i++){ const doc=dayLocal(shiftDate(todayISO(),-i)); const ms=(doc&&doc.meals)||{};
+    for(const k in ms){ const hit=(ms[k]||[]).find(it=>it&&it.name&&!it.manual&&+it.grams>0&&(it.gelId===g.id||textMatch(g.name,it.name)||textMatch(it.name,g.name))); if(hit) return hit; } } return null; }
+function gelItem(g){ const past=gelPast(g); let it;
+  if(past){ const n=Math.max(1,+past.portions||1); it=normItem({name:g.name,grams:past.grams/n,kcal:past.kcal/n,p:past.p/n,c:past.c/n,f:past.f/n}); }
+  else { const c=+g.carbs, gr=Math.max(20,Math.round(c/0.6)); it=normItem({name:g.name,grams:gr,kcal:c*4,p:0,c:c,f:0}); }
+  it.gelId=g.id; it.unit="gel"; it.portion=it.grams; it.portionKnown=true; it.portions=1; return it; }
+function gelRunToday(){ try{ const pl=dayPlanFor(new Date(state.date+"T12:00:00").getDay(),state.date); return !!(pl&&(pl.kind==="run"||/Corsa/.test(pl.label||""))&&(pl.minutes||0)>=75); }catch{ return false; } }
+function gelSub(g,it){ return ["1 gel", r(it.kcal)+" kcal", g.caf? "caffeina":""].filter(Boolean).join(" · "); }
 function renderQuick(){
   const box=$("quickBody"); box.innerHTML="";
-  if(currentMeal&&currentMeal!=="__staples"){ const us=usualFoods(currentMeal); if(us.length){ box.appendChild(el("p","rq-h","⚡ I tuoi soliti")); const ul=el("ul","results");
-    us.forEach(e=>ul.appendChild(quickRow((e.fav?"★ ":"")+e.it.name, qtyText(e.it)+(e.n>=2? ` · ${e.n} volte`:""), ()=>pushQuick([usualItem(e)])))); box.appendChild(ul); } }
+  if(myGels().length&&currentMeal&&currentMeal!=="__staples"){ box.appendChild(el("p","rq-h","🍯 I tuoi gel"+(gelRunToday()? " (per la corsa di oggi)" : ""))); const ul=el("ul","results");
+    myGels().forEach(g=>{ const it=gelItem(g); ul.appendChild(quickRow((g.fav?"★ ":"")+g.name, gelSub(g,it), ()=>pushQuick([gelItem(g)]))); }); box.appendChild(ul); }
   if(mySupps().length&&currentMeal!=="__staples"){ box.appendChild(el("p","rq-h","💊 I tuoi integratori")); const ul=el("ul","results");
     mySupps().forEach(x=>{ const it=suppQuickItem(x), taken=suppInMeal(x,state.date)&&Object.values(state.day.meals||{}).some(l=>(l||[]).some(y=>suppIs(x.name,y.name)));
       const sub=[x.dose||"", it.kcal? r(it.kcal)+" kcal" : "", taken? "✓ già segnato oggi" : ""].filter(Boolean).join(" · ")||"la tua dose";
       ul.appendChild(quickRow(x.name, sub, ()=>pushQuick([suppQuickItem(x)]))); });
     box.appendChild(ul); }
+  if(currentMeal&&currentMeal!=="__staples"){ const us=usualFoods(currentMeal); if(us.length){ box.appendChild(el("p","rq-h","⚡ I tuoi soliti")); const ul=el("ul","results");
+    us.forEach(e=>ul.appendChild(quickRow((e.fav?"★ ":"")+e.it.name, qtyText(e.it)+(e.n>=2? ` · ${e.n} volte`:""), ()=>pushQuick([usualItem(e)])))); box.appendChild(ul); } }
   if(recipes.list.length&&currentMeal!=="__staples"){ box.appendChild(el("p","rq-h","📖 Le tue ricette")); const ul=el("ul","results");
     recipes.list.slice(0,12).forEach(rc=>{ const p=rcpPortion(rc); ul.appendChild(quickRow(rc.name, `1 porzione · ${p.g} g · ${r(p.kcal)} kcal`, ()=>{ const it=normItem(recipeItem(rc,1)); Object.assign(it,{portion:p.g,portionKnown:true,portions:1}); pushQuick([it]); })); });
     box.appendChild(ul); }
