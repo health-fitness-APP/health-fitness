@@ -2569,7 +2569,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.71 (integratori in alto nel pasto)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.72 (recupero degli extra: pesata sbagliata ignorata, pausa spiegata)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -3455,7 +3455,15 @@ const saveDay = () => save("day-"+state.date, state.day);
 function goalOf(p){ return GOALS.find(g=>g.id===(p&&p.goal)) || null; }
 /* fabbisogno: usa i dati corporei reali (metabolismo misurato dalla bilancia o massa magra) quando ci sono */
 function bodyNow(){ try{ const lb=latestBody(), lim=shiftDate(todayISO(),-90), ok=o=>o&&o.date>=lim? +o.v : null;
-  return {fat:ok(lb.fat), bmr:ok(lb.bmr), muscle:ok(lb.muscle), waist:ok(lb.waist)}; }catch{ return {}; } }
+  const b={fat:ok(lb.fat), bmr:ok(lb.bmr), muscle:ok(lb.muscle), waist:ok(lb.waist)};
+  /* v5.72: una pesata sbagliata (piedi bagnati o sudati, es. grasso 2% e metabolismo 2330 invece di 14% e 1680) non deve cambiare le calorie di tutti i giorni:
+     se l'ultima è lontana dalla mediana delle precedenti (ultimi 90 giorni) uso la mediana */
+  const es=sortedEntries().filter(x=>x.date>=lim), med=a=>{ a=[...a].sort((x,y)=>x-y); const n=a.length; return n%2? a[(n-1)/2] : (a[n/2-1]+a[n/2])/2; };
+  const fix=(k,bad)=>{ const v=es.filter(x=>x[k]!=null).map(x=>+x[k]); if(v.length<3) return; const last=v[v.length-1], m=med(v.slice(-7,-1)); if(bad(last,m)) b[k]=m; };
+  const fem=(state.profile||{}).sex==="f";
+  fix("fat",(x,m)=>x<(fem?10:4)||Math.abs(x-m)>Math.max(4,m*0.3));
+  fix("bmr",(x,m)=>Math.abs(x-m)>m*0.12);
+  return b; }catch{ return {}; } }
 function targets(p){
   const g=goalOf(p); if(!p||!g||!(p.age&&p.height&&p.weight)) return null;
   const b=bodyNow(), w=+p.weight, lbm= b.fat? w*(1-b.fat/100) : null;
@@ -3858,7 +3866,8 @@ function renderDiary(){
   $("eqGoal").textContent = dt? r(dt.goal) : "–";
   try{ renderKcalSummary(dt,t); }catch(e){ console.warn("riepilogo",e); }
   { const pre=dt&&!dt.fromDiet? dt.pre||0 : 0; $("eqPreRow").hidden=!pre; if(pre){ $("eqPre").textContent="+"+r(pre); $("eqPreLbl").textContent=dt.preLabel==="recupero dopo lo sci"? "Recupero dopo lo sci" : "Carico per domani"; $("eqPreRow").title="Carboidrati in più per arrivare carico a: "+(dt.preLabel||"l'allenamento di domani"); } }
-  { const fk=dt&&!dt.fromDiet? dt.feast||0 : 0, fr=$("eqFeastRow"); if(fr){ fr.hidden=!fk; if(fk) $("eqFeast").textContent="−"+r(fk); } }
+  { const fk=dt&&!dt.fromDiet? dt.feast||0 : 0, fi=dt&&!dt.fromDiet&&dt.feastInfo||{}, fr=$("eqFeastRow"), ps=!fk&&fi.skip&&fi.bank&&fi.bank.net>=FEAST_MIN;
+    if(fr){ fr.hidden=!fk&&!ps; fr.firstElementChild.textContent= ps? "Recupero degli extra: in pausa oggi" : "Recupero degli extra dei giorni scorsi"; $("eqFeast").textContent= fk? "−"+r(fk) : "0"; fr.title= ps? "Hai circa "+fi.bank.net+" kcal di extra, ma "+fi.skip+"." : ""; } }
   const remain = dt? dt.goal-t.kcal : 0;
   $("remain").textContent = dt? r(Math.abs(remain)) : "–";
   $("remainLbl").textContent = !dt? "completa il profilo" : remain>=0? "kcal rimanenti":"kcal oltre l'obiettivo";
@@ -3954,7 +3963,7 @@ function renderKcalSummary(dt,t){
       <div class="kh-s"><b class="num">${fmtK(burn)}</b><span>Movimento in più</span></div>
     </div>
     <div class="kh-goal">🎯 Obiettivo <b class="num">${fmtK(goal)}</b> kcal</div>
-    ${dt.fromDiet? "" : `<div class="kh-why">${fmtK(dt.kcal)} di base${burn? " + "+fmtK(burn)+" di movimento in più" : ""}${dt.pre? " + "+fmtK(dt.pre)+" di carico per domani" : ""}${dt.feast? " − "+fmtK(dt.feast)+" di recupero degli extra dei giorni scorsi (solo carboidrati e grassi)" : ""}. La base conta già una giornata normale (fino a circa ${(BASE_STEPS[+(state.profile||{}).activity]||5000).toLocaleString("it-IT")} passi): qui si aggiungono solo gli allenamenti e i passi oltre quella soglia, non tutte le calorie da attività dell'orologio.</div>`}
+    ${dt.fromDiet? "" : `<div class="kh-why">${fmtK(dt.kcal)} di base${burn? " + "+fmtK(burn)+" di movimento in più" : ""}${dt.pre? " + "+fmtK(dt.pre)+" di carico per domani" : ""}${dt.feast? " − "+fmtK(dt.feast)+" di recupero degli extra dei giorni scorsi (solo carboidrati e grassi)" : ""}.${!dt.feast&&dt.feastInfo&&dt.feastInfo.skip&&dt.feastInfo.bank&&dt.feastInfo.bank.net>=FEAST_MIN? " Recupero degli extra in pausa: hai circa "+fmtK(dt.feastInfo.bank.net)+" kcal in più negli ultimi 7 giorni, ma "+dt.feastInfo.skip+"." : ""} La base conta già una giornata normale (fino a circa ${(BASE_STEPS[+(state.profile||{}).activity]||5000).toLocaleString("it-IT")} passi): qui si aggiungono solo gli allenamenti e i passi oltre quella soglia, non tutte le calorie da attività dell'orologio.</div>`}
     <div class="kh-macros">${mac("Carboidrati",t.c||0,dt.C||0,"var(--carb)")}${mac("Proteine",t.p||0,dt.P||0,"var(--pro)")}${mac("Grassi",t.f||0,dt.F||0,"var(--fat)")}</div>
   </div>`;
   // info nutrizionali
