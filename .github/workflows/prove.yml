@@ -87,7 +87,7 @@ jobs:
           N_GOOD=$(sed -n 's/.*const CACHE="hf-v\([0-9]*\)".*/\1/p' sw.js)
           N=$(( (N_BAD > N_GOOD ? N_BAD : N_GOOD) + 1 ))
           sed -i "s/const CACHE=\"hf-v[0-9]*\"/const CACHE=\"hf-v${N}\"/" sw.js
-          git add -A
+          git add sw.js .github   # solo i file del repository (mai node_modules o prove.log)
           git commit -q -m "Ritorno automatico all'ultima versione buona (${GOOD:0:7}): la versione ${BAD:0:7} non ha passato le prove (cache hf-v${N})"
           git push origin HEAD:main
           gh api -X POST "repos/${GITHUB_REPOSITORY}/pages/builds" >/dev/null || true
