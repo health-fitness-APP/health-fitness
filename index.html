@@ -2569,7 +2569,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.75 (bilancia: la lettura resta aperta finché arrivano anche grasso e muscoli, mentre il peso si vede e si salva subito; prima: bilancia: se grasso e muscoli arrivano incompleti o fuori misura salvo solo il peso e ti dico di ripesarti, la pesata del 26/12 con grasso 2% è stata corretta; prima: corsa contata una volta sola, passo e calorie giusti)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.76 (corse doppie degli ultimi 60 giorni riparate)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -7078,25 +7078,33 @@ function wkNet(gross,min){ const g=Math.round(+gross||0); if(!(g>0)) return null
 function wkPace(w){ if(!(+w.distance>0)) return w.pace||null; const m=w.sec? w.sec/60 : +w.minutes; const p=paceOf(m,+w.distance); if(!p) return w.pace||null;
   const s=x=>{ const q=/^(\d+):(\d+)/.exec(x||""); return q? +q[1]*60+ +q[2] : 0; }; return !w.pace||Math.abs(s(p)-s(w.pace))>5? p : w.pace; }
 /* v5.73: ripara una volta le corse degli ultimi 60 giorni: riga riconosciuta da sola + corsa vera fuse male, doppioni riconosciuti, passo incoerente, calorie dell'orologio contate col riposo */
-async function wkRepair(){ if(localStorage.getItem("hf:wkFix573")==="1"||!hist||!Array.isArray(hist.items)) return; const from=shiftDate(todayISO(),-60), fixed={}, A=activeProg();
-  try{ for(const it of hist.items){ if(!it||!it.date||it.date<from) continue; const upd={}, del=[];
-      if(it.auto&&+it.distance>0){ const D=await store.getDoc("run-"+it.id).catch(()=>null);
-        if(D&&+D.sec>60){ const min=Math.round(D.sec/60), nk=wkNet(D.kcal,min); Object.assign(upd,{minutes:min,sec:Math.round(D.sec),intensity:"Galaxy Watch",src:"watch",avgHr:+D.avgHr||it.avgHr||null,maxHr:+D.maxHr||it.maxHr||null});
-          if(D.km>0.05) upd.distance=Math.round(D.km*100)/100; if(Array.isArray(D.zs)&&D.zs.length===5) upd.zones=D.zs.map(x=>Math.round(+x/6)/10);
-          if(nk) Object.assign(upd,{kcal:nk.kcal,kcalShown:nk.kcalShown,kcalSrc:"orologio (totali − riposo)"}); if(+D.t0) upd.start=clockOf(+D.t0); }
-        del.push("auto","end","steps"); }
-      else if(it.src==="watch"&&!it.kcalShown&&+it.kcal>0){ const D=await store.getDoc("run-"+it.id).catch(()=>null);
-        if(D&&Math.round(+D.kcal||0)===Math.round(+it.kcal)){ const nk=wkNet(D.kcal,it.minutes); if(nk) Object.assign(upd,{kcal:nk.kcal,kcalShown:nk.kcalShown,kcalSrc:"orologio (totali − riposo)"}); } }
-      const p=wkPace({...it,...upd}); if(+it.distance>0&&p!==it.pace) upd.pace=p;
-      if(!Object.keys(upd).length&&!del.length) continue; Object.assign(it,upd); del.forEach(k=>delete it[k]); (fixed[it.date]=fixed[it.date]||[]).push([it.id,upd,del]);
-      try{ const rr=A&&A.pr.runResults; if(rr) for(const k in rr){ const v=rr[k]; if(v&&v.wid===it.id){ Object.assign(v,{km:+it.distance||v.km,minutes:+it.minutes||v.minutes,pace:it.pace||v.pace,avgHr:+it.avgHr||v.avgHr,maxHr:+it.maxHr||v.maxHr,kcal:Math.round(+it.kcalShown||+it.kcal||0)||v.kcal}); fixed._pr=1; } } }catch{} }
-    const gone=[];
-    for(const iso of Object.keys(fixed).filter(k=>k!=="_pr").concat([todayISO(),shiftDate(todayISO(),-1)])){ await aaDayDo(iso,d=>{ let ch=false; const ws=d.workouts||[];
-        for(const [id,upd,del] of (fixed[iso]||[])){ const o=ws.find(x=>x.id===id); if(o){ Object.assign(o,upd); del.forEach(k=>delete o[k]); ch=true; } }
-        const keep=ws.filter(x=>!aaLoser(ws,x)); if(keep.length!==ws.length){ gone.push(...ws.filter(x=>!keep.includes(x)).map(x=>x.id)); d.workouts=keep; ch=true; } return ch; }); delete fixed[iso]; }
+async function wkRepair(){ if(localStorage.getItem("hf:wkFix576")==="1"||!hist||!Array.isArray(hist.items)) return; const A=activeProg(); let prCh=false; const gone=[], fixedIds=new Set();
+  // v5.76: i dati sbagliati stanno nelle pagine dei giorni (day-…), la cronologia di solito è giusta: riparo giorno per giorno
+  const fixW=async o=>{ const upd={}, del=[];
+    if(o.auto&&+o.distance>0){ const D=await store.getDoc("run-"+o.id).catch(()=>null);
+      if(D&&+D.sec>60){ const min=Math.round(D.sec/60), nk=wkNet(D.kcal,min); Object.assign(upd,{name:(D.plan&&D.plan.title)||(/cammin/i.test(o.name||"")?"Corsa":o.name||"Corsa"),minutes:min,sec:Math.round(D.sec),intensity:"Galaxy Watch",src:"watch",avgHr:+D.avgHr||o.avgHr||null,maxHr:+D.maxHr||o.maxHr||null});
+        if(D.km>0.05) upd.distance=Math.round(D.km*100)/100; if(Array.isArray(D.zs)&&D.zs.length===5) upd.zones=D.zs.map(x=>Math.round(+x/6)/10);
+        if(nk) Object.assign(upd,{kcal:nk.kcal,kcalShown:nk.kcalShown,kcalSrc:"orologio (totali − riposo)"}); if(+D.t0) upd.start=clockOf(+D.t0); }
+      del.push("auto","end","steps"); }
+    else if(o.src==="watch"&&!o.kcalShown&&+o.kcal>0){ const D=await store.getDoc("run-"+o.id).catch(()=>null);
+      if(D&&Math.round(+D.kcal||0)===Math.round(+o.kcal)){ const nk=wkNet(D.kcal,o.minutes); if(nk) Object.assign(upd,{kcal:nk.kcal,kcalShown:nk.kcalShown,kcalSrc:"orologio (totali − riposo)"}); }
+      if(D&&+D.sec>60&&!o.sec) upd.sec=Math.round(D.sec); }
+    const p=wkPace({...o,...upd}); if(+(upd.distance||o.distance)>0&&p!==o.pace) upd.pace=p;
+    if(!Object.keys(upd).length&&!del.length) return false; Object.assign(o,upd); del.forEach(k=>delete o[k]); fixedIds.add(o.id); return true; };
+  try{ for(let i=0;i<=60;i++){ const iso=shiftDate(todayISO(),-i);
+      const doc= iso===state.date? state.day : await store.getDoc("day-"+iso).catch(()=>null); if(!doc||!Array.isArray(doc.workouts)||!doc.workouts.length) continue; let ch=false;
+      for(const o of doc.workouts){ if(await fixW(o)) ch=true; }
+      const ws=doc.workouts, keep=ws.filter(x=>!aaLoser(ws,x)); if(keep.length!==ws.length){ gone.push(...ws.filter(x=>!keep.includes(x)).map(x=>x.id)); doc.workouts=keep; ch=true; }
+      for(const o of doc.workouts){ if(!fixedIds.has(o.id)) continue; const h=hist.items.find(x=>x.id===o.id); if(h) Object.assign(h,o,{date:iso}),["auto","end","steps"].forEach(k=>{ if(!(k in o)) delete h[k]; }); else hist.items.push({...o,date:iso}); }
+      if(ch){ if(iso===state.date) saveDay(); else save("day-"+iso,doc); } }
     if(gone.length) hist.items=hist.items.filter(x=>!gone.includes(x.id));
-    save("workoutHistory",hist); if(fixed._pr) saveActive(A);
-    localStorage.setItem("hf:wkFix573","1"); renderAll(); }catch(e){ console.warn("riparazione corse",e); } }
+    // passo coerente anche nella cronologia
+    for(const h of hist.items){ if(h&&+h.distance>0){ const p=wkPace(h); if(p!==h.pace){ h.pace=p; } } }
+    // risultati del programma presi da una riga sbagliata: quelli collegati in automatico li rifà runAutoLink dalla cronologia giusta
+    try{ const rr=A&&A.pr.runResults; if(rr) for(const k in rr){ const v=rr[k]; if(!v||!v.wid) continue; const h=hist.items.find(x=>x.id===v.wid);
+        if(v.auto&&(fixedIds.has(v.wid)||gone.includes(v.wid)||h&&(Math.abs((+h.minutes||0)-(+v.minutes||0))>2||+h.avgHr&&+v.avgHr&&Math.abs(h.avgHr-v.avgHr)>3))){ delete rr[k]; prCh=true; } } }catch{}
+    save("workoutHistory",hist); if(prCh){ saveActive(A); try{ runAutoLink(); }catch{} }
+    localStorage.setItem("hf:wkFix576","1"); renderAll(); }catch(e){ console.warn("riparazione corse",e); } }
 async function saveWatchResult(o){ if(o&&o.kind==="passive"){ try{ await passiveImport(o); }catch(e){ console.warn("misure orologio",e); } return false; } if(o&&o.kind==="pain"){ try{ painFromWatch(o); }catch{} return false; } if(o&&o.sport&&o.sport!=="run"){ try{ await saveWatchSport(o); }catch(e){ console.warn("sport orologio",e); } return false; } if(!o||!(+o.seconds>60)) return false;
   const st=new Date(+o.startedAt||Date.now()), date=st.getFullYear()+"-"+String(st.getMonth()+1).padStart(2,"0")+"-"+String(st.getDate()).padStart(2,"0");
   const hhmm=String(st.getHours()).padStart(2,"0")+":"+String(st.getMinutes()).padStart(2,"0"), min=Math.round(+o.seconds/60), km=+o.km>0.05? Math.round(+o.km*100)/100 : null;
