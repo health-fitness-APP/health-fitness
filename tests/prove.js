@@ -136,6 +136,7 @@ prova('Corsa con km impossibili non entra nei km della settimana', async ({T})=>
   ok(await T('runKmOk({name:"Corsa",distance:10,minutes:50})')===10,'corsa normale scartata');
 });
 
+prova('Prova finta che deve fallire (verifica del ritorno automatico)', async()=>{ ok(false,'fallita apposta'); });
 /* ============ 4. VERSIONE (il telefono vede l'aggiornamento solo se salgono) ============ */
 function verOf(html){ const m=/id="verLine">HealthFit · versione (\d+)\.(\d+)/.exec(html); return m? +m[1]*1000+ +m[2] : null; }
 function cacheOf(sw){ const m=/const CACHE="hf-v(\d+)"/.exec(sw); return m? +m[1] : null; }
