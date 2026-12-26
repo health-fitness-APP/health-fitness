@@ -83,8 +83,8 @@ main>*{min-width:0;max-width:100%}
 .astat{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:14px}
 .astat>div{border:1.5px solid var(--line);border-radius:18px;padding:12px 6px;text-align:center;min-width:0}
 .astat .l{font-size:.86rem;font-weight:600}
-.astat .v{overflow-wrap:anywhere;font-family:"Bricolage Grotesque",sans-serif;font-size:1.7rem;font-weight:700;margin-top:10px;line-height:1}
-.astat .v small{font-size:.8rem;font-weight:500;color:var(--muted);margin-left:3px;font-family:"Instrument Sans",sans-serif}
+.astat .v{overflow-wrap:anywhere;font-family:"Bricolage Grotesque",sans-serif;font-size:clamp(1.25rem,6.6vw,1.7rem);font-weight:700;margin-top:10px;line-height:1}
+.astat .v small{white-space:nowrap;display:inline-block;font-size:.8rem;font-weight:500;color:var(--muted);margin-left:3px;font-family:"Instrument Sans",sans-serif}
 .astat .g{color:var(--muted);font-size:.86rem;border-top:1px solid var(--line);margin-top:10px;padding-top:8px}
 .dots{display:flex;align-items:baseline;gap:8px;margin-top:14px;color:var(--muted)}
 .dots i{flex:1;border-bottom:2px dotted var(--line);transform:translateY(-4px)}
@@ -1577,7 +1577,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
     </div>
     <div class="dots"><span>Calorie bruciate totali</span><i></i><b id="aTot">–</b></div>
     <div class="dots"><span>Distanza durante l'attività</span><i></i><b id="aDist">–</b></div>
-    <p class="note" id="aSrc" style="margin-top:12px"></p>
+    <p class="note" id="aSplit" style="margin-top:12px" hidden></p><p class="note" id="aSrc" style="margin-top:12px"></p>
   </section>
   <button class="card raceRow" id="csRow" type="button"><span class="mi">📈</span><span class="mt"><b>Statistiche corsa</b><span class="ms" id="csRowSub">Record, forma, zone cardio, scarpe e recupero</span></span><span class="chev">›</span></button>
   <button class="card raceRow" id="skiRow" type="button"><span class="mi">⛷️</span><span class="mt"><b>Giornata sugli sci</b><span class="ms" id="skiRowSub">Registrala dal telefono in tasca, senza orologio</span></span><span class="chev">›</span></button>
@@ -2569,7 +2569,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.76 (corse doppie degli ultimi 60 giorni riparate)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.77 (calorie da attività spiegate, corse doppie riparate)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -14356,7 +14356,7 @@ function actMetrics(iso,d){
     // allenamenti con passi ma senza km (camminate riconosciute in automatico): i km vengono dai loro passi
     let sKm=0; w.forEach(x=>{ if(+x.steps>0&&!(+x.distance>0)) sKm+=+x.steps*h*(/cors|run|marat|jog|trail/.test(String(x.name||"").toLowerCase())?0.65:0.415)/100000*f; });
     const extra=Math.max(0,+a.steps-ws), xKm=extra*h*0.415/100000*f;
-    return { steps:Math.max(+a.steps,Math.round(est)), stepsEst:false, min:Math.round(wMin+extra/110), kcal:Math.round(wKcal+xKm*wt*0.5), total:null, km:Math.round((wKm+sKm+xKm)*100)/100, imported:true, calc:true }; }
+    return { steps:Math.max(+a.steps,Math.round(est)), stepsEst:false, min:Math.round(wMin+extra/110), kcal:Math.round(wKcal+xKm*wt*0.5), wk:Math.round(wKcal), xk:Math.round(xKm*wt*0.5), total:null, km:Math.round((wKm+sKm+xKm)*100)/100, imported:true, calc:true }; }
   return { steps: hasImp? Math.max(+a.steps,Math.round(est)) : (est? Math.round(est) : null), stepsEst: !hasImp&&est>0, min: Math.max(wMin, a&&+a.activeMin||0), kcal: Math.max(wKcal, a&&+a.activeKcal||0),
     total: a&&+a.totalKcal||null, km: Math.max(wKm, a&&+a.distanceKm||0), imported: !!a };
 }
@@ -14391,6 +14391,11 @@ function renderActivity(){
   const asrc=(state.day&&state.day.activity)||{};
   $("aSrc").textContent= m.imported&&asrc.src==="health"? `Dati da ${asrc.via&&asrc.via!=="?"? asrc.via : "Samsung Health"} (Health Connect), aggiornati alle ${new Date(asrc.at||Date.now()).toLocaleTimeString("it-IT",{hour:"2-digit",minute:"2-digit"})}. Samsung Health passa i dati a Health Connect con un po' di ritardo: se in Samsung Health vedi numeri più alti, aprilo un momento e poi torna qui. Le calorie totali sono il metabolismo a riposo di tutta la giornata più le calorie da attività (in Samsung Health il riposo si conta solo fino all'ora attuale, quindi durante il giorno il suo totale è più basso).`+(asrc.distVia&&asrc.via&&asrc.distVia!==asrc.via? (asrc.distVia==="stima"? ` La distanza è stimata dai passi (Samsung Health non la condivide)${(+localStorage.getItem("hf:strideN")||0)? ", calibrata sui tuoi screenshot" : ": carica una volta lo screenshot di Samsung Health per renderla precisa"}.` : ` La distanza arriva ${asrc.distVia==="?"? "da un'altra fonte" : asrc.distVia==="il telefono"? "dal telefono" : "da "+asrc.distVia} perché ${asrc.via} non la condivide con Health Connect.`) : "") : m.imported&&(asrc.src==="phone"||asrc.src==="watch")? `Passi dal ${asrc.src==="watch"?"tuo orologio (HealthFit)":"telefono (contapassi di HealthFit)"}, aggiornati alle ${new Date(asrc.at||Date.now()).toLocaleTimeString("it-IT",{hour:"2-digit",minute:"2-digit"})}. Minuti, calorie e km da attività sono gli allenamenti registrati più i passi del resto della giornata (calcolati dal tuo peso e dalla tua altezza). Il totale è il metabolismo a riposo di tutta la giornata più le calorie da attività.` : m.imported? "Dati importati dallo screenshot, uniti agli allenamenti registrati." : m.stepsEst? "Passi stimati da corsa e camminata registrate (non contano quelli del resto della giornata). Per i passi esatti carica uno screenshot qui sotto." : "Valori dagli allenamenti registrati. Per passi e attività di tutta la giornata carica uno screenshot qui sotto.";
   if(m.stepsEst) $("aSteps").textContent="~"+$("aSteps").textContent;
+  /* v5.76: scomposizione delle calorie da attività (Daniele: «tra corsa e consumo cambiano già le kcal»): allenamenti al netto del riposo + altri passi */
+  { const sp=$("aSplit"), ws0=state.day.workouts||[], gross=ws0.reduce((x,y)=>x+(+y.kcalShown||+y.kcal||0),0), net=ws0.reduce((x,y)=>x+(+y.kcal||0),0), k=n=>r(n).toLocaleString("it-IT");
+    if(sp&&ws0.length&&(m.wk!=null||gross>net)){ const parts=[`allenamenti ${k(m.wk!=null?m.wk:net)} kcal`+(gross>net? ` (le ${k(gross)} che vedi sull'allenamento meno ${k(gross-net)} che bruceresti comunque stando fermo: quelle sono già nel metabolismo a riposo)` : "")];
+      if(m.xk) parts.push(`altri passi della giornata ${k(m.xk)} kcal`);
+      sp.textContent=`Calorie da attività ${k(m.kcal)} = `+parts.join(" + ")+"."; sp.hidden=false; } else if(sp) sp.hidden=true; }
   const ul=$("aWorkouts"); ul.innerHTML="";
   const ws=[...(state.day.workouts||[])].sort((a,b)=>(b.start||"")<(a.start||"")?-1:1);
   if(!ws.length) ul.appendChild(el("li","note","Nessun allenamento registrato in questo giorno."));
