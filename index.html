@@ -2582,7 +2582,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.89 (le righe di «Adesso» con la freccia aprono sempre qualcosa)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.90 (l’ora del risveglio arriva dalla sveglia del telefono)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -12802,20 +12802,36 @@ function renderSuppCard(){ const card=$("suppCard"); if(!card) return; try{ supp
     const t=el("span"); t.textContent=`${x.name}${x.dose? " · "+x.dose : ""} · ${(W[x.when]||"").toLowerCase()}`; lab.append(cb,t); card.appendChild(lab); }); }
 /* ===== stasera a letto: ora consigliata in base all'allenamento di domani ===== */
 function wakeTime(){ try{ return localStorage.getItem("hf:wake")||"07:00"; }catch{ return "07:00"; } }
+/* v5.90 + APK: la sveglia impostata nell'app Orologio del telefono (AlarmManager.getNextAlarmClock, nessun permesso) */
+function alarmCache(){ try{ return JSON.parse(localStorage.getItem("hf:alarmNext")||"null"); }catch{ return null; } }
+function alarmRomeHM(at){ const o={}; new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Rome",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hour12:false}).formatToParts(new Date(at)).forEach(x=>o[x.type]=x.value);
+  return {iso:`${o.year}-${o.month}-${o.day}`,hm:`${String(+o.hour%24).padStart(2,"0")}:${o.minute}`}; }
+/* sveglia del telefono valida per la mattina dopo «day»: tra adesso e 30 ore, entro le 12, giorno dopo (o oggi se è già passata la mezzanotte) */
+function phoneAlarmFor(day){ const c=alarmCache(); if(!c||!c.at) return null; const now=Date.now(); if(c.at<=now||c.at-now>30*3600e3) return null;
+  if(c.read&&now-c.read>36*3600e3) return null;
+  try{ const a=alarmRomeHM(c.at), d=day||todayISO(); if(+a.hm.slice(0,2)>=12) return null; if(a.iso===shiftDate(d,1)||a.iso===d) return a.hm; }catch{} return null; }
+let alarmBusy=false;
+async function alarmRefresh(){ const P=RTN(); if(!P||typeof P.nextAlarm!=="function"||alarmBusy) return; alarmBusy=true;
+  try{ const r=await P.nextAlarm(), at=+(r&&r.at)||0, old=alarmCache(); localStorage.setItem("hf:alarmNext",JSON.stringify({at,read:Date.now()}));
+    if(!old||old.at!==at){ try{ renderNightCard(); }catch{} try{ renderNowCard(); }catch{} try{ notifSchedule&&notifSchedule(); }catch{} } }catch{} alarmBusy=false; }
+document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible") setTimeout(()=>{ try{ alarmRefresh(); }catch{} },600); });
+setTimeout(()=>{ try{ alarmRefresh(); }catch{} },2500); setInterval(()=>{ try{ if(document.visibilityState==="visible") alarmRefresh(); }catch{} },15*60000);
 function nightPlan(day){ const today=day||todayISO(), nx=shiftDate(today,1); let pl=null; try{ pl=dayPlanFor(new Date(nx+"T12:00:00").getDay(),nx); }catch{}
   const hm=String(pl&&pl.when||"").match(/(\d{1,2})[:.](\d{2})/), st= hm? +hm[1]*60+ +hm[2] : null;
-  let wake=wakeTime().split(":").map(Number), wk=wake[0]*60+(wake[1]||0), why="";
-  if(st!=null&&st<=10*60){ const need=st-60; if(need<wk){ wk=need; why=` (domani ${pl.label.toLowerCase()} alle ${hm[1]}:${hm[2]}: sveglia un'ora prima)`; } }
+  const al=phoneAlarmFor(today), src= al? "alarm" : "usual";
+  let wake=(al||wakeTime()).split(":").map(Number), wk=wake[0]*60+(wake[1]||0), why="";
+  if(st!=null&&st<=10*60){ const need=st-60; if(need<wk){ why= al? ` (domani ${pl.label.toLowerCase()} alle ${hm[1]}:${hm[2]}: la sveglia del telefono è alle ${al}, anticipala di ${wk-need} minuti)` : ` (domani ${pl.label.toLowerCase()} alle ${hm[1]}:${hm[2]}: sveglia un'ora prima)`; wk=need; } }
   const big= pl&&(pl.key||/lungo|gara/i.test(pl.label)), hours= big? 8.5 : pl&&pl.kind!=="rest"? 8 : 7.5;
   let bed=wk-hours*60-15; bed=(bed+1440)%1440; const f=m=>String(Math.floor(m/60)).padStart(2,"0")+":"+String(Math.round(m%60)).padStart(2,"0");
-  return {bed:f(bed),wake:f(wk),hours,why,pl,big}; }
+  return {bed:f(bed),wake:f(wk),hours,why,pl,big,src,alarm:al}; }
 function nightText(){ try{ const n=nightPlan(); return `SONNO STANOTTE: a letto entro le ${n.bed} per dormire circa ${String(n.hours).replace(".",",")} ore, sveglia alle ${n.wake}${n.why}.`; }catch{ return ""; } }
 function renderNightCard(){ const card=$("nightCard"); if(!card) return; const h=+romeNow().time.slice(0,2); let seen=""; try{ seen=localStorage.getItem("hf:nightSeen")||""; }catch{}
   const show= view==="diario"&&state.date===todayISO()&&(h>=17&&seen!==todayISO()||window.__nightForce===todayISO()); card.hidden=!show; if(!show) return; const n=nightPlan(); card.innerHTML="";
   const hd=el("div","meal-head"); hd.appendChild(el("h2",null,"🌙 Stasera")); const x0=el("button","link","Chiudi"); x0.type="button"; x0.onclick=()=>{ try{ localStorage.setItem("hf:nightSeen",todayISO()); }catch{} card.hidden=true; }; hd.appendChild(x0); card.appendChild(hd);
   card.appendChild(el("p",null,`A letto entro le ${n.bed}: così dormi circa ${String(n.hours).replace(".",",")} ore e ti svegli alle ${n.wake}${n.why}.`));
+  if(n.alarm) card.appendChild(el("p","note",`⏰ Ora presa dalla sveglia impostata sul telefono (${n.alarm}). Se la cambi, qui si aggiorna da sola.`));
   card.appendChild(el("p","note", n.big? "Domani c'è un allenamento importante: cena con carboidrati, niente alcol, schermi spenti mezz'ora prima." : n.pl&&n.pl.kind!=="rest"? "Domani ti alleni: dormire bene vale quanto l'allenamento." : "Domani è riposo: buona occasione per recuperare sonno."));
-  const row=el("label","note"); row.style.cssText="display:flex;gap:8px;align-items:center"; row.appendChild(document.createTextNode("Di solito mi sveglio alle")); const i=document.createElement("input"); i.type="time"; i.className="field"; i.style.width="110px"; i.value=wakeTime(); i.onchange=()=>{ try{ localStorage.setItem("hf:wake",i.value||"07:00"); }catch{} renderNightCard(); }; row.appendChild(i); card.appendChild(row); }
+  const row=el("label","note"); row.style.cssText="display:flex;gap:8px;align-items:center"; row.appendChild(document.createTextNode(n.alarm? "Senza sveglia di solito mi sveglio alle" : "Di solito mi sveglio alle")); const i=document.createElement("input"); i.type="time"; i.className="field"; i.style.width="110px"; i.value=wakeTime(); i.onchange=()=>{ try{ localStorage.setItem("hf:wake",i.value||"07:00"); }catch{} renderNightCard(); }; row.appendChild(i); card.appendChild(row); }
 /* ===== settimana di scarico: ogni 4-6 settimane, se i segnali lo dicono ===== */
 function deloadGet(){ try{ return JSON.parse(localStorage.getItem("hf:deload")||"{}")||{}; }catch{ return {}; } }
 function deloadOn(iso){ const d=deloadGet(); return !!d.week&&d.week===mondayOf(iso||todayISO()); }
@@ -15259,7 +15275,7 @@ function nowEvents(){ const iso=todayISO(), wd=new Date(iso+"T12:00:00").getDay(
       E.push({h,end:h+2.5,ic:run?"🏃":"🏋️",done,t:(hm? nowHM(h)+" " : "")+(pl.label||"Allenamento"),s: run? "Avvialo dal telefono: l'orologio ti guida su ritmo e battito." : "Apri la seduta: pesi e serie sono già pronti.",
         act:[[run?"Apri la corsa":"Apri la seduta",()=>go("allenamento")]]}); } }catch{}
   // a letto
-  try{ const n=nightPlan(); const [bh,bm]=String(n.bed).split(":"); let h=+bh+(+bm)/60; if(h<12) h+=24; E.push({h:Math.max(21,h-1),end:h+1,ic:"🌙",t:"A letto entro le "+n.bed,s:"Ti svegli alle "+n.wake+(n.pl&&n.pl.kind&&n.pl.kind!=="rest"? ": domani ti alleni." : ": domani riposo."),
+  try{ const n=nightPlan(); const [bh,bm]=String(n.bed).split(":"); let h=+bh+(+bm)/60; if(h<12) h+=24; E.push({h:Math.max(21,h-1),end:h+1,ic:"🌙",t:"A letto entro le "+n.bed,s:"Ti svegli alle "+n.wake+(n.alarm&&!n.why? " (sveglia del telefono)" : "")+(n.pl&&n.pl.kind&&n.pl.kind!=="rest"? ": domani ti alleni." : ": domani riposo."),
     // v5.89: la riga apre «Stasera» (consigli per la notte e l'ora della sveglia da cambiare)
     act:[["Apri «Stasera»",()=>{ window.__nightForce=todayISO(); try{ localStorage.removeItem("hf:nightSeen"); }catch{} renderNightCard(); setTimeout(()=>{ const c=$("nightCard"); if(c){ c.classList.remove("folded"); c.scrollIntoView({behavior:"smooth",block:"start"}); } },120); }]]}); }catch{}
   return E.sort((a,b)=>a.h-b.h); }

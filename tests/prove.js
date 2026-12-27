@@ -327,6 +327,14 @@ prova('Adesso: ogni riga con la freccia apre qualcosa (Daniele 27/12: «A letto 
   await T('nowEvents().find(e=>/A letto/.test(e.t)).act[0][1](); 1'); await new Promise(r=>setTimeout(r,300));
   ok(await T('!$("nightCard").hidden'),'toccando «A letto entro le…» non si apre «Stasera»');
 });
+prova('Sveglia del telefono: l\'ora del risveglio si prende dalla sveglia impostata (Daniele 27/12)', async ({T})=>{
+  const r=await T(`(()=>{ const nx=shiftDate(todayISO(),1); let at=0; for(let h=-3;h<=1;h++){ const x=Date.parse(nx+"T05:40:00Z")+h*3600e3, a=alarmRomeHM(x); if(a.iso===nx&&a.hm==="05:40"){ at=x; break; } }
+    localStorage.setItem("hf:alarmNext",JSON.stringify({at,read:Date.now()})); const n=nightPlan(); const ok1=at>Date.now()? n.alarm==="05:40"&&(n.wake==="05:40"||!!n.why) : true;
+    localStorage.setItem("hf:alarmNext",JSON.stringify({at:at+9*3600e3,read:Date.now()})); const n2=nightPlan();
+    localStorage.removeItem("hf:alarmNext"); const n3=nightPlan(); return {ok1,a2:n2.alarm,a3:n3.alarm,w3:n3.wake,txt:JSON.stringify([n,n2,n3])}; })()`);
+  ok(r.ok1,'la sveglia delle 05:40 non viene usata: '+r.txt); ok(r.a2==null,'una sveglia del pomeriggio viene presa come risveglio'); ok(r.a3==null&&/^\d\d:\d\d$/.test(r.w3),'senza sveglia l\'ora solita non funziona: '+r.w3);
+  ok(!/undefined|NaN/.test(r.txt),'testo rotto');
+});
 function verOf(html){ const m=/id="verLine">HealthFit · versione (\d+)\.(\d+)/.exec(html); return m? +m[1]*1000+ +m[2] : null; }
 function cacheOf(sw){ const m=/const CACHE="hf-v(\d+)"/.exec(sw); return m? +m[1] : null; }
 function provaVersione(base){
