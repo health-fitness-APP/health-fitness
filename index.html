@@ -1436,6 +1436,8 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
   <section class="card" id="waterCard" hidden></section>
   <section class="card" id="monthCard" hidden></section>
   <section class="card" id="raceDayCard" hidden></section>
+  <section class="card" id="raceWeekCard" hidden></section>
+  <section class="card" id="bloodCard" hidden></section>
   <section class="card" id="chalCard" hidden></section>
   <section class="card" id="fuelCard" hidden></section>
   <section class="card" id="weekCard" hidden></section>
@@ -2043,6 +2045,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
     <h2>La tua composizione corporea</h2>
     <div id="bComp"></div>
   </section>
+  <section class="card" id="muscGainCard" hidden></section>
   <section class="card" id="bCircCard" hidden>
     <h2>Misure del corpo</h2>
     <p class="sub" id="bMapSub" style="margin:2px 0 0">Tocca una misura per vederne l'andamento.</p>
@@ -2573,7 +2576,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.81 (tempo maratona realistico, sudore, carboidrati all'ora, battito, meteo, serie per muscolo, record, fabbisogno vero, mezza di Copenaghen)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.82 (montagna nel programma, km a ritmo gara, piano di gara, esercizi fermi, muscolo verso l'obiettivo, esami del sangue, tempo previsto all'arrivo sull'orologio)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -3653,7 +3656,7 @@ function dayPlanFor(wd,iso){ const ov=ovrGet(iso);
   if(ov){ if(ov.wd!=null){ const p0=dayPlanForW(ov.wd); return {...p0, label:p0.label+" (spostato da "+dayTxt(ov.from)+")", moved:true}; }
     if(ov.sport&&ov.rest) return ovrSportPlan(ov);
     if(ov.sport&&ov.keep){ const p0=dayPlanForW(wd), s0=ovrSportPlan(ov); if(!p0||p0.kind==="rest") return s0; return {...p0, label:p0.label+" + "+s0.label, minutes:(p0.minutes||0)+s0.minutes, kcal:(p0.kcal||0)+s0.kcal, leg:Math.max(p0.leg||0,s0.leg), double:true, sportOvr:ov.sport}; }
-    if(ov.rest) return {kind:"rest",label:"riposo (deciso con il coach, solo per questo giorno)",minutes:0,kcal:0,when:"",ovr:true}; }
+    if(ov.rest) return {kind:"rest",label:ov.label||"riposo (deciso con il coach, solo per questo giorno)",minutes:0,kcal:0,when:"",ovr:true,...(ov.away?{away:true}:{})}; }
   return dayPlanForW(wd); }
 function dayPlanForW(wd){ const p1=dayPlanFor1(wd,false); let pr=null; try{ const a=activeProg(); pr=a&&a.pr; }catch{}
   const xi=pr&&pr.extraMap? pr.extraMap[wd] : null; if(xi==null||!pr.days[xi]) return p1; const p2=dayPlanFor1(wd,true);
@@ -6456,6 +6459,7 @@ function renderPred(){ const box=$("csPred"); if(!box) return; box.innerHTML="";
   box.innerHTML=`<div class="cs-pred">${D.map(([n,k])=>{ const t=predictSec(V.v,k), o=old&&old!==V.v? predictSec(old,k) : null; return `<div><span>${n}</span><b class="num">${hms2(t)}</b><small>${paceTxt(t/k)}/km${o? ` · ${t<o?"−":"+"}${hms2(Math.abs(o-t))}` : ""}</small></div>`; }).join("")}</div>`;
   box.appendChild(el("p","note",`Stima dal tuo livello attuale (VDOT ${fmt(V.v)}), calcolata da: ${V.src}.${old&&old!==V.v? ` Le differenze sono rispetto a ${ks.length>=9? "8 settimane fa" : "quando ho iniziato a seguirle"}.` : ""} Vale se sei preparato per quella distanza: per mezza e maratona servono i lunghi.`));
   try{ const th=tandaHTML(); if(th){ const q=el("p","note"); q.innerHTML=th; box.appendChild(q); } }catch(e){ console.warn("tanda",e); }
+  try{ const rh=rpHTML(); if(rh){ const q=el("p","note"); q.innerHTML=rh; box.appendChild(q); } }catch(e){ console.warn("ritmo gara",e); }
   try{ const g=race&&race.goal; if(g&&g.date>=todayISO()&&g.km){ const t=predictSec(V.v,g.km), tg=tSec(g.target,g.km); const p0=el("p","note"); p0.style.fontWeight="600";
       p0.textContent=`La tua gara (${g.name||raceLabel(g.km)}): oggi la chiuderesti in circa ${hms2(t)}`+(tg? ` · obiettivo ${hms2(tg)}: ${t<=tg? "ci sei 👍" : "mancano "+hms2(t-tg)}` : "")+"."; box.appendChild(p0); } }catch{} }
 function thrPlan(){ return {title:THR_TITLE,runType:THR_TITLE,km:0,pace:"",desc:"20 minuti al massimo che riesci a tenere in modo costante",
@@ -6602,7 +6606,7 @@ function gymBest(excl){ const B={}; (tlog.sessions||[]).forEach(s=>{ if(excl&&s.
 function gymPRs(sess){ try{ const old=gymBest(sess.id), out=[]; (sess.exercises||[]).forEach(e=>{ const k=String(e.name||"").trim().toLowerCase(), o=old[k]; if(!o) return;
     const best=Math.max(0,...(e.sets||[]).filter(z=>!z.vest&&+z.reps<=15).map(z=>e1rm(+z.kg||0,+z.reps||0))); if(best>o.v*1.005) out.push({name:e.name,v:best,old:o.v}); }); return out; }catch{ return []; } }
 function renderGymPRCard(){ const card=$("gymPRCard"); if(!card) return; const B=Object.values(gymBest()).sort((a,b)=>b.v-a.v); card.hidden=!B.length; if(!B.length) return;
-  card.innerHTML=`<h2>🏅 I tuoi record in palestra</h2><p class="sub">Massimale stimato (quanto alzeresti per una ripetizione) dalla serie migliore di ogni esercizio.</p>`+
+  card.innerHTML=`<h2>🏅 I tuoi record in palestra</h2><p class="sub">Massimale stimato (quanto alzeresti per una ripetizione) dalla serie migliore di ogni esercizio.</p>`+(()=>{ try{ return stallHTML(); }catch{ return ""; } })()+
     B.slice(0,12).map(b=>`<div class="cs-pr"><span></span><b>${fmt(Math.round(b.v))} kg</b><small>${fmt(b.kg)} kg × ${b.reps} · ${new Date(b.date+"T12:00:00").toLocaleDateString("it-IT",{day:"numeric",month:"short"})}</small></div>`).join("");
   card.querySelectorAll(".cs-pr>span").forEach((s,i)=>{ s.textContent=B[i].name; }); }
 /* ---- 9. fabbisogno vero: cibo segnato e andamento del peso nelle ultime 4 settimane ---- */
@@ -6651,7 +6655,7 @@ function mornText(){ const m=mornGet(todayISO()); if(!m) return ""; const S=["",
 function nfText(){ const R=[]; try{ const t=tandaPred(); if(t) R.push(`MARATONA REALISTICA dai km veri (Tanda): ${hms2(t.sec)} (${nfPace(t.pm)}/km), media ${Math.round(t.K)} km/settimana nelle ultime 8 settimane a ${nfPace(t.P)}/km.`); }catch{}
   try{ const s=sweatRate(null); if(s) R.push(`SUDORE MISURATO: circa ${s.mlh} ml/ora (${s.n} prove); in gara bere circa il 60% e sodio 300-600 mg/ora oltre le 2 ore.`); }catch{}
   try{ const g=gutText(); if(g) R.push("CARBOIDRATI DURANTE I LUNGHI: "+g); }catch{}
-  [driftText,muscleText,tdeeText,mornText].forEach(f=>{ try{ const t=f(); if(t) R.push(t); }catch{} });
+  [driftText,muscleText,tdeeText,mornText,nfText2].forEach(f=>{ try{ const t=f(); if(t) R.push(t); }catch{} });
   try{ const r=raceFreshness(); if(r) R.push(`FRESCHEZZA PREVISTA ALLA GARA (${r.name}, tra ${r.days} giorni): ${Math.round(r.tsb)} (giusta tra +5 e +25).`); }catch{}
   return R.join(" "); }
 /* ---- mezza di Copenaghen (11/4/2027, 4:45 al km) come gara di primavera: piano da preparare con un tocco ---- */
@@ -6680,6 +6684,85 @@ function cphText(){ const p=state.profile||{}; const R=[];
   if(p.halfGoal) R.push("REGOLA DI DANIELE: IL FISICO NON SI TRASCURA MAI, nemmeno nei blocchi per la mezza, per Molveno e per la maratona: palestra sempre almeno 2 sedute a settimana (3 quando il carico lo permette), parte alta in ipertrofia con priorità petto, spalle e braccia, gambe 2-3 serie pesanti; proteine circa 2 g/kg, mai surplus. Nelle settimane dure di corsa si toglie volume alle gambe in palestra, non alla parte alta.");
   if(p.away&&todayISO()<=p.away.to) R.push(`DAL 31/12/2026 AL 06/01/2027 È IN MONTAGNA: niente palestra né corse programmate; può sciare (conta come allenamento delle gambe). Al rientro ripartire con 2-3 giorni facili.`);
   return R.join(" "); }
+
+/* ===== v5.82: altre 7 migliorie per gli obiettivi (27/12/2026, richiesta di Daniele: «aggiungi tutto») =====
+   montagna 31/12-6/1 nel programma e ripresa graduale · km a ritmo gara · piano di gara km per km, meteo della gara, giorno del viaggio
+   esercizi fermi in palestra · muscolo guadagnato verso l'obiettivo · promemoria esami del sangue · (orologio: tempo previsto all'arrivo) */
+const AWAY_DEF={from:"2026-12-31",to:"2027-01-06",ski:1};
+function awaySeed(p){ if(!p||p.awaySeed1||!hfMine(p)) return; try{ const a=p.away||AWAY_DEF; p.away=a; let n=0;
+    for(let d=a.from; d<=a.to; d=shiftDate(d,1)){ if(d<todayISO()||dayOvr[d]) continue; dayOvr[d]={rest:true,away:1,note:"In montagna",label:"in montagna: niente scheda, sci se vuoi (registralo con l'orologio o il telefono)"}; n++; }
+    if(n) save("dayOvr",dayOvr); p.awaySeed1=1; save("profile",p); }catch(e){ console.warn("montagna",e); } }
+/* i 2 giorni dopo il rientro sono «giornata leggera»: corse facili e più corte, palestra con una serie in meno */
+function backFromAway(iso){ const a=(state.profile||{}).away; if(!a||!a.to) return 0; iso=iso||todayISO(); const d1=shiftDate(a.to,1), d2=shiftDate(a.to,2); return iso===d1? 1 : iso===d2? 2 : 0; }
+/* ---- km a ritmo gara (±8 s dal ritmo obiettivo), dai punti della corsa, a tratti di almeno 200 m ---- */
+function goalPace(){ try{ const g=race&&race.goal; if(g&&g.date>=todayISO()&&+g.km){ const t=tSec(g.target,g.km)||+g.pred; if(t>0) return {p:t/g.km,g}; } }catch{} return null; }
+function rpMeters(P,tp){ if(!P||P.length<10||!(tp>0)) return 0; let m=0, i0=0;
+  for(let i=1;i<P.length;i++){ const dm=P[i].m-P[i0].m; if(dm<200) continue; const dt=P[i].t-P[i0].t, pace= dt/dm*1000; if(Math.abs(pace-tp)<=8) m+=dm; i0=i; }
+  return Math.round(m); }
+function rpWeek(fromIso,toIso){ return Math.round(((runEvals&&runEvals.list)||[]).filter(E=>E.d>=fromIso&&(!toIso||E.d<=toIso)&&+E.rp>0).reduce((a,E)=>a+(+E.rp),0)*10)/10; }
+function rpBlockFrom(g){ return shiftDate(g.date,-84); }
+function rpHTML(){ const G=goalPace(); if(!G) return ""; const g=G.g, mon=mondayOf(todayISO()), wk=rpWeek(mon), from=rpBlockFrom(g), tot=rpWeek(from>todayISO()? todayISO() : from), half=+g.km<30;
+  const want= half? [40,60] : [60,90], inBlock= todayISO()>=from;
+  return `<b>Km a ritmo gara (${nfPace(G.p)}/km, ±8 s)</b>: questa settimana ${fmt(wk)} km`+(inBlock? `, dall'inizio del blocco (${dateLong(from)}) ${fmt(tot)} km. Prima della gara ne servono in tutto circa ${want[0]}-${want[1]}.` : `. Il blocco per la gara inizia il ${dateLong(from)}: da lì contano i km a ritmo gara (in tutto circa ${want[0]}-${want[1]}).`)+" Li conto dalle corse del piano registrate con l'orologio o il telefono."; }
+function rpText(){ const G=goalPace(); if(!G) return ""; return `KM A RITMO GARA (${nfPace(G.p)}/km ±8 s): questa settimana ${fmt(rpWeek(mondayOf(todayISO())))} km, dall'inizio del blocco ${fmt(rpWeek(rpBlockFrom(G.g)))} km (servono in tutto ${+G.g.km<30? "40-60" : "60-90"} prima della gara).`; }
+/* ---- piano di gara km per km ---- */
+function raceSplits(g){ const t=tSec(g.target,g.km)||+g.pred; if(!(t>0)||!(+g.km>3)) return null; const km=+g.km, p=t/km, fast=Math.min(3,Math.max(0,(km-3)>0? 3 : 0));
+  const first=Math.min(3,km*0.15), late= km>=15? 3 : 1, mid=km-first-late, pMid=(t-first*(p+5)-late*(p-fast))/mid;
+  const at=k=>{ if(k<=first) return k*(p+5); if(k<=first+mid) return first*(p+5)+(k-first)*pMid; return first*(p+5)+mid*pMid+(k-first-mid)*(p-fast); };
+  const marks=[5,10,15,20,25,30,35,40].filter(k=>k<km).map(k=>[k+" km",at(k)]); marks.push([km>=40&&km<=42.5? "Arrivo (42,2 km)" : km>=20&&km<=21.5? "Arrivo (21,1 km)" : `Arrivo (${fmt(km)} km)`,t]);
+  return {p,first,pFirst:p+5,pMid,late,pLate:p-fast,marks,t}; }
+function splitsLines(g){ const S=raceSplits(g); if(!S) return []; return [["🎯",`Come correrla: primi ${fmt(S.first)} km a ${nfPace(S.pFirst)}/km (5 secondi più piano), poi ${nfPace(S.pMid)}/km; negli ultimi ${S.late} km, se stai bene, ${nfPace(S.pLate)}/km. L'orologio ti dice a ogni km il tempo previsto all'arrivo.`],
+  ["⏱",`Passaggi: ${S.marks.map(m=>m[0]+" "+hms2(m[1])).join(" · ")}.`],
+  ["📍",`Il GPS in gara segna di solito qualche centinaio di metri in più: alla fine vedrai circa ${fmt(Math.round(g.km*1.007*10)/10)} km. Guarda i cartelli dei km e il tempo previsto, non solo il ritmo.`]]; }
+/* ---- meteo del giorno della gara (Open-Meteo, fino a 16 giorni prima) ---- */
+const RACE_LOC={"2027-04-11":{la:55.68,lo:12.57,name:"Copenaghen"}};
+let rwx=null;
+async function raceWx(g){ const L=g.loc||RACE_LOC[g.date]; if(!L||!navigator.onLine) return null; const d=Math.round((new Date(g.date+"T12:00:00")-new Date(todayISO()+"T12:00:00"))/864e5); if(d<0||d>15) return null;
+  const k=g.date+"|"+todayISO(); if(rwx&&rwx.k===k) return rwx; try{ const c=JSON.parse(localStorage.getItem("hf:raceWx")||"null"); if(c&&c.k===k){ rwx=c; return c; } }catch{}
+  try{ const j=await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${L.la}&longitude=${L.lo}&daily=temperature_2m_min,temperature_2m_max,precipitation_probability_max,wind_speed_10m_max&start_date=${g.date}&end_date=${g.date}&timezone=auto`)).json(), D=j&&j.daily;
+    if(!D||!D.time||!D.time.length) return null; rwx={k,name:L.name,min:+D.temperature_2m_min[0],max:+D.temperature_2m_max[0],rain:+D.precipitation_probability_max[0]||0,wind:+D.wind_speed_10m_max[0]||0}; try{ localStorage.setItem("hf:raceWx",JSON.stringify(rwx)); }catch{} return rwx; }catch(e){ console.warn("meteo gara",e); return null; } }
+function raceWxLine(){ if(!rwx) return null; const x=rwx; return ["🌦",`Previsioni per il giorno della gara a ${x.name}: ${fmt(x.min)}-${fmt(x.max)} °C, pioggia ${Math.round(x.rain)}%, vento fino a ${Math.round(x.wind)} km/h. `+(x.max>=18? "Fa caldo per correre forte: parti 5 secondi più piano e bevi a ogni ristoro." : x.min<=5? "Fa freddo: maglia a maniche lunghe da buttare alla partenza, guanti leggeri." : "Condizioni buone: maglia corta, magari una maglia vecchia da buttare alla partenza.")+(x.wind>=25? " Con vento forte stai in gruppo nei tratti esposti." : "")+(x.rain>=60? " Probabile pioggia: cappellino e niente calze nuove." : "")]; }
+/* ---- la settimana della gara (da 10 a 4 giorni prima): viaggio, meteo, piano ---- */
+function renderRaceWeekCard(){ const card=$("raceWeekCard"); if(!card) return; const g=race&&race.goal; let seen=""; try{ seen=localStorage.getItem("hf:rwSeen")||""; }catch{}
+  const d= g&&g.date? Math.round((new Date(g.date+"T12:00:00")-new Date(todayISO()+"T12:00:00"))/864e5) : -1;
+  const show= view==="diario"&&state.date===todayISO()&&d>=4&&d<=10&&seen!==todayISO(); card.hidden=!show; if(!show) return;
+  if(!rwx) raceWx(g).then(r=>{ if(r) renderRaceWeekCard(); });
+  card.innerHTML=""; const hd=el("div","meal-head"); hd.appendChild(el("h2",null,`🏁 La gara è tra ${d} giorni`)); const x=el("button","link","Chiudi"); x.type="button"; x.onclick=()=>{ try{ localStorage.setItem("hf:rwSeen",todayISO()); }catch{} card.hidden=true; }; hd.appendChild(x); card.appendChild(hd);
+  card.appendChild(el("p","sub",`${g.name||raceLabel(g.km)} · ${dateLong(g.date)}${g.target? " · obiettivo "+g.target : ""}`));
+  const L=[["📉","Questa settimana si corre meno: è normale sentirsi strani o «pesanti», serve ad arrivare freschi. Niente esercizi nuovi in palestra e niente gambe pesanti negli ultimi 5 giorni."]];
+  const w=raceWxLine(); if(w) L.push(w);
+  if(RACE_LOC[g.date]||g.loc) L.push(["✈️","Il giorno del viaggio: bevi spesso, mangia carboidrati semplici (panini, riso, frutta), niente cibi nuovi o piccanti. Cammina un po' appena arrivi. Porta da casa la colazione della gara (pane o fette, miele, banana) e i gel che hai provato."]);
+  splitsLines(g).forEach(x0=>L.push(x0));
+  L.forEach(([ic,t])=>{ const r0=el("div","pline"); r0.append(el("span","ic",ic), el("span",null,t)); card.appendChild(r0); }); }
+/* ---- esercizi fermi in palestra: 4 sedute di fila senza migliorare il massimale stimato ---- */
+function gymStalls(){ const by={}; (tlog.sessions||[]).filter(s=>s.date>=shiftDate(todayISO(),-56)).forEach(s=>(s.exercises||[]).forEach(e=>{ const k=String(e.name||"").trim().toLowerCase(); if(!k) return;
+    const b=Math.max(0,...(e.sets||[]).filter(z=>!z.vest&&+z.reps>0&&+z.reps<=15&&+z.kg>0).map(z=>e1rm(+z.kg,+z.reps))); if(!b) return; (by[k]=by[k]||{name:e.name,L:[]}).L.push({d:s.date,b}); }));
+  const out=[]; Object.values(by).forEach(x=>{ const L=x.L.sort((a,b)=>a.d<b.d?-1:1).slice(-4); if(L.length<4) return; if((new Date(L[3].d)-new Date(L[0].d))/864e5<14) return;
+    const best0=L[0].b, rest=Math.max(...L.slice(1).map(z=>z.b)); if(rest<=best0*1.005) out.push({name:x.name,b:Math.round(best0),since:L[0].d}); });
+  try{ if(deloadOn()) return []; }catch{} return out; }
+function stallText(){ const S=gymStalls(); if(!S.length) return ""; return "ESERCIZI FERMI (4 sedute di fila senza migliorare, ultime 8 settimane): "+S.map(s=>`${s.name} (massimale stimato ${s.b} kg dal ${s.since})`).join(", ")+". Per sbloccarli cambia per 3-4 settimane lo schema (es. da 3x8 a 4x5 più pesante o 3x12 più leggero) o una variante simile, senza aggiungere serie né tempo."; }
+function stallHTML(){ const S=gymStalls(); if(!S.length) return ""; return `<div class="pline"><span class="ic">⏸</span><span>Fermi da 4 sedute: ${S.map(s=>s.name.replace(/</g,"")).join(", ")}. Succede a tutti: chiedi al coach di cambiare per qualche settimana ripetute o variante (lo sa già).</span></div>`; }
+/* ---- muscolo guadagnato verso l'obiettivo (+4-5 kg dal 8/12/2026) ---- */
+const MUSC_GOAL={from:"2026-12-08",kg:[4,5]};
+function muscleProgress(){ const E=sortedEntries().filter(e=>+e.muscle>10&&+e.muscle<80); if(E.length<3) return null; const med=a=>{ const s=a.slice().sort((x,y)=>x-y); return s[Math.floor(s.length/2)]; };
+  const base0=E.filter(e=>e.date>=MUSC_GOAL.from).slice(0,3), base= base0.length>=2? base0 : E.filter(e=>e.date<MUSC_GOAL.from).slice(-3); if(base.length<2) return null;
+  const now=E.filter(e=>e.date>=base[0].date).slice(-3), b=med(base.map(e=>+e.muscle)), c=med(now.map(e=>+e.muscle)), tr=bodyTrend("muscle",60);
+  const days=Math.max(1,(new Date(now[now.length-1].date)-new Date(base[0].date))/864e5), perM= tr&&tr.span>=21? tr.perWeek*4.35 : null;
+  return {b,c,gain:Math.round((c-b)*10)/10,perM: perM==null? null : Math.round(perM*100)/100, from:base[0].date, days:Math.round(days), fat: (()=>{ const f=bodyTrend("fat",60); return f? Math.round(f.perWeek*4.35*10)/10 : null; })()}; }
+function renderMuscGainCard(){ const card=$("muscGainCard"); if(!card) return; const M=muscleProgress(); card.hidden=!M; if(!M) return;
+  const left=Math.max(0,MUSC_GOAL.kg[0]-M.gain), mo= M.perM>0.05? Math.ceil(left/M.perM) : null;
+  card.innerHTML=`<h2>💪 Muscolo verso l'obiettivo</h2><div class="cs-mini"><div><b>${M.gain>0?"+":""}${fmt(M.gain)} kg</b><span>dal ${new Date(M.from+"T12:00:00").toLocaleDateString("it-IT",{day:"numeric",month:"short"})}</span></div><div><b>${M.perM==null? "–" : (M.perM>0?"+":"")+fmt(M.perM)+" kg"}</b><span>al mese</span></div><div><b>${fmt(MUSC_GOAL.kg[0])}-${fmt(MUSC_GOAL.kg[1])} kg</b><span>obiettivo</span></div></div><p class="note"></p>`;
+  card.querySelector(".note").textContent=(M.perM==null? "Il ritmo al mese lo calcolo dopo 3 settimane di pesate. " : mo? `Con questo ritmo l'obiettivo arriva tra circa ${mo} mesi. ` : M.perM<=0.05? "Ora il muscolo è fermo: normale mentre prepari la mezza; deve almeno restare stabile. " : "")+(M.fat!=null? `Grasso: ${M.fat>0?"+":""}${fmt(M.fat)}% al mese. ` : "")+"La bilancia sbaglia di qualche etto da un giorno all'altro: conta l'andamento di mesi, insieme a vita e foto. Per crescere: proteine circa 2 g/kg, serie dure per petto, spalle e braccia, sonno."; }
+function muscGainText(){ try{ const M=muscleProgress(); if(!M) return ""; return `MUSCOLO (bilancia, muscolo scheletrico): ${M.gain>0?"+":""}${M.gain} kg dal ${M.from}${M.perM!=null? `, ritmo ${M.perM} kg/mese` : ""}; obiettivo +4-5 kg. Non deve scendere durante la preparazione delle gare.`; }catch{ return ""; } }
+/* ---- esami del sangue per chi corre (dal medico) ---- */
+function renderBloodCard(){ const card=$("bloodCard"); if(!card) return; let done="", snooze=""; try{ done=localStorage.getItem("hf:bloodDone")||""; snooze=localStorage.getItem("hf:bloodSnooze")||""; }catch{}
+  const t=todayISO(), due= !done||done<shiftDate(t,-182), show= view==="diario"&&state.date===t&&t>="2027-01-07"&&due&&!(snooze&&snooze>t)&&!!race&&!!(race.goal||(state.profile||{}).halfGoal); card.hidden=!show; if(!show) return;
+  card.innerHTML=""; const hd=el("div","meal-head"); hd.appendChild(el("h2",null,"🩸 Esami del sangue per chi corre")); card.appendChild(hd);
+  card.appendChild(el("p","sub","Prima di un blocco di gara è utile chiedere al medico qualche esame: con tanti km ferro e vitamina D bassi sono frequenti e danno stanchezza che sembra «poca forma»."));
+  card.appendChild(el("p","note","Da chiedere al medico: emocromo, ferritina, sideremia e transferrina, vitamina D, vitamina B12. Non prendere ferro senza esami: lo decide il medico."));
+  const r=el("div","two"); const a=el("button","btn ghost","✓ Fatti o prenotati"); a.type="button"; a.onclick=()=>{ try{ localStorage.setItem("hf:bloodDone",t); }catch{} toast("Ok, te li ricordo tra 6 mesi"); card.hidden=true; };
+  const b=el("button","btn ghost","Più avanti"); b.type="button"; b.onclick=()=>{ try{ localStorage.setItem("hf:bloodSnooze",shiftDate(t,14)); }catch{} card.hidden=true; }; r.append(a,b); r.style.marginTop="8px"; card.appendChild(r); }
+function nfText2(){ return [rpText,stallText,muscGainText,()=>{ const a=(state.profile||{}).away, b=backFromAway(); return b? `OGGI È IL ${b}° GIORNO DOPO IL RIENTRO DALLA MONTAGNA: giornata leggera (corsa facile e più corta, palestra con una serie in meno).` : ""; }].map(f=>{ try{ return f(); }catch{ return ""; } }).filter(Boolean).join(" "); }
 
 function renderCorsa(){ try{ renderPred(); renderLoad(); renderRoutes(); }catch(e){ console.warn("previsione",e); } try{ renderThr(); }catch(e){ console.warn("test",e); }
   // --- recupero
@@ -7301,6 +7384,8 @@ async function watchSend(o){ const P=WBR(); if(!P) return;
   // corsa del piano: l'orologio la rimanda indietro e il risultato va su quella seduta (nel giorno in cui corri davvero)
   if(o.from&&o.from.d) plan.ref={iso:o.from.iso,di:o.from.di,t:o.from.d.title||""};
   // fasi della seduta: l'orologio avvisa a voce quando finisce il riscaldamento e confronta ogni km con il ritmo obiettivo
+  // v5.82: il giorno della gara l'orologio dice a ogni km il tempo previsto all'arrivo e il vantaggio sull'obiettivo
+  try{ const gR=race&&race.goal; if(gR&&gR.date===todayISO()&&+gR.km>=3&&(/gara/i.test((o.runType||"")+" "+(o.title||""))||Math.abs((+o.km||0)-gR.km)<=gR.km*0.06)) plan.race={km:+gR.km,t:Math.round(tSec(gR.target,gR.km)||+gR.pred||0)}; }catch{}
   if(Array.isArray(o.segs)) plan.segs=o.segs;
   else if(o.from&&o.from.d&&o.from.d.kind==="run"){ try{ const sg0=runSegs(o.from.d).slice(0,40); plan.segs=sg0.map((g,i)=>{ const ps=paceSec(g.pace); return {k:g.kind||"work",l:String(g.label||"").slice(0,60),min:+g.minutes||(!(+g.km)&&i<sg0.length-1? Math.round(segLen(g,0)) : 0),km:+g.km||0,p:ps? paceStr(ps) : "",...(g.hr?{h:String(g.hr).slice(0,30)}:{})}; }); }catch(e){ console.warn("fasi",e); } }
   // gel della seduta: l'orologio avvisa a voce e con vibrazione quando prenderli
@@ -7711,6 +7796,7 @@ function runEvalOf(id,D){ const pl=D&&D.plan; if(!pl||!(pl.km||pl.min||(pl.segs&
       if(wu.length) E.nowu=1; if(!cl.length&&cool.length) E.nocd=1; } }catch(e){ console.warn("esito fasi",e); }
   if(D.cap&&D.cap.b) E.cap=[D.cap.b,Math.round((+D.cap.over||0)/60)];
   try{ const tip=rdFormTip(rdDyn(D),st); if(tip) E.fm=tip.key; if(st.cad) E.cad=st.cad; }catch{}
+  try{ const G=goalPace(); if(G&&P){ const r=rpMeters(P,G.p); if(r>=200) E.rp=Math.round(r/100)/10; } }catch{}
   return E; }
 function runEvalLine(E){ const f=x=>String(x).replace(".",","), parts=[];
   parts.push(`${E.d} ${E.t}: previsto ${[E.pk? f(E.pk)+" km" : "", E.pm&&!E.pk? E.pm+" min" : "", E.pp? "a "+paceTxt(E.pp)+"/km" : ""].filter(Boolean).join(" ")||"come da piano"}`);
@@ -11529,7 +11615,7 @@ $("mzTape").onclick=async()=>{ const P=HRN(), addr=localStorage.getItem("hf:tape
   finally{ clearInterval(iv); b.disabled=false; } };
 $("mzTrend").onclick=()=>{ bMetric=mzKey; closeTopSheet(); setTimeout(()=>{ renderBody(); $("bChartCard").scrollIntoView({behavior:"smooth",block:"start"}); },120); };
 function latestBodyFrom(es){ const last={}; es.forEach(x=>METRICS.forEach(([k])=>{ if(x[k]!=null) last[k]={v:x[k],date:x.date}; })); return last; }
-function renderBody(){ try{ calMigrate(); }catch(e){ console.warn("taratura",e); } try{ if(bodyLoaded) bodyFixPartial(); }catch(e){ console.warn("pesate parziali",e); } try{ renderBPhotos(); }catch(e){ console.warn("foto fisico",e); }
+function renderBody(){ try{ calMigrate(); }catch(e){ console.warn("taratura",e); } try{ renderMuscGainCard(); }catch(e){ console.warn("muscolo",e); } try{ if(bodyLoaded) bodyFixPartial(); }catch(e){ console.warn("pesate parziali",e); } try{ renderBPhotos(); }catch(e){ console.warn("foto fisico",e); }
   const bd=bodyDay(), all=sortedEntries(), es=all.filter(e=>e.date<=bd), last=latestBodyFrom(es); renderBodyNav();
   if(!$("bDate").value) $("bDate").value=todayISO();
   $("bShotBtn").hidden=!imgLimits||!sample; $("bTapeBtn").hidden=!(localStorage.getItem("hf:tapeAddr")&&HRN());
@@ -11938,6 +12024,7 @@ function renderRaceDayCard(){ const card=$("raceDayCard"); if(!card) return; con
   const st=hm2min(g.time); if(d<=1){ if(st!=null) L.push(["⏰",`Partenza alle ${g.time}: sveglia alle ${min2hm(st-180)}, colazione alle ${min2hm(st-170)} (circa ${Math.round(w*1.5)} g di carboidrati: pane, miele, banana, fette biscottate), caffè se lo prendi di solito, arrivo almeno 45 minuti prima.`]);
     else L.push(["⏰","Scrivi qui sotto l'orario di partenza e ti dico a che ora svegliarti e fare colazione."]); }
   if(d===0) L.push(["🎯","Parti tranquillo: i primi 2-3 km 5-10 secondi al km più lenti del ritmo gara, poi sali."]);
+  try{ splitsLines(g).forEach(x0=>L.push(x0)); if(!rwx) raceWx(g).then(r=>{ if(r) renderRaceDayCard(); }); const wl=raceWxLine(); if(wl) L.unshift(wl); }catch(e){ console.warn("piano di gara",e); }
   L.forEach(([ic,t])=>{ const x=el("div","pline"); x.append(el("span","ic",ic), el("span",null,t)); card.appendChild(x); });
   if(d<=1){ const row=el("label","note"); row.style.cssText="display:flex;gap:8px;align-items:center"; row.appendChild(document.createTextNode("Orario di partenza")); const i=document.createElement("input"); i.type="time"; i.className="field"; i.style.width="110px"; i.value=g.time||""; i.onchange=()=>{ g.time=i.value; save("race",race); renderRaceDayCard(); notifSchedule(); }; row.appendChild(i); card.appendChild(row); }
   if(d<=2){ let chk={}; try{ chk=JSON.parse(localStorage.getItem("hf:bag:"+g.date)||"{}"); }catch{} card.appendChild(el("h3",null,"🎒 La borsa"));
@@ -12818,7 +12905,7 @@ function fatigueNow(){ const out={signs:[],level:0}; const today=todayISO();
 function fatigueText(){ const f=fatigueNow(); return (f.signs.length? `SEGNALI DI FATICA OGGI (${f.level>=2? "forti" : "leggeri"}): ${f.signs.join("; ")}. Se oggi è previsto un allenamento duro, proponi una versione più leggera.` : "")+(lightOn()&&!deloadOn()? "\nOGGI GIORNATA LEGGERA ATTIVA (sonno o stanchezza): in palestra l'app toglie una serie e abbassa i carichi del 10%; la corsa va fatta facile e più corta (circa due terzi), senza ripetute." : ""); }
 /* giornata leggera: se il sonno (da Health Connect, dall'orologio o segnato a mano) e gli altri segnali dicono stanchezza forte, la palestra di oggi si alleggerisce da sola (-1 serie, -10%); si può togliere o mettere a mano */
 let _lightC={t:0,d:"",v:false};
-function lightAuto(){ const t=todayISO(); if(_lightC.d===t&&Date.now()-_lightC.t<60000) return _lightC.v; let v=false; try{ const f=fatigueNow(); v=!!f.sleepBad&&f.level>=2; }catch{} _lightC={t:Date.now(),d:t,v}; return v; }
+function lightAuto(){ const t=todayISO(); if(_lightC.d===t&&Date.now()-_lightC.t<60000) return _lightC.v; let v=false; try{ const f=fatigueNow(); v=!!f.sleepBad&&f.level>=2; }catch{} try{ if(backFromAway(t)) v=true; }catch{} _lightC={t:Date.now(),d:t,v}; return v; }
 function lightOn(iso){ const t=todayISO(); if((iso||t)!==t) return false; let on="",no=""; try{ on=localStorage.getItem("hf:lightDay")||""; no=localStorage.getItem("hf:lightNo")||""; }catch{}
   if(on===t) return true; if(no===t) return false; return lightAuto(); }
 function lightSet(v){ const t=todayISO(); try{ if(v){ localStorage.setItem("hf:lightDay",t); localStorage.removeItem("hf:lightNo"); } else { localStorage.setItem("hf:lightNo",t); localStorage.removeItem("hf:lightDay"); } }catch{} _lightC={t:0,d:"",v:false}; }
@@ -12963,7 +13050,7 @@ function progTips(wSt,kSt,pLow,tLow,pg,rg){ const T=[], gain=rg[0]>0, loss=rg[1]
   if(tLow) T.push("Hai fatto meno allenamenti del previsto: se la settimana è piena, chiedi al coach di accorciare le sedute invece di saltarle.");
   if(T.length) T.push("Per un piano preciso tocca «Analisi completa del coach».");
   return T; }
-function renderProgress(){ try{ renderPhaseCard(); }catch(e){} try{ renderMornCard(); }catch(e){ console.warn("mattino",e); } try{ renderCphCard(); }catch(e){ console.warn("copenaghen",e); } try{ renderWeekCard(); }catch(e){ console.warn("settimana",e); } try{ renderFatigueCard(); }catch(e){ console.warn("fatica",e); } try{ renderSkiRecCard(); }catch(e){ console.warn("recupero sci",e); } try{ renderFuelCard(); }catch(e){ console.warn("carburante",e); } try{ renderPainWarn(); renderDeloadCard(); try{ renderChkCard(); }catch(e){ console.warn("te lo dico io",e); } renderSuppCard(); renderNightCard(); renderWaterCard(); renderMonthCard(); renderRaceDayCard(); renderChalCard(); renderHidCard(); }catch(e){ console.warn("schede diario",e); }
+function renderProgress(){ try{ renderPhaseCard(); }catch(e){} try{ renderMornCard(); }catch(e){ console.warn("mattino",e); } try{ renderCphCard(); }catch(e){ console.warn("copenaghen",e); } try{ renderRaceWeekCard(); renderBloodCard(); }catch(e){ console.warn("gara e sangue",e); } try{ renderWeekCard(); }catch(e){ console.warn("settimana",e); } try{ renderFatigueCard(); }catch(e){ console.warn("fatica",e); } try{ renderSkiRecCard(); }catch(e){ console.warn("recupero sci",e); } try{ renderFuelCard(); }catch(e){ console.warn("carburante",e); } try{ renderPainWarn(); renderDeloadCard(); try{ renderChkCard(); }catch(e){ console.warn("te lo dico io",e); } renderSuppCard(); renderNightCard(); renderWaterCard(); renderMonthCard(); renderRaceDayCard(); renderChalCard(); renderHidCard(); }catch(e){ console.warn("schede diario",e); }
   const card=$("progCard"); if(!card) return; card.hidden=!state.profile||!goalOf(state.profile);
   { const rw=$("pgRow"); if(rw&&!rw._b){ rw._b=true; rw.onclick=()=>{ if(typeof editMode!=="undefined"&&editMode) return; const op=$("pgBody").hidden; $("pgBody").hidden=!op; rw.setAttribute("aria-expanded",String(op)); try{ localStorage.setItem("hf:pgOpen",op?"1":"0"); }catch{} }; let o=false; try{ o=localStorage.getItem("hf:pgOpen")==="1"; }catch{} $("pgBody").hidden=!o; rw.setAttribute("aria-expanded",String(o)); } }
   const pg=progress, box=$("pgLines"); box.innerHTML=""; $("pgGo").disabled=!sample||progBusy;
@@ -14989,6 +15076,7 @@ async function loadAll(){
     p.eqSeed9=1; save("profile",p); }catch(e){ console.warn("attrezzatura",e); } }
   /* v5.81: mezza di Copenaghen 11/4/2027 (4:45 al km) come gara di primavera, maratona a maggio/giugno, montagna 31/12-6/1 */
   if(p) try{ cphSeed(p); }catch(e){ console.warn("copenaghen",e); }
+  if(p) try{ awaySeed(p); }catch(e){ console.warn("montagna",e); }
   state.profile=p; state.diet=diet; state.program=prog;
   /* v5.65: una volta: i giorni già fatti di questa settimana tornano a quello che hai registrato (la scheda rifatta li aveva cambiati) */
   try{ const A0=activeProg(); if(A0&&!A0.pr.pastFix1){ pastFromLog(A0.pr); A0.pr.pastFix1=1; saveActive(A0); } }catch(e){ console.warn("giorni fatti",e); }

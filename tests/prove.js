@@ -209,6 +209,42 @@ prova('Riepilogo corsa con le schede nuove senza errori', async ({T,errori})=>{
   ok((await T('document.getElementById("rdBody").innerText')).length>50,'riepilogo vuoto'); ok(!errori.length,'errori: '+errori.join(' | '));
 });
 
+/* ============ 6. MIGLIORIE DELLA 5.82 ============ */
+prova('Montagna: giorni senza scheda una volta sola, poi 2 giorni leggeri', async ({T})=>{
+  const r=await T(`(()=>{ const f=shiftDate(todayISO(),1), t=shiftDate(todayISO(),3); dayOvr={}; const p={...state.profile,away:{from:f,to:t,ski:1}}; delete p.awaySeed1; awaySeed(p);
+    const wd=x=>new Date(x+"T12:00:00").getDay(); const d=dayPlanFor(wd(f),f); dayOvr[f].label="X"; awaySeed(p); state.profile=p; return {d,again:dayOvr[f].label,flag:p.awaySeed1,b1:backFromAway(shiftDate(t,1)),b3:backFromAway(shiftDate(t,3)),n:Object.keys(dayOvr).length}; })()`);
+  ok(r.n===3,'giorni segnati: '+r.n); ok(r.d.kind==="rest"&&/montagna/.test(r.d.label),'il giorno in montagna non è senza scheda: '+r.d.label);
+  ok(r.again==="X","rifatto a ogni apertura"); ok(r.b1===1&&r.b3===0,'giorni di ripresa sbagliati');
+});
+prova('Km a ritmo gara contati dai punti della corsa', async ({T})=>{
+  const m=await T(`(()=>{ const P=[]; let m=0; for(let t=0;t<=3600;t+=10){ const v= t<1200? 1000/330 : t<2400? 1000/285 : 1000/360; m+=v*10; P.push({t,m,h:150,a:null,s:v,la:null,lo:null}); } return rpMeters(P,285); })()`);
+  vicino(m,4210,250,'metri a ritmo gara');
+  await T('race={goal:{date:shiftDate(todayISO(),30),km:21.0975,target:"1:40:13",name:"Mezza"}}; runEvals={list:[{d:todayISO(),rp:4.2},{d:shiftDate(todayISO(),-100),rp:9}]}; 0');
+  vicino(await T('rpWeek(mondayOf(todayISO()))'),4.2,0.01,'km della settimana'); ok((await T('rpHTML()')).includes('4:45'),'ritmo obiettivo non mostrato');
+});
+prova('Piano di gara: passaggi che tornano con il tempo obiettivo', async ({T})=>{
+  const S=await T('raceSplits({km:21.0975,target:"1:40:13"})'); vicino(S.t,6013,1,'tempo finale'); vicino(S.marks[S.marks.length-1][1],6013,1,'passaggio all\'arrivo');
+  ok(S.pFirst>S.pMid&&S.pLate<S.pMid,'partenza non più lenta o finale non più veloce'); vicino(S.marks[1][1],10*S.pMid+3*5,40,'passaggio ai 10 km');
+  ok((await T('splitsLines({km:21.0975,target:"1:40:13"})')).length===3,'righe del piano mancanti');
+  ok(S.marks[S.marks.length-1][0]==='Arrivo (21,1 km)','arrivo della mezza scritto male: '+S.marks[S.marks.length-1][0]);
+});
+prova('Esercizi fermi, muscolo verso l\'obiettivo, esami del sangue', async ({T,errori})=>{
+  await T(`(()=>{ [28,21,14,7].forEach((k,i)=>tlog.sessions.push({id:"s"+k,date:shiftDate(todayISO(),-k),exercises:[{name:"Military press",sets:[{kg:40,reps:8}]},{name:"Rematore",sets:[{kg:30+i*2,reps:10}]}]})); })(); 0`);
+  const st=await T('gymStalls().map(x=>x.name)'); ok(st.includes('Military press')&&!st.includes('Rematore'),'esercizi fermi sbagliati: '+st.join(','));
+  ok((await T('profileSummary()')).includes('ESERCIZI FERMI'),'il coach non sa degli esercizi fermi');
+  const M=await T(`(()=>{ body.entries.push(...[0,5,10,30,35,40,45,50].map((k,i)=>({id:"mu"+i,date:shiftDate(todayISO(),-(50-k)),source:"bilancia",weight:76,muscle:33+i*0.1}))); return muscleProgress(); })()`);
+  ok(M&&M.gain>0,'muscolo guadagnato non calcolato'); await T('go("corpo"); renderBody(); 0'); await new Promise(r=>setTimeout(r,400));
+  ok(await T('!document.getElementById("muscGainCard").hidden'),'la scheda del muscolo non compare');
+  ok(!errori.length,'errori: '+errori.join(' | '));
+});
+prova('Orologio: il giorno della gara riceve km e tempo obiettivo', async ({T})=>{
+  const r=await T(`(async()=>{ race={goal:{date:todayISO(),km:21.0975,target:"1:40:13",name:"Mezza"}}; let got=null; const C0=window.Capacitor; window.Capacitor={isNativePlatform:()=>true,Plugins:{WatchBridge:{sendRun:async o=>{ got=JSON.parse(o.plan); return {watch:"prova"}; }}}};
+    try{ await watchSend({title:"Gara",runType:"Gara",km:21.1,pace:"4:45"}); } finally{ window.Capacitor=C0; } return got; })()`);
+  ok(r&&r.race&&Math.abs(r.race.km-21.0975)<0.01&&r.race.t===6013,'dati della gara non mandati: '+JSON.stringify(r&&r.race));
+  const r2=await T(`(async()=>{ let got=null; const C0=window.Capacitor; window.Capacitor={isNativePlatform:()=>true,Plugins:{WatchBridge:{sendRun:async o=>{ got=JSON.parse(o.plan); return {}; }}}}; try{ await watchSend({title:"Corsa facile",runType:"Corsa facile",km:8,pace:"5:40"}); } finally{ window.Capacitor=C0; } return got; })()`);
+  ok(r2&&!r2.race,'una corsa normale riceve i dati della gara');
+});
+
 /* ============ 4. VERSIONE (il telefono vede l'aggiornamento solo se salgono) ============ */
 function verOf(html){ const m=/id="verLine">HealthFit · versione (\d+)\.(\d+)/.exec(html); return m? +m[1]*1000+ +m[2] : null; }
 function cacheOf(sw){ const m=/const CACHE="hf-v(\d+)"/.exec(sw); return m? +m[1] : null; }
