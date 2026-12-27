@@ -252,6 +252,31 @@ prova('Riquadro «Verso il tuo obiettivo»: gare e fisico in un posto solo, senz
   await T('go("diario"); renderAll(); 0'); await new Promise(r=>setTimeout(r,600)); ok(!errori.length,'errori: '+errori.join(' | '));
 });
 
+/* ============ 7. APERTURA VELOCE (5.84) ============ */
+prova('Apertura veloce: alla riapertura le calorie compaiono subito e poi restano quelle vere', async ({T,pg})=>{
+  await new Promise(r=>setTimeout(r,1600));   // la «fotografia» della home si salva poco dopo il disegno
+  const snap=await pg.evaluate(()=>JSON.parse(localStorage.getItem('hf:homeSnap')||'null'));
+  ok(snap&&snap.x&&snap.x.dFoodE==='160','fotografia della home non salvata: '+JSON.stringify(snap&&snap.x&&snap.x.dFoodE));
+  const vero=await T('$("dFoodG").textContent');
+  // alla riapertura il numero c'è già prima che l'app finisca di caricare (lo legge lo script piccolo in cima)
+  await pg.addInitScript(()=>{ new MutationObserver((m,o)=>{ const n=document.getElementById('dFoodE'); if(n&&window.__early==null&&document.getElementById('summary')){ window.__early=n.textContent; o.disconnect(); } }).observe(document,{childList:true,subtree:true}); });
+  await pg.reload(); await pg.waitForFunction(()=>window.__T&&window.__T('!!state.profile'),null,{timeout:15000}); await new Promise(r=>setTimeout(r,800));
+  ok(await pg.evaluate(()=>window.__early)==='160','prima del caricamento il Cibo non mostrava subito 160: '+await pg.evaluate(()=>window.__early));
+  ok(await T('$("dFoodE").textContent')==='160'&&await T('$("dFoodG").textContent')===vero,'dopo il caricamento i numeri non sono quelli veri');
+  // un altro giorno: la fotografia non si usa
+  await pg.evaluate(()=>{ const o=JSON.parse(localStorage.getItem('hf:homeSnap')); o.d='2000-01-01'; o.x.dFoodE='999'; localStorage.setItem('hf:homeSnap',JSON.stringify(o)); });
+  await pg.reload(); await pg.waitForFunction(()=>window.__T&&window.__T('!!state.profile'),null,{timeout:15000}); await new Promise(r=>setTimeout(r,500));
+  ok(await pg.evaluate(()=>window.__early)!=='999','usata la fotografia di un altro giorno');
+});
+prova('Apertura veloce: le misure del corpo nuove si vedono subito (niente valori vecchi in memoria)', async ({T})=>{
+  const a=await T('latestBody().weight.v');
+  const b=await T('(()=>{ latestBody(); body.entries.push({id:"bz",date:todayISO(),source:"manuale",weight:80.4}); return latestBody().weight.v; })()');
+  ok(b===80.4,'peso nuovo non visto nello stesso momento: '+b+' (prima '+a+')');
+  const c=await T('(()=>{ body.entries.find(x=>x.id==="bz").weight=79.9; return 0; })()'); const d=await T('latestBody().weight.v');
+  ok(d===79.9,'peso modificato non visto: '+d);
+  ok(await T('todayISO()')===await T('isoOf(new Date())'),'data di oggi sbagliata');
+});
+
 /* ============ 4. VERSIONE (il telefono vede l'aggiornamento solo se salgono) ============ */
 function verOf(html){ const m=/id="verLine">HealthFit · versione (\d+)\.(\d+)/.exec(html); return m? +m[1]*1000+ +m[2] : null; }
 function cacheOf(sw){ const m=/const CACHE="hf-v(\d+)"/.exec(sw); return m? +m[1] : null; }

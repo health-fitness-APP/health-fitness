@@ -1394,6 +1394,12 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
     </div>
     <button class="dcard bcomp" id="dBody"><div class="t">Composizione corporea</div><div id="dBodyRows"></div></button>
   </section>
+<script>/* v5.84: i numeri della home dell'ultima apertura (stesso giorno; la versione la controlla poi l'app) compaiono subito, prima che l'app finisca di caricarsi */
+(function(){ try{ var o=JSON.parse(localStorage.getItem("hf:homeSnap")||"null"), d=new Date(), z=new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10);
+  if(!o||!o.x||o.d!==z) return; window.__homeSnap=o;
+  Object.keys(o.x).forEach(function(id){ var n=document.getElementById(id), x=o.x[id], k=o.k&&o.k[id]; if(!n||x==null) return;
+    if(k==="t") n.textContent=x; else if(k==="s") n.setAttribute("style",x); else if(k==="ch"){ n.className=x[0]; n.innerHTML=x[1]; } else if(k==="hh"){ n.hidden=!!x[0]; n.innerHTML=x[1]; } else n.innerHTML=x; }); }catch(e){} })();
+</script>
   <section class="summary" id="summary" aria-label="Riepilogo del giorno">
     <div id="ks"></div>
     <div class="ring" id="ring">
@@ -2576,7 +2582,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.83 (gare e fisico in un colpo d'occhio nel riquadro «Verso il tuo obiettivo»)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.84 (apertura più veloce: le calorie compaiono subito)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -3312,8 +3318,12 @@ const uid = () => Math.random().toString(36).slice(2,10);
 function actionToast(text,label,fn,ms){ const b=$("actToast"); $("actToastT").textContent=text; $("actToastB").textContent=label;
   $("actToastB").onclick=()=>{ b.hidden=true; fn(); }; $("actToastX").onclick=()=>{ b.hidden=true; }; b.hidden=false; clearTimeout(actionToast.t); actionToast.t=setTimeout(()=>{ b.hidden=true; },ms||12000); }
 function toast(t,ms){ const el=$("toast"); el.textContent=t; el.classList.add("show"); clearTimeout(toast.t); toast.t=setTimeout(()=>el.classList.remove("show"),ms||2400); }
-function todayISO(d=new Date()){ const z=new Date(d.getTime()-d.getTimezoneOffset()*60000); return z.toISOString().slice(0,10); }
-function shiftDate(iso,n){ const d=new Date(iso+"T12:00:00"); d.setDate(d.getDate()+n); return todayISO(d); }
+/* v5.84: apertura più veloce: i calcoli ripetuti tante volte nello stesso giro (data di oggi, date spostate, misure ordinate) si fanno una volta sola
+   e si dimenticano appena il giro finisce (microtask), così non restano mai vecchi */
+let TKM=null; function tickMemo(){ if(!TKM){ TKM={sd:new Map()}; queueMicrotask(()=>{ TKM=null; }); } return TKM; }
+function isoOf(d){ const z=new Date(d.getTime()-d.getTimezoneOffset()*60000); return z.toISOString().slice(0,10); }
+function todayISO(d){ if(d) return isoOf(d); const m=tickMemo(); return m.today||(m.today=isoOf(new Date())); }
+function shiftDate(iso,n){ const m=tickMemo(), k=iso+"|"+n; let v=m.sd.get(k); if(v===undefined){ const d=new Date(iso+"T12:00:00"); d.setDate(d.getDate()+n); v=isoOf(d); m.sd.set(k,v); } return v; }
 function el(tag, cls, text){ const e=document.createElement(tag); if(cls) e.className=cls; if(text!=null) e.textContent=text; return e; }
 
 /* ---------- dati fissi ---------- */
@@ -11341,8 +11351,9 @@ const METRICS=[["weight","Peso","kg"],["bmr","Metabolismo basale","kcal"],["body
 function syncProfileFromBody(){ const last=latestBody(); if(state.profile&&last.weight&&state.profile.weight!==last.weight.v){ if(weightOdd(last.weight.v,last.weight.date)){ guardLog("peso",`${last.weight.v} kg del ${last.weight.date} lontano dalle ultime pesate: per le calorie resta ${state.profile.weight} kg`); return false; } state.profile.weight=last.weight.v; save("profile",state.profile); return true; } return false; }
 let body={entries:[]}, bodyLoaded=false, bMetric="weight", bSource="manuale";
 METRICS.filter(m=>!m[3]).forEach(([k,l,u])=>{ const lab=el("label",null,l+(u?" ("+u+")":"")); const i=el("input"); i.id="b_"+k; i.type="number"; i.inputMode="decimal"; i.step="0.1"; i.min="0"; lab.appendChild(i); $("bFields").appendChild(lab); });
-const sortedEntries=()=>[...body.entries].sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0);
-function latestBody(){ const e=sortedEntries(); const last={}; e.forEach(x=>METRICS.forEach(([k])=>{ if(x[k]!=null) last[k]={v:x[k],date:x.date}; })); return last; }
+function bodySorted(){ const m=tickMemo(), E=body.entries; if(m.bs&&m.bsE===E&&m.bsN===E.length) return m.bs; m.bsE=E; m.bsN=E.length; m.lb=null; return m.bs=[...E].sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0); }
+const sortedEntries=()=>bodySorted().slice();
+function latestBody(){ const m=tickMemo(), e=bodySorted(); if(!m.lb){ const last={}; e.forEach(x=>METRICS.forEach(([k])=>{ if(x[k]!=null) last[k]={v:x[k],date:x.date}; })); m.lb=last; } return {...m.lb}; }
 function fmt(v){ return (Math.round(v*10)/10).toLocaleString("it-IT"); }
 let bPeriod=90;
 function hM(){ return (+(state.profile&&state.profile.height)||0)/100; }
@@ -14835,7 +14846,7 @@ function renderAll(){ document.body.classList.toggle("home",view==="diario"); tr
  if(view==="profilo"){ try{ if(psCur) closePset(); else renderPfList(); }catch(e){ console.warn("profilo lista",e); } }
  if(view==="profilo"&&HCP()){ try{ hcRenderState(); }catch{} }
  if(view==="attivita"){ try{ renderPains(); }catch(e){ console.warn("fastidi",e); } try{ renderSleep(); const r0=recoveryNow(); $("csRowSub").textContent=`Recupero ${r0.lvl[0].toLowerCase()} (${r0.score}/100) · record, forma, zone, scarpe`; }catch(e){ console.warn("sonno",e); } }
- if(view==="corsa"){ try{ renderCorsa(); }catch(e){ console.warn("corsa",e); } } if(view==="attivita"){ try{ renderActivity(); }catch(e){ console.warn("att",e); } } renderKeyBanner(); renderHello(); renderDiary(); try{ renderDash(); }catch(e){ console.warn("dash",e); } if(view==="dieta"){ renderDiet(); if(dTab==="pantry") renderPantry(); } if(view==="allenamento"||view==="attivita") renderWorkouts(); if(view==="corpo") renderBody(); }
+ if(view==="corsa"){ try{ renderCorsa(); }catch(e){ console.warn("corsa",e); } } if(view==="attivita"){ try{ renderActivity(); }catch(e){ console.warn("att",e); } } renderKeyBanner(); renderHello(); renderDiary(); try{ renderDash(); clearTimeout(window.__snapT); window.__snapT=setTimeout(snapSave,1200); }catch(e){ console.warn("dash",e); } if(view==="dieta"){ renderDiet(); if(dTab==="pantry") renderPantry(); } if(view==="allenamento"||view==="attivita") renderWorkouts(); if(view==="corpo") renderBody(); }
 renderAll();
 /* ---------- pasti detti al Voice di casa (Home Assistant scrive in Supabase, chiave "voiceInbox": {items:[{testo,pasto,quando,da}]}) ----------
    1) prende le voci e svuota subito la casella (così due dispositivi non le importano due volte), le tiene in hf:viPending
@@ -14988,6 +14999,16 @@ async function fmTap(){ const sub=$("fmRowSub"); if(!SY.user){ toast("Prima acce
 function fmStop(){ localStorage.removeItem("hf:fmOn"); localStorage.removeItem("hf:fmAt"); pantry.items=pantry.items.filter(i=>i.src!=="fm"); savePantry(); renderPantry(); toast("Dispensa di Family Manager tolta da HealthFit"); }
 /* v5.15: i lavori rimandati di loadAll partono una volta sola anche se loadAll gira due volte di fila (avvio veloce + dopo la sincronizzazione) */
 const pendT={}; function onceT(k,fn,ms){ if(pendT[k]) return; pendT[k]=setTimeout(()=>{ pendT[k]=0; fn(); },ms); }
+/* v5.84: «fotografia» della home (allenamento, cibo, anelli, corpo) salvata dopo ogni disegno del Diario di oggi e rimessa all'apertura, prima di caricare i dati:
+   le calorie compaiono subito invece di restare vuote finché l'app non ha finito di calcolare. Vale solo per lo stesso giorno e la stessa versione dell'app. */
+const SNAP_IDS=[["fatCard","hh"],["dHero","ch"],["dFoodE","t"],["dFoodG","t"],["dFoodBar","s"],["dFoodBurn","s"],["dRings","h"],["dBodyRows","h"]];
+const snapVer=()=>{ const v=$("verLine"); return v? v.textContent : ""; };
+function snapSave(){ try{ if(view!=="diario"||!state.profile||state.date!==todayISO()) return; const o={d:state.date,v:snapVer(),x:{},k:{}};
+  SNAP_IDS.forEach(([id,k])=>{ const n=$(id); if(!n) return; o.k[id]=k; o.x[id]= k==="t"? n.textContent : k==="s"? n.getAttribute("style")||"" : k==="ch"? [n.className,n.innerHTML] : k==="hh"? [n.hidden?1:0,n.hidden?"":n.innerHTML] : n.innerHTML; });
+  const js=JSON.stringify(o); if(js!==snapSave.last){ snapSave.last=js; localStorage.setItem("hf:homeSnap",js); } }catch{} }
+function snapRestore(){ try{ const o=JSON.parse(localStorage.getItem("hf:homeSnap")||"null"); if(!o||o.d!==todayISO()||o.v!==snapVer()||!o.x){ if(window.__homeSnap){ const fc=$("fatCard"); if(fc){ fc.hidden=true; fc.innerHTML=""; } } return false; }
+  SNAP_IDS.forEach(([id,k])=>{ const n=$(id), v=o.x[id]; if(!n||v==null) return; if(k==="t") n.textContent=v; else if(k==="s") n.setAttribute("style",v); else if(k==="ch"){ n.className=v[0]; n.innerHTML=v[1]; } else if(k==="hh"){ n.hidden=!!v[0]; n.innerHTML=v[1]; } else n.innerHTML=v; });
+  return true; }catch{ return false; } }
 /* v5.22: le migrazioni dell'attrezzatura e della schiena valgono solo per il telefono di Daniele (non per i familiari né per la modalità semplice) */
 function hfMine(p){ try{ if(isFam()) return false; const v=localStorage.getItem("hf:simple"); if(v==="1"||(v==null&&+(p&&p.age)>=65)) return false; return true; }catch{ return true; } }
 async function loadAll(){
@@ -15107,6 +15128,8 @@ async function loadAll(){
      Prima l'app aspettava di scaricare TUTTI i dati dal cloud (fino a 10 s) prima di mostrare le calorie. */
   const syncP=initSync().then(()=>{ renderSync(); setTimeout(()=>famAuto(),1500); }).catch(e=>console.warn("sync",e));
   const fastBoot=!!localStorage.getItem("diario:profile");
+  /* v5.84: all'apertura mostro subito i numeri dell'ultima volta (stesso giorno, stessa versione) e lascio disegnare lo schermo, poi carico tutto e li aggiorno */
+  if(fastBoot&&snapRestore()) await new Promise(r=>{ let d=0; const f=()=>{ if(!d){ d=1; r(); } }; requestAnimationFrame(()=>setTimeout(f,0)); setTimeout(f,80); });
   try{ if(window.claude){ sample=await claude.use("sample"); if(sample){ const lim=await sample.limits().catch(()=>null); imgLimits=(lim&&lim.images)||null; } } }catch{}
   if(!fastBoot) await syncP;   // telefono nuovo o dati cancellati: servono prima i dati del cloud
   await loadAll(); setTimeout(()=>voiceImport(),2500); setTimeout(()=>fmImport(),4000);
