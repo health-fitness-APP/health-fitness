@@ -292,6 +292,20 @@ prova('Apertura veloce: le misure del corpo nuove si vedono subito (niente valor
 });
 
 /* ============ 4. VERSIONE (il telefono vede l'aggiornamento solo se salgono) ============ */
+/* ============ v5.85: grafica nuova con «Adesso» (si torna a quella di prima da Profilo → Aspetto) ============ */
+prova('Grafica nuova: «Adesso» sotto Composizione corporea, «Mangiato così» segna il pasto, «Di prima» lo toglie', async ({T})=>{
+  await T(`(()=>{ const wd=new Date(todayISO()+"T12:00:00").getDay(); state.diet={plan:{calibrated:true,fixV:9,days:[{weekday:wd,meals:[{id:"cena",name:"Cena",foods:[{name:"Riso basmati",grams:80,kcal:285,p:6,c:62,f:1},{name:"Petto di pollo",grams:150,kcal:165,p:35,c:0,f:2}]}]}]}}; go("diario"); renderProgress(); return 1; })()`);
+  ok(await T('!$("nowCard").hidden'),'il riquadro Adesso non si vede');
+  ok(await T('$("dBody").nextElementSibling===$("nowCard")'),'Adesso non è subito sotto Composizione corporea');
+  const t=await T('$("nowCard").innerText'); ok(/Cena/.test(t)&&/Riso basmati 80 g/.test(t),'la cena di oggi non è nel riquadro: '+t.slice(0,200));
+  const ev=await T('nowEvents().find(e=>e.meal==="cena")'); ok(ev&&!ev.done,'cena non trovata tra le cose di oggi');
+  await T('nowEvents().find(e=>e.meal==="cena").act[0][1](); 1');
+  ok(await T('(state.day.meals.cena||[]).length')===2,'«Mangiato così» non ha segnato la cena nel diario');
+  ok(await T('nowEvents().find(e=>e.meal==="cena").done'),'dopo «Mangiato così» la cena risulta ancora da fare');
+  await T('localStorage.setItem("hf:look","old"); lookApply(); renderNowCard(); 1');
+  ok(await T('$("nowCard").hidden'),'con la grafica di prima il riquadro Adesso resta');
+  ok(await T('!document.body.classList.contains("hf-new")'),'con la grafica di prima resta lo stile nuovo');
+});
 function verOf(html){ const m=/id="verLine">HealthFit · versione (\d+)\.(\d+)/.exec(html); return m? +m[1]*1000+ +m[2] : null; }
 function cacheOf(sw){ const m=/const CACHE="hf-v(\d+)"/.exec(sw); return m? +m[1] : null; }
 function provaVersione(base){

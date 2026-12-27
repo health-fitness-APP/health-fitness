@@ -2582,7 +2582,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.85 (testi più chiari; le calorie della dieta le regola l'app da sola)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.86 (grafica nuova: «Adesso» nel Diario)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -15195,6 +15195,112 @@ document.addEventListener("visibilitychange",async()=>{
   voiceImport(); fmImport();
 });
 window.addEventListener("online",()=>{ if(SY.user) pushDirty().catch(()=>{}); });
+/* ===== v5.85: grafica nuova (Daniele 27/12/2026: «prova a modificarla, se non mi piace torniamo indietro»).
+   Riquadro «Adesso» in cima al Diario (la prossima cosa da fare, cambia da sola durante la giornata), righe «Come stai andando»
+   con pallino verde/giallo/rosso, pulsanti pieni solo nel riquadro Adesso, moduli di Attività chiusi.
+   Tutto dipende da lookNew(): Profilo → Aspetto → «Grafica di prima» rimette com'era (chiave hf:look="old"). ===== */
+function lookNew(){ try{ return localStorage.getItem("hf:look")!=="old"; }catch{ return true; } }
+function lookApply(){ const on=lookNew(); document.body.classList.toggle("hf-new",on); if(!on){ const c=$("nowCard"); if(c) c.hidden=true; } }
+(function lookInit(){
+  const css=document.createElement("style"); css.id="hfNewCss"; css.textContent=`
+#nowCard{margin:0;grid-column:1/-1}
+.now-hero{background:var(--hero-grad,linear-gradient(135deg,#FF7A3D,#F2603A));color:#fff;border-radius:24px;padding:16px 18px;box-shadow:0 8px 24px rgba(238,106,60,.25)}
+.now-hero small{display:block;font-weight:700;letter-spacing:.04em;opacity:.88;font-size:.78rem;text-transform:uppercase}
+.now-hero .t{font:800 1.35rem/1.2 "Bricolage Grotesque",sans-serif;margin:4px 0 6px}
+.now-hero p{margin:0 0 12px;line-height:1.38;font-size:.97rem}
+.now-hero .acts{display:flex;gap:8px;flex-wrap:wrap}
+.now-hero .acts button{border:0;border-radius:14px;padding:10px 15px;font:700 .95rem inherit;font-family:inherit;cursor:pointer;background:#fff;color:#D9512A}
+.now-hero .acts button.g{background:rgba(255,255,255,.22);color:#fff}
+.now-sec{font-weight:700;font-size:.78rem;color:var(--muted);letter-spacing:.05em;text-transform:uppercase;margin:14px 6px 6px}
+.now-list{background:var(--surface2);border:1px solid var(--line);border-radius:20px;padding:2px 14px}
+.now-row{display:flex;align-items:center;gap:12px;width:100%;padding:11px 0;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.now-row:last-child{border-bottom:0}
+.now-row .ic{width:34px;height:34px;flex:none;border-radius:11px;background:var(--basil-soft);display:flex;align-items:center;justify-content:center;font-size:1.05rem;color:var(--basil)}
+.now-row .tx{flex:1;min-width:0}.now-row b{display:block;font-size:.98rem}.now-row .tx span{display:block;font-size:.86rem;color:var(--muted);line-height:1.3}
+.now-row .dot{width:11px;height:11px;border-radius:50%;flex:none}.now-row .dot.ok{background:#2FA35A}.now-row .dot.mid{background:#E9A21E}.now-row .dot.no{background:#D9412C}
+.now-row .chev{color:var(--muted);font-size:1.2rem}
+.now-row.done b{text-decoration:line-through;opacity:.6}
+body.hf-new #fatCard{display:none!important}
+body.hf-new main .card .btn:not(.ghost):not([data-a="go"]):not(.danger-fill){background:var(--basil-soft);color:var(--basil);box-shadow:none}
+body.hf-new main .card .btn:not(.ghost):not([data-a="go"]):not(.danger-fill):disabled{opacity:.55}`;
+  document.head.appendChild(css);
+  const c=document.createElement("section"); c.id="nowCard"; c.hidden=true; c.setAttribute("aria-label","Adesso");
+  // sotto la parte alta del Diario (allenamento, Cibo, Attività di oggi, Composizione corporea), che a Daniele piace così com'è
+  const ref=$("dash"); if(ref&&ref.parentNode) ref.parentNode.insertBefore(c,ref.nextSibling);
+  // Profilo → Aspetto: grafica nuova o di prima
+  const lk=$("lookCard"); if(lk){ const w=el("div"); w.style.marginTop="14px"; w.appendChild(el("p","sub","Grafica"));
+    const sg=el("div","seg2"); sg.setAttribute("role","tablist"); [["new","Nuova"],["old","Di prima"]].forEach(([k,t])=>{ const b=el("button",null,t); b.type="button"; b.setAttribute("role","tab"); b.dataset.k=k;
+      b.onclick=()=>{ try{ localStorage.setItem("hf:look",k); }catch{} paint(); lookApply(); try{ renderNowCard(); }catch{} toast(k==="old"? "Rimessa la grafica di prima" : "Grafica nuova attiva"); }; sg.appendChild(b); });
+    const paint=()=>sg.querySelectorAll("button").forEach(b=>b.setAttribute("aria-selected",String((b.dataset.k==="old")===!lookNew())));
+    paint(); w.appendChild(sg); w.appendChild(el("p","note","Nuova: in cima al Diario c'è «Adesso», la cosa da fare ora. Di prima: tutto com'era fino alla 5.84.")); lk.appendChild(w); }
+  lookApply();
+})();
+const nowHM=h=>{ const H=Math.floor(h), M=Math.round((h-H)*60); return String(H).padStart(2,"0")+":"+String(M).padStart(2,"0"); };
+function nowHour(){ const t=romeNow().time.split(":"); return +t[0]+(+t[1])/60; }
+function nowFoods(fs,n){ const L=(fs||[]).filter(f=>!f.done&&!f.supp); const s=L.slice(0,n||3).map(f=>f.name.split(" (")[0]+" "+(r(+f.grams||0))+" g"); return s.join(" + ")+(L.length>(n||3)? " e altro" : ""); }
+/* la giornata di oggi in ordine di ora: pesata, pasti, allenamento, letto */
+function nowEvents(){ const iso=todayISO(), wd=new Date(iso+"T12:00:00").getDay(), E=[], hNow=nowHour();
+  // pesata del mattino, se manca da più di 2 giorni (serve al controllo grasso)
+  try{ const f=fatWatch(); if(f&&f.miss.some(m=>/pesati/.test(m))&&hNow<10) E.push({h:6.5,end:10,ic:"⚖️",t:"Pesati adesso",s:"A digiuno, dopo il bagno: la bilancia mi dà anche il grasso.",act:[["Fatto",()=>go("corpo")]]}); }catch{}
+  try{ const f=fatWatch(); if(f&&f.miss.some(m=>/metro/.test(m))&&hNow<10) E.push({h:6.6,end:10,ic:"📏",t:"Misure col metro",s:"Vita e addome, prima di colazione. Due minuti.",act:[["Apri le misure",()=>{ go("corpo"); setTimeout(()=>{ const c=$("bCircCard"); if(c){ c.classList.remove("folded"); c.scrollIntoView({behavior:"smooth",block:"start"}); } },250); }]]}); }catch{}
+  try{ const f=fatWatch(); if(f&&f.miss.some(m=>/foto/.test(m))) E.push({h:19,end:23,ic:"📸",t:"Foto del fisico",s:"Una al mese, stessa luce e posizione: così vedo se prendi solo muscolo.",act:[["Fai la foto",()=>{ go("corpo"); setTimeout(()=>{ const c=[...document.querySelectorAll("#view-corpo .card")].find(x=>/Foto del fisico/.test(x.textContent)); if(c){ c.classList.remove("folded"); c.scrollIntoView({behavior:"smooth",block:"start"}); } },250); }]]}); }catch{}
+  // pasti della dieta di oggi
+  let meals=[]; try{ if(upActive()){ const d=upDayFor(iso); meals=(d&&d.meals)||[]; } else if(state.diet&&state.diet.plan){ const d=planDays(state.diet.plan).find(x=>x.weekday===wd); meals=d? mealsWithEaten(d) : []; } }catch{}
+  meals.forEach(m=>{ const nm=m.name||((mealList().find(x=>x.id===m.id)||{}).name)||m.id, h=MEAL_H[m.id]??(/colaz/i.test(nm)?7.5:/pranz/i.test(nm)?13:/cena/i.test(nm)?20:16.5), end=mealEndH(m.id,nm);
+    const eaten=m.eaten||((state.day.meals[m.id]||[]).length&&!m.partial), left=(m.foods||[]).filter(f=>!f.done);
+    if(!(m.foods||[]).length) return;
+    const target=mealList().find(x=>x.id===m.id)? m.id : (mealList()[0]||{}).id;
+    E.push({h,end,ic:"🍽",meal:m.id,done:!!eaten||!left.length,t:nm, s:nowFoods(left,3), kc:Math.round(sumFoods(left).kcal),
+      act:[["✓ Mangiato così",()=>{ addItems(left.map(normItem),target,true); toast(nm+" segnato nel diario"); }],["Ho cambiato",()=>{ mealPageId=target; go("pasto"); renderMealPage(); }]]}); });
+  // allenamento di oggi
+  try{ const pl=dayPlanFor(wd,iso); if(pl&&pl.kind&&pl.kind!=="rest"){ let at=""; try{ at=localStorage.getItem("hf:runAt:"+iso)||""; }catch{} const hm=String(at||pl.when||"").match(/(\d{1,2})[:.](\d{2})/), h=hm? +hm[1]+(+hm[2])/60 : 17.5;
+      const done=(state.day.workouts||[]).length>0||(tlog.sessions||[]).some(s=>s.date===iso);
+      const run=pl.kind==="run"||/Corsa/i.test(pl.label||"");
+      E.push({h,end:h+2.5,ic:run?"🏃":"🏋️",done,t:(hm? nowHM(h)+" " : "")+(pl.label||"Allenamento"),s: run? "Avvialo dal telefono: l'orologio ti guida su ritmo e battito." : "Apri la seduta: pesi e serie sono già pronti.",
+        act:[[run?"Apri la corsa":"Apri la seduta",()=>go("allenamento")]]}); } }catch{}
+  // a letto
+  try{ const n=nightPlan(); const [bh,bm]=String(n.bed).split(":"); let h=+bh+(+bm)/60; if(h<12) h+=24; E.push({h:Math.max(21,h-1),end:h+1,ic:"🌙",t:"A letto entro le "+n.bed,s:"Ti svegli alle "+n.wake+(n.pl&&n.pl.kind&&n.pl.kind!=="rest"? ": domani ti alleni." : ": domani riposo."),act:[]}); }catch{}
+  return E.sort((a,b)=>a.h-b.h); }
+/* come stai andando: poche righe con pallino e frase */
+function nowStatus(){ const R=[];
+  try{ const g=race&&race.goal; if(g&&g.date>=todayISO()&&+g.km){ const V=vdotNow(), tg=tSec(g.target,g.km), nm=g.name||raceLabel(+g.km);
+      if(V&&tg){ const t=predictSec(V.v,+g.km), d=t-tg; R.push(["🏁",nm, d<=0? "Sei in linea per "+hms2(tg)+": continua così." : d<=tg*0.03? "Quasi: mancano "+hms2(d)+". Il piano ci arriva." : "Oggi la chiuderesti in "+hms2(t)+": servono le settimane che restano.", d<=0?"ok":d<=tg*0.03?"mid":"no"]); }
+      else R.push(["🏁",nm,"Il tempo previsto arriva con le prime corse lunghe o il test di soglia.","mid"]); } }catch{}
+  try{ const f=fatWatch(); if(f) R.push(["⚖️","Grasso", f.st==="ok"? "Stabile: va bene così." : f.st==="watch"? "Da tenere d'occhio: segui la dieta con precisione." : f.st==="alarm"? "Sta salendo: ho già tolto 150 kcal al giorno." : "Mi servono peso e misure per dirtelo.", f.st==="ok"?"ok":f.st==="alarm"?"no":"mid"]); }catch{}
+  try{ const M=muscleProgress(); if(M){ const up=M.gain>=0.3||(M.perM!=null&&M.perM>0.15); R.push(["💪","Muscolo", up? "Sta salendo: stai andando nella direzione giusta." : M.gain<=-0.8? "È sceso: mangia tutte le proteine e non saltare la palestra." : "Troppo presto per dirlo: le oscillazioni della bilancia sono normali.", up?"ok":M.gain<=-0.8?"no":"mid"]); } }catch{}
+  return R; }
+function renderNowCard(){ const c=$("nowCard"); if(!c) return;
+  const show=lookNew()&&view==="diario"&&state.date===todayISO()&&!!state.profile; c.hidden=!show; if(!show) return;
+  // sempre subito sotto «Composizione corporea» (i riquadri in alto si possono riordinare: lo rimetto al suo posto)
+  { const b=$("dBody"); if(b&&b.parentNode&&b.nextSibling!==c) b.parentNode.insertBefore(c,b.nextSibling); }
+  const E=nowEvents(), h=nowHour(); c.innerHTML="";
+  const open=E.filter(e=>!e.done&&h<e.end), cur=open.find(e=>e.h-1.5<=h)||null, next=open.filter(e=>e!==cur);
+  const hero=el("div","now-hero");
+  hero.appendChild(el("small",null,"Adesso · "+romeNow().time.slice(0,5)));
+  if(cur){ hero.appendChild(el("div","t",cur.meal? cur.t+(h<cur.h? " alle "+nowHM(cur.h) : " entro le "+nowHM(Math.min(cur.end,24)===24? 23 : cur.end)) : cur.t));
+    const why=cur.meal&&E.find(e=>!e.done&&!e.meal&&/🏃|🏋️/.test(e.ic)&&e.h>cur.h&&e.h-cur.h<6);
+    hero.appendChild(el("p",null,(cur.s||"")+(cur.kc? " · "+cur.kc+" kcal" : "")+(why? ". Dopo hai l'allenamento: così arrivi con l'energia giusta." : "")));
+    if(cur.act&&cur.act.length){ const a=el("div","acts"); cur.act.forEach(([t,fn],i)=>{ const b=el("button",i?"g":null,t); b.type="button"; b.onclick=()=>{ fn(); setTimeout(()=>{ try{ renderNowCard(); }catch{} },300); }; a.appendChild(b); }); hero.appendChild(a); } }
+  else if(next.length){ hero.appendChild(el("div","t","Niente da fare adesso")); hero.appendChild(el("p",null,"Il prossimo: "+(next[0].meal? next[0].t.toLowerCase()+" alle "+nowHM(next[0].h) : next[0].t.charAt(0).toLowerCase()+next[0].t.slice(1))+".")); }
+  else { hero.appendChild(el("div","t","Giornata fatta ✓")); hero.appendChild(el("p",null,"Hai fatto tutto quello che c'era oggi. Riposa bene.")); }
+  c.appendChild(hero);
+  const row=(e,dot,fn)=>{ const b=el("button","now-row"+(e.done?" done":"")); b.type="button"; const ic=el("span","ic",e.ic), tx=el("span","tx"); tx.append(el("b",null,e.t),el("span",null,e.s||"")); b.append(ic,tx);
+    if(dot) b.appendChild(el("span","dot "+dot)); else b.appendChild(el("span","chev","›")); b.onclick=fn; return b; };
+  if(next.length){ c.appendChild(el("div","now-sec","Dopo, oggi")); const L=el("div","now-list");
+    next.slice(0,4).forEach(e=>L.appendChild(row({...e,t:(e.meal? nowHM(e.h)+" "+e.t : e.t)},null,()=>{ const a=e.act&&e.act[e.act.length-1]; if(a) a[1](); }))); c.appendChild(L); }
+  const S=nowStatus(); if(S.length){ c.appendChild(el("div","now-sec","Come stai andando")); const L=el("div","now-list");
+    S.forEach(([ic,t,s,d])=>L.appendChild(row({ic,t,s},d,()=>{ const b=$("pgBody"), rw=$("pgRow"); if(b&&b.hidden&&rw) rw.click(); setTimeout(()=>{ try{ $("progCard").scrollIntoView({behavior:"smooth",block:"start"}); }catch{} },100); }))); c.appendChild(L); }
+}
+// Attività: nella grafica nuova i moduli da compilare partono chiusi (si aprono toccando il titolo)
+function lookFoldAtt(){ if(!lookNew()) return; let done=""; try{ done=localStorage.getItem("hf:lookFold1")||""; }catch{} if(done) return;
+  const v=$("view-attivita"); if(!v) return; const cs=["aaCard","sleepCard","painCard","aTellCard"].map(id=>$(id)).filter(Boolean);
+  v.querySelectorAll(".card").forEach(c=>{ const h=c.querySelector("h2"); if(h&&/Importa da screenshot/i.test(h.textContent)) cs.push(c); });
+  cs.forEach(c=>{ try{ const h=foldHead(c); if(h&&localStorage.getItem(foldKey(c,h))==null) localStorage.setItem(foldKey(c,h),"1"); }catch{} });
+  try{ localStorage.setItem("hf:lookFold1","1"); }catch{} }
+{ const _rp=renderProgress; renderProgress=function(){ const o=_rp.apply(this,arguments); try{ renderNowCard(); }catch(e){ console.warn("adesso",e); } return o; }; }
+try{ lookFoldAtt(); }catch(e){ console.warn("riquadri attività",e); }
+setInterval(()=>{ try{ if(view==="diario"&&!document.hidden) renderNowCard(); }catch{} },120000);
+
 })();
 </script>
 <script>
