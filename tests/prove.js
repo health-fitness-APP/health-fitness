@@ -335,6 +335,59 @@ prova('Sveglia del telefono: l\'ora del risveglio si prende dalla sveglia impost
   ok(r.ok1,'la sveglia delle 05:40 non viene usata: '+r.txt); ok(r.a2==null,'una sveglia del pomeriggio viene presa come risveglio'); ok(r.a3==null&&/^\d\d:\d\d$/.test(r.w3),'senza sveglia l\'ora solita non funziona: '+r.w3);
   ok(!/undefined|NaN/.test(r.txt),'testo rotto');
 });
+/* ============ 7. CALCOLI PIÙ PRECISI (5.91, Daniele 27/12: «super precisa per raggiungere i miei obiettivi») ============ */
+prova('Calorie previste: palestra dalla media delle sole palestre, corsa senza bonus di intensità, niente carico prima della palestra', async ({T})=>{
+  const r=await T(`(()=>{ const rb=realBurnRate("gym"), all=realBurnRate(); return {gym:rb.n, all:all.n, kpm:gymKpm({n:0},76), kpk:runKpk()}; })()`);
+  ok(r.gym===1&&r.all===2,'la media della palestra contiene le corse: '+JSON.stringify(r));
+  vicino(r.kpm,4*76/60,0.01,'palestra senza dati'); ok(r.kpk>=0.8&&r.kpk<=1.15,'costo al km fuori misura: '+r.kpk);
+  const k=await T(`(()=>{ const d1={kind:"run",runType:"Ripetute",intensity:5,distanceKm:10}, d2={kind:"run",runType:"Facile",intensity:1,distanceKm:10};
+    const a=dayPlanFor1(1,false,d1).kcal, b=dayPlanFor1(1,false,d2).kcal, g=dayPlanFor1(1,false,{kind:"strength",title:"Spinta",minutes:60,exercises:[]}).kcal; return {a,b,g}; })()`);
+  vicino(k.a,k.b,1,'10 km veloci e 10 km facili devono costare uguale'); ok(k.g>=200&&k.g<=420,'palestra di 60 minuti prevista '+Math.round(k.g)+' kcal');
+  const pl=await T(`(()=>{ const o=dayPlanFor; try{ dayPlanFor=()=>({kind:"strength",kcal:500,label:"Forza – Spinta (60 min)"}); const a=preloadFor0(todayISO()).kcal; dayPlanFor=()=>({kind:"run",kcal:900,label:"Corsa – Lungo 16 km",key:true}); return {a,b:preloadFor0(todayISO()).kcal}; }finally{ dayPlanFor=o; } })()`);
+  ok(pl.a===0&&pl.b>0,'carico di carboidrati sbagliato (prima della palestra deve essere 0, prima del lungo no): '+JSON.stringify(pl));
+});
+prova('Regolatore unico delle calorie: le correzioni vecchie passano nel regolatore e il taglio del controllo grasso si rimette', async ({T})=>{
+  const r=await T(`(()=>{ const p=state.profile; p.kcalAdjust=-300; delete p.regMig1; delete p.tdeeFix; localStorage.setItem("hf:fatCut",shiftDate(todayISO(),-30)); const k0=targets(p).kcal; regMigrate();
+    const a={ka:p.kcalAdjust,fx:tdeeFixOf(p),fk:p.tdeeFix.fatK,k1:targets(p).kcal,k0}; regMigrate(); a.fx2=tdeeFixOf(p); fatRestore(); a.fx3=tdeeFixOf(p); a.fk3=p.tdeeFix.fatK; fatRestore(); a.fx4=tdeeFixOf(p); return a; })()`);
+  ok(r.ka===0&&r.fx===-300&&r.fk===-300,'correzione vecchia non spostata: '+JSON.stringify(r)); vicino(r.k1,r.k0,40,'le calorie cambiano spostando la correzione');
+  ok(r.fx2===-300,'spostata due volte'); ok(r.fx3===-225&&r.fk3===-225,'il taglio non si rimette: '+JSON.stringify(r)); ok(r.fx4===-225,'rimette due volte di fila');
+});
+prova('Fabbisogno vero: un giorno segnato tutto conta anche se hai mangiato poco', async ({T})=>{
+  const n=await T(`(()=>{ body.entries=body.entries.filter(x=>x.date<shiftDate(todayISO(),-28)); for(let i=0;i<8;i++) body.entries.push({id:"rv"+i,date:shiftDate(todayISO(),-(i*3+1)),source:"manuale",weight:76,fat:18,bmr:1700});
+    for(let i=1;i<=20;i++){ const d=shiftDate(todayISO(),-i), g=dayGoalRaw(d), f=k=>[{id:"x"+i+k,name:"Pasto",grams:300,kcal:Math.round(g*0.7/3),p:40,c:80,f:20}];
+      localStorage.setItem("diario:day-"+d,JSON.stringify({...(dayDoc(d)||{}),meals:{colazione:f("a"),pranzo:f("b"),cena:f("c")}})); } return realTdee(); })()`);
+  ok(n&&n.ok&&n.n>=19,'i giorni segnati tutti ma con meno cibo vengono scartati: '+JSON.stringify(n)); ok(n.real<n.M,'con il peso fermo e meno cibo il consumo deve uscire più basso');
+});
+prova('Battito: riposo misurato dall\'orologio, picco falso ignorato, zone dal test di soglia', async ({T})=>{
+  const r=await T(`(()=>{ const D={}; for(let i=0;i<10;i++) D[shiftDate(todayISO(),-i)]=48+(i%3); localStorage.setItem("hf:rhrDay",JSON.stringify(D)); delete state.profile.hrRest; delete state.profile.hrMax;
+    hist.items.push({id:"pk",date:shiftDate(todayISO(),-5),name:"Corsa",minutes:40,distance:8,avgHr:150,maxHr:212},{id:"pk2",date:shiftDate(todayISO(),-6),name:"Corsa",minutes:40,distance:8,avgHr:150,maxHr:186},{id:"pk3",date:shiftDate(todayISO(),-7),name:"Corsa",minutes:40,distance:8,avgHr:150,maxHr:185});
+    const a={rest:hrRestOf(), max:hrMaxOf(), z0:zoneOf(150)}; state.profile.thr={date:todayISO(),lthr:170,pace:270,vdot:45}; a.z1=zoneOf(150); a.z2=zoneOf(171); return a; })()`);
+  ok(r.rest===49,'battito a riposo '+r.rest+' invece di 49 (orologio)'); ok(r.max===186,'FC massima '+r.max+' (il picco falso 212 non va usato)'); ok(r.z1===1&&r.z2===4,'zone dal test di soglia sbagliate: '+JSON.stringify(r));
+});
+prova('Forma di corsa: se a parità di ritmo il battito sale, i ritmi del piano rallentano (e non due volte di fila)', async ({T})=>{
+  const r=await T(`(()=>{ delete state.profile.hrRest; state.profile.hrMax=190; state.profile.hrRest=50; hist.items=hist.items.filter(x=>x.id!=="w1");
+    for(let i=0;i<6;i++){ hist.items.push({id:"o"+i,date:shiftDate(todayISO(),-(40+i*5)),name:"Corsa",minutes:50,sec:3000,distance:10,avgHr:145,src:"watch"}); hist.items.push({id:"n"+i,date:shiftDate(todayISO(),-(2+i*4)),name:"Corsa",minutes:50,sec:3000,distance:10,avgHr:156,src:"watch"}); }
+    race={goal:{date:shiftDate(todayISO(),90),km:21.0975,target:"1:40:13",vdot:46,name:"Mezza"},plan:{start:mondayOf(todayISO()),weeks:[{runs:[{wd:2,runType:"Facile",km:8,pace:"5:40"}]},{runs:[{wd:2,runType:"Facile",km:8,pace:"5:40"}]}]},adapt:"auto",feed:[]};
+    const F=fitTrend(); raceFitDown(); const v1=race.goal.vdot; raceFitDown(); return {ratio:F&&F.ratio, v1, v2:race.goal.vdot}; })()`);
+  ok(r.ratio<0.97,'il calo di forma non si vede: '+JSON.stringify(r)); ok(r.v1<46&&r.v1>=45,'livello non abbassato (o troppo): '+r.v1); ok(r.v2===r.v1,'abbassato due volte di fila');
+});
+prova('Già asciutto e senza ingrassare: niente deficit di base', async ({T})=>{
+  const r=await T(`(()=>{ const p={...state.profile,recomp:1,goal:"definito"}; body.entries.push({id:"ln",date:todayISO(),source:"manuale",weight:76,fat:13,bmr:1700}); const a=targets(p); return {kcal:a.kcal,tdee:a.tdee}; })()`);
+  vicino(r.kcal,r.tdee,5,'chi è asciutto finisce in deficit');
+});
+prova('Pesata del pomeriggio non sostituisce quella del mattino; esercizi fermi contati dopo lo scarico', async ({T})=>{
+  const r=await T(`(()=>{ const t=todayISO(); body.entries=body.entries.filter(e=>!(e.date===t&&e.source==="bilancia")); body.entries.push({id:"mo",date:t,source:"bilancia",weight:75.4,h:7}); const R=Date.prototype.getHours; Date.prototype.getHours=function(){ return 19; };
+    try{ scaleSave({weight:76.6,date:t,final:true},true); }finally{ Date.prototype.getHours=R; } return body.entries.filter(e=>e.date===t&&e.source==="bilancia").map(e=>e.weight); })()`);
+  ok(r.length===1&&r[0]===75.4,'la pesata della sera ha preso il posto di quella del mattino: '+JSON.stringify(r));
+  await T(`(()=>{ tlog.sessions=tlog.sessions||[]; [35,28,21,14,7].forEach((k,i)=>tlog.sessions.push({id:"dl"+k,date:shiftDate(todayISO(),-k),exercises:[{name:"Panca stretta",sets:[{kg:i===3?54:60,reps:8}]}]})); })(); 0`);
+  ok(!(await T('gymStalls().map(x=>x.name)')).includes('Panca stretta'),'lo scarico viene contato come esercizio fermo');
+});
+prova('Grafica: calcolo delle calorie in una riga ed etichette di quanto è sicuro un numero', async ({T,errori})=>{
+  await T('go("diario"); renderAll(); 1'); await new Promise(r=>setTimeout(r,500));
+  const s=await T('(document.querySelector(".kh-calc")||{}).textContent||""'); ok(!s||/^= .*base/.test(s),'riga del calcolo strana: '+s);
+  const b=await T(`(()=>{ race={goal:{date:shiftDate(todayISO(),60),km:21.0975,target:"1:40:13",vdot:45,name:"Mezza"}}; const box=document.createElement("div"); goalBoard(box,(ic,t)=>{ const d=el("div","pline"); d.append(el("span","ic",ic),el("span",null,t)); box.appendChild(d); }); return box.querySelectorAll(".sure").length+"|"+box.textContent; })()`);
+  ok(+b.split("|")[0]>=1&&/stima|sicuro/.test(b),'manca l\'etichetta di quanto è sicura la previsione: '+b.slice(0,200)); ok(!errori.length,'errori: '+errori.join(' | '));
+});
 function verOf(html){ const m=/id="verLine">HealthFit · versione (\d+)\.(\d+)/.exec(html); return m? +m[1]*1000+ +m[2] : null; }
 function cacheOf(sw){ const m=/const CACHE="hf-v(\d+)"/.exec(sw); return m? +m[1] : null; }
 function provaVersione(base){

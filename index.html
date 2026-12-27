@@ -805,6 +805,11 @@ html,body{overscroll-behavior-y:contain}
 .kh-c span{font-size:.92rem;margin-top:4px}
 .kh-goal{text-align:center;margin-top:-6px;font-size:1rem}
 .kh-why{text-align:center;font-size:.8rem;color:var(--muted);margin:4px 8px 0;line-height:1.35}
+.kh-calc{text-align:center;font-size:.82rem;color:var(--muted);margin:2px 8px 0}
+.kh-calc b{color:inherit;font-weight:700}
+.sure{display:inline-block;font-size:.72rem;font-weight:700;padding:1px 7px;border-radius:9px;margin-left:4px;vertical-align:1px;background:var(--line);color:var(--muted)}
+.sure.s-ok{background:color-mix(in srgb,var(--basil) 18%,transparent);color:var(--basil)}
+.sure.s-mid{background:color-mix(in srgb,#E9A21E 20%,transparent);color:#B57A0E}
 .kh-goal b{font-size:1.15rem;font-weight:800}
 .kh-sum{text-align:center;font-size:.78rem;opacity:.85;margin-top:2px}
 .kh-macros{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:16px}
@@ -2582,7 +2587,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.90 (l’ora del risveglio arriva dalla sveglia del telefono)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.91 (calcoli più precisi: calorie degli allenamenti, regolazione unica della dieta, forma di corsa e battito dai tuoi dati)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -3523,7 +3528,10 @@ function targets(p){
   const tdee = bmr*p.activity + tdeeFixOf(p);   // v5.81: correzione dal fabbisogno vero (solo se scelta con «Usa il fabbisogno vero»)
   const floor = p.sex==="m"?1500:1200;
   /* v5.30: ricomposizione (profile.recomp): mai surplus, deficit al massimo leggero (-10%); le calorie degli allenamenti si aggiungono a parte nei giorni di corsa e palestra */
-  const gm= p.recomp? Math.min(1.0,Math.max(0.9,g.mult)) : g.mult;
+  /* v5.91: chi è già asciutto (grasso ≤16% uomo, ≤24% donna) e vuole muscolo senza grasso non va in deficit: la base resta al fabbisogno.
+     Se il grasso sale ci pensa il controllo del grasso (regolatore unico), a piccoli passi */
+  const lean= b.fat&&b.fat<=(p.sex==="f"? 24 : 16);
+  const gm= p.recomp? (lean? 1.0 : Math.min(1.0,Math.max(0.9,g.mult))) : g.mult;
   const kcal = Math.max(floor, tdee*gm + (+p.kcalAdjust||0));
   // con molto peso in più (BMI > 30) proteine e grassi si calcolano sul peso "corretto", non su quello reale
   const hM=p.height/100, bmi=w/(hM*hM), wRef= bmi>30? 25*hM*hM + 0.25*(w-25*hM*hM) : w, hl=(p.health)||{};
@@ -3678,12 +3686,13 @@ function dayPlanFor1(wd,ex,dOv){
   let a=null; try{ a=activeProg(); }catch{}
   const pr=a&&a.pr, di= dOv? -1 : pr? (ex? (pr.extraMap||{})[wd] : pr.weekMap? pr.weekMap[wd] : null) : null, d= dOv? dOv : di!=null&&pr.days? pr.days[di] : null;
   if(d&&d.kind==="run"){ const rp=runPlan(d), lv=Math.max(1,Math.min(5,+d.intensity||2)), MET=[0,6,8,9.5,11,12.5][lv];
-    const kcal= rp.km? rp.km*w*(0.95+0.05*lv) : (rp.min||sesMin||45)*MET*w/60;
+    /* v5.91: un km costa più o meno uguale a qualunque ritmo; uso il costo vero delle tue corse (runKpk) e, senza km, i MET meno il riposo */
+    const kcal= rp.km? rp.km*w*runKpk() : (rp.min||sesMin||45)*(MET-1)*w/60;
     return {kind:"run", label:`Corsa – ${d.runType||"corsa"}${rp.km?" "+fmt(rp.km)+" km":""}${rp.min?" ("+rp.min+" min)":""}${rp.ps?" a "+paceStr(rp.ps)+"/km":""}`, minutes:rp.min||sesMin||45, kcal, when, intensity:lv, key:isKeyRun(d)}; }
-  if(d){ const min=+d.minutes||sesMin||60, rb=realBurnRate(), kpm= rb.n>=3? rb.kpm : 5*w/60;
+  if(d){ const min=+d.minutes||sesMin||60, rb=realBurnRate("gym"), kpm= gymKpm(rb,w);
     return {kind:"strength", label:`Forza – ${String(d.title||"Allenamento").replace(/^(giorno|day)\s*[a-z0-9]+\s*[–:-]\s*/i,"")} (${min} min)`, minutes:min, kcal:kpm*min, when, leg:legLoad(d)}; }
   if(pr&&pr.weekMap&&di==null&&!ses.length) return {kind:"rest",label:"riposo",minutes:0,kcal:0,when:""};
-  if(sesMin){ const rb=realBurnRate(), kpm= rb.n>=3? rb.kpm : 5*w/60, spn=[...new Set(ses.map(x=>x.sport).filter(Boolean))]; const skiOnly=spn.length===1&&spn[0]==="sci", kc= skiOnly? 5.5*w*sesMin/60*0.8 : kpm*sesMin;
+  if(sesMin){ const spn0=ses.map(x=>x.sport), rb= spn0.length&&spn0.every(x=>x&&x!=="corsa")? realBurnRate("gym") : realBurnRate(), kpm= spn0.length&&spn0.every(x=>x&&x!=="corsa")? gymKpm(rb,w) : rb.n>=3? rb.kpm : 5*w/60, spn=[...new Set(ses.map(x=>x.sport).filter(Boolean))]; const skiOnly=spn.length===1&&spn[0]==="sci", kc= skiOnly? 5.5*w*sesMin/60*0.8 : kpm*sesMin;
     return {kind: spn.length===1&&spn[0]==="corsa"? "run" : "strength",label:`${spn.length? spn.map(x=>CS_NAME[x]||x).join(" + ") : "Allenamento"} (${sesMin} min)`,minutes:sesMin,kcal:kc,when}; }
   return {kind:"rest",label:"riposo",minutes:0,kcal:0,when:""};
 }
@@ -3709,12 +3718,20 @@ function plannedMealText(mealId){
 }
 /* consumo degli allenamenti: stima di base → dati reali registrati */
 const EV_TRAIN={"Allenamento leggero":{min:45,f:0.75},"Allenamento intenso":{min:60,f:1.15},"Gara o partita":{min:90,f:1.3},"Endurance lunga (es. lungo di corsa)":{min:120,f:1}};
-function realBurnRate(){
+/* v5.91: kind "gym" = solo palestra e circuiti (prima la media metteva insieme corse e palestra: una palestra prevista valeva ~500 kcal invece di ~250-300) */
+const RUN_RX=/cors|run|marat|jog|trail|tapis|lungo|ripetut|soglia|fartlek|progressiv/i, NOGYM_RX=/cors|run|marat|jog|trail|tapis|lungo|ripetut|soglia|fartlek|progressiv|sci|ski|bici|bike|cicl|nuot|swim|camm|walk|escurs|trekking|calcio|padel|tennis/i;
+function realBurnRate(kind){
   const from=shiftDate(todayISO(),-56);
-  const its=((typeof hist!=="undefined"&&hist&&hist.items)||[]).filter(w=>w.date>=from&&(+w.kcal>0)&&(+w.minutes>0));
+  const its=((typeof hist!=="undefined"&&hist&&hist.items)||[]).filter(w=>w.date>=from&&(+w.kcal>0)&&(+w.minutes>0)&&(kind!=="gym"||!(+w.distance>0)&&!NOGYM_RX.test(String(w.name||""))));
   const kcal=its.reduce((a,w)=>a+wkKcal(w),0), min=its.reduce((a,w)=>a+(+w.minutes),0);
   return {n:its.length, kpm: min? kcal/min : 0, avg: its.length? kcal/its.length : 0};
 }
+// v5.91: palestra prevista: consumo vero delle tue sedute (solo palestra), altrimenti circa 4 kcal per kg all'ora oltre il riposo; mai sopra 8 kcal/min
+function gymKpm(rb,w){ const est=4*w/60; return rb&&rb.n>=3? Math.max(2.5,Math.min(8,rb.kpm)) : est; }
+// v5.91: kcal per kg per km delle tue corse vere (ultime 8 settimane, almeno 3 corse), altrimenti 0,95
+function runKpk(){ try{ const from=shiftDate(todayISO(),-56), wt=+((state.profile||{}).weight)||70, v=[];
+    ((typeof hist!=="undefined"&&hist&&hist.items)||[]).forEach(x=>{ const km=+x.distance||0; if(x.date<from||!(km>=3)||!(+x.kcal>0)||!RUN_RX.test(String(x.name||"")+" "+(x.src==="watch"?"corsa":""))) return; const r=wkKcal(x)/(km*wt); if(r>0.6&&r<1.4) v.push(r); });
+    if(v.length<3) return 0.95; v.sort((a,b)=>a-b); return Math.max(0.8,Math.min(1.15,v[Math.floor(v.length/2)])); }catch{ return 0.95; } }
 function minsBetween(a,b){ if(!a||!b) return 0; const [h1,m1]=a.split(":").map(Number),[h2,m2]=b.split(":").map(Number); let d=(h2*60+m2)-(h1*60+m1); if(d<0) d+=1440; return d>0&&d<=360? d : 0; }
 function plannedBurn(){
   if(state.date<todayISO()) return null;              // giorni passati: contano solo gli allenamenti registrati
@@ -3738,7 +3755,8 @@ function preloadFor(iso){
   const p0=preloadFor0(iso); if(!sk) return p0; return {kcal:Math.min(300,p0.kcal+sk), label:p0.label? p0.label+" e recupero dopo lo sci" : "recupero dopo lo sci"}; }
 function preloadFor0(iso){
   try{ const nx=shiftDate(iso,1), wd=new Date(nx+"T12:00:00").getDay(), dp=dayPlanFor(wd,nx);
-    if(!dp||dp.kind==="rest"||dp.kcal<400) return {kcal:0,label:""};
+    /* v5.91: carboidrati in più solo prima di corse lunghe o dure (prima anche prima della palestra, che non ne ha bisogno) */
+    if(!dp||dp.kind==="rest"||dp.kcal<400||!(dp.kind==="run"||dp.key||/Corsa/.test(dp.label||""))) return {kcal:0,label:""};
     return {kcal:Math.round(Math.min(300,dp.kcal*0.25)/10)*10, label:dp.label}; }catch{ return {kcal:0,label:""}; } }
 /* camminate non registrate come allenamento (anche quelle che l'orologio non avvia): i passi oltre quelli di una giornata
    normale per il tuo livello di attività diventano calorie in più nella dieta (circa 0,5 kcal per kg per km) */
@@ -3784,7 +3802,7 @@ function feastBank(iso){ iso=iso||todayISO(); let net=0; const rows=[];
     else if(eaten>=goal*0.8) net+=diff; }   // giorno completo sotto l'obiettivo: è recupero già fatto
   return {net:Math.round(net), rows}; }
 function feastCut(iso){ iso=iso||todayISO(); const now=Date.now();
-  const pf=state.profile||{}, k=[iso,localStorage.getItem("hf:feastOff")||"",pf.weight,pf.kcalAdjust,pf.goal,pf.activity,!!pf.recomp].join("|"); if(feastMemo&&feastMemo.k===k&&now-feastMemo.t<30000) return feastMemo.v;
+  const pf=state.profile||{}, k=[iso,localStorage.getItem("hf:feastOff")||"",pf.weight,pf.kcalAdjust,tdeeFixOf(pf),pf.goal,pf.activity,!!pf.recomp].join("|"); if(feastMemo&&feastMemo.k===k&&now-feastMemo.t<30000) return feastMemo.v;
   let v={kcal:0}; try{ v=feastCut0(iso); }catch(e){ console.warn("recupero extra",e); } if(targets(pf)) feastMemo={k,t:now,v}; return v; }
 function feastCut0(iso){ const p=state.profile||{}, h=p.health||{};
   if(localStorage.getItem("hf:feastOff")==="1"||upActive()||h.ins||h.kid) return {kcal:0,off:true};
@@ -4013,6 +4031,7 @@ function renderKcalSummary(dt,t){
       <div class="kh-s"><b class="num">${fmtK(burn)}</b><span>Movimento in più</span></div>
     </div>
     <div class="kh-goal">🎯 Obiettivo <b class="num">${fmtK(goal)}</b> kcal</div>
+    ${dt.fromDiet||!(burn||dt.pre||dt.feast)? "" : `<div class="kh-calc num">= <b>${fmtK(dt.kcal)}</b> base${burn? ` + <b>${fmtK(burn)}</b> ${dt.planned? "allenamento previsto" : "movimento"}` : ""}${dt.pre? ` + <b>${fmtK(dt.pre)}</b> carico per domani` : ""}${dt.feast? ` − <b>${fmtK(dt.feast)}</b> extra dei giorni scorsi` : ""}</div>`}
     ${dt.fromDiet? "" : `<div class="kh-why">${fmtK(dt.kcal)} di base${burn? " + "+fmtK(burn)+" di movimento in più" : ""}${dt.pre? " + "+fmtK(dt.pre)+" di carico per domani" : ""}${dt.feast? " − "+fmtK(dt.feast)+" di recupero degli extra dei giorni scorsi (solo carboidrati e grassi)" : ""}.${!dt.feast&&dt.feastInfo&&dt.feastInfo.skip&&dt.feastInfo.bank&&dt.feastInfo.bank.net>=FEAST_MIN? " Recupero degli extra in pausa: hai circa "+fmtK(dt.feastInfo.bank.net)+" kcal in più negli ultimi 7 giorni, ma "+dt.feastInfo.skip+"." : ""} La base conta già una giornata normale (fino a circa ${(BASE_STEPS[+(state.profile||{}).activity]||5000).toLocaleString("it-IT")} passi): qui si aggiungono solo gli allenamenti e i passi oltre quella soglia, non tutte le calorie da attività dell'orologio.</div>`}
     <div class="kh-macros">${mac("Carboidrati",t.c||0,dt.C||0,"var(--carb)")}${mac("Proteine",t.p||0,dt.P||0,"var(--pro)")}${mac("Grassi",t.f||0,dt.F||0,"var(--fat)")}</div>
   </div>`;
@@ -5967,7 +5986,7 @@ function progBase(x){
   if(!allTop&&nearTop&&last.eff==="e") return {kind:"up",kg:r25(top+step),text:`Aumenta a ${fmt(r25(top+step))} kg: l'ultima volta eri quasi a ${hi} ripetizioni in tutte le serie e ti è sembrato facile.`};
   if(allTop&&last.eff==="h") return {kind:"up",kg:r25(top+step),text:`Aumenta a ${fmt(r25(top+step))} kg, ma l'ultima volta eri al limite: se la prima serie non arriva a ${lo} ripetizioni, torna a ${fmt(top)} kg.`};
   if(allTop) return {kind:"up",kg:r25(top+step),text:`Aumenta a ${fmt(r25(top+step))} kg (+${fmt(step)} kg): nell'ultima seduta (${when}) hai chiuso ${work.length}×${Math.min(...reps)} a ${fmt(top)} kg. ${lo<hi? `Riparti da ${lo} ripetizioni e risali fino a ${hi}.` : `Con il peso nuovo è normale fare 1-2 ripetizioni in meno: risali fino a ${hi}.`}`};
-  if(stalled) return {kind:"down",kg:r25(top*0.9),text:`Fermo a ${fmt(top)} kg da 3 sedute: scarica a ${fmt(r25(top*0.9))} kg per una settimana, poi riprendi a salire.`};
+  if(stalled) return {kind:"down",kg:r25(top*0.9),text:`Fermo a ${fmt(top)} kg da 3 sedute: oggi scarica a ${fmt(r25(top*0.9))} kg, poi riprendi a salire. Se dopo lo scarico resti fermo, alla prossima scheda il coach cambia ripetizioni o variante.`};
   if(anyLow>=2) return {kind:"hold",kg:top,text:`Resta a ${fmt(top)} kg: alcune serie sono finite sotto le ${lo} ripetizioni. Se succede di nuovo, togli ${fmt(step)} kg.`};
   return {kind:"hold",kg:top,text:`Resta a ${fmt(top)} kg e punta a ${target}×${hi}: quando ci arrivi in tutte le serie, aumenti di ${fmt(step)} kg.`};
   }
@@ -6395,10 +6414,17 @@ let gels={list:[]};   // gel energetici di casa: {id,name,carbs,caf,qty}
 const dayLocal=d=>{ try{ return JSON.parse(localStorage.getItem("diario:day-"+d)||"null"); }catch{ return null; } };
 // FC max: quella scritta nel profilo; altrimenti la stima per età, alzata se nelle corse dell'ultimo anno hai già toccato battiti più alti
 // (con una FC max sottostimata le zone escono troppo basse e l'orologio dice sempre "sopra la zona")
+/* v5.91: un picco solo può essere un errore del sensore (un battito falso a 210 spostava zone, tetto delle corse facili e carico):
+   conta il picco più alto confermato da un'altra attività entro 3 battiti, e mai picchi lontani più di 50 dal battito medio */
 function hrMaxOf(){ const p=state.profile||{}; if(+p.hrMax) return +p.hrMax; const est=Math.round(208-0.7*(+p.age||35));
-  let obs=0; try{ const from=shiftDate(todayISO(),-365); ((hist&&hist.items)||[]).forEach(w=>{ const m=+w.maxHr||0; if(m>obs&&m<=215&&(w.date||"")>=from) obs=m; }); }catch{}
+  let obs=0; try{ const from=shiftDate(todayISO(),-365), V=[]; ((hist&&hist.items)||[]).forEach(w=>{ const m=+w.maxHr||0, a=+w.avgHr||0; if(m>=120&&m<=215&&(w.date||"")>=from&&!(a&&m-a>50)) V.push(m); });
+    V.sort((a,b)=>b-a); for(let i=0;i+1<V.length;i++){ if(V[i]-V[i+1]<=3){ obs=V[i]; break; } } }catch{}
   return Math.max(est,obs); }
-function hrRestOf(){ return +(state.profile||{}).hrRest||60; }
+/* v5.91: battito a riposo: quello scritto nel profilo, altrimenti la mediana degli ultimi 30 giorni misurata dall'orologio (prima era fisso a 60) */
+function hrRestOf(){ const v=+(state.profile||{}).hrRest; if(v) return v; try{ const t=todayISO(), m=tickMemo(); if(m.rhr!=null) return m.rhr;
+    const D=JSON.parse(localStorage.getItem("hf:rhrDay")||"{}"), L=JSON.parse(localStorage.getItem("hf:rhrLog")||"{}"), from=shiftDate(t,-30);
+    let a=Object.keys(D).filter(d=>d>=from).map(d=>rhrOk(D[d])).filter(Boolean); if(a.length<5) a=Object.keys(L).filter(d=>d>=from).map(d=>rhrOk(L[d])).filter(Boolean);
+    a.sort((x,y)=>x-y); return m.rhr= a.length>=5? Math.round(a[Math.floor(a.length/2)]) : 60; }catch{ return 60; } }
 // tetto di battito delle corse facili e dei lunghi: 70% della riserva cardiaca (FC riposo + 70% di max−riposo), mai sopra l'80% della FC max
 function hrCapAuto(){ const mx=hrMaxOf(), rs=hrRestOf(); return Math.round(Math.min(rs+0.7*(mx-rs), mx*0.8)); }
 function hrCapOf(){ const v=+(state.profile||{}).hrCap; return v>90&&v<200? v : hrCapAuto(); }
@@ -6621,7 +6647,9 @@ function renderGymPRCard(){ const card=$("gymPRCard"); if(!card) return; const B
   card.querySelectorAll(".cs-pr>span").forEach((s,i)=>{ s.textContent=B[i].name; }); }
 /* ---- 9. fabbisogno vero: cibo segnato e andamento del peso nelle ultime 4 settimane ---- */
 function realTdee(){ const tg=targets(state.profile); if(!tg) return null; const to=shiftDate(todayISO(),-1), from=shiftDate(todayISO(),-28); let n=0, E=0, M=0;
-  for(let d=from;d<=to;d=shiftDate(d,1)){ const e=dayEatenKcal(dayDoc(d)), g=dayGoalRaw(d); if(e==null||!g||e<1200||e<g*0.8) continue; n++; E+=e; M+=g-tg.kcal+tg.tdee; }
+  /* v5.91: prima scartavo i giorni con meno dell'80% dell'obiettivo: restavano solo i giorni «abbondanti» e il consumo usciva troppo alto.
+     Ora un giorno conta se è segnato tutto (colazione, pranzo e cena, o almeno 3 pasti) oppure se arriva all'80% dell'obiettivo */
+  for(let d=from;d<=to;d=shiftDate(d,1)){ const dd=dayDoc(d), e=dayEatenKcal(dd), g=dayGoalRaw(d); if(e==null||!g||e<1000) continue; if(!(dayLogged(dd)||e>=g*0.8)) continue; n++; E+=e; M+=g-tg.kcal+tg.tdee; }
   if(n<14) return {n,need:14};
   const W=sortedEntries().filter(x=>x.weight&&x.date>=from&&x.date<=todayISO()&&!weightOdd(+x.weight,x.date)); if(W.length<6) return {n,needW:6,w:W.length};
   const t0=new Date(W[0].date+"T12:00:00").getTime(), X=W.map(x=>(new Date(x.date+"T12:00:00").getTime()-t0)/864e5), Y=W.map(x=>+x.weight);
@@ -6629,7 +6657,16 @@ function realTdee(){ const tg=targets(state.profile); if(!tg) return null; const
   const mx=X.reduce((a,b)=>a+b,0)/X.length, my=Y.reduce((a,b)=>a+b,0)/Y.length; let sxy=0, sxx=0; X.forEach((x,i)=>{ sxy+=(x-mx)*(Y[i]-my); sxx+=(x-mx)*(x-mx); });
   const slope= sxx? sxy/sxx : 0; E/=n; M/=n; const real=E-slope*7700, diff=real-M;
   return {n,E:Math.round(E),M:Math.round(M),real:Math.round(real),diff:Math.round(diff),kgWeek:Math.round(slope*7*100)/100,ok:true}; }
-function tdeeFixOf(p){ const f=p&&p.tdeeFix; return f&&f.date&&f.date>=shiftDate(todayISO(),-90)? nfClamp(+f.k||0,-400,400) : 0; }
+/* v5.91: UN SOLO REGOLATORE delle calorie (profile.tdeeFix): lo muovono il fabbisogno vero (tdeeAuto), il controllo del grasso (fatWatchApply, che ora toglie E rimette)
+   e l'azione «kcal» dell'analisi del coach. Prima erano tre numeri separati che si sommavano (il taglio del controllo grasso non tornava mai indietro). */
+function dayLogged(dd){ try{ const M=(dd&&dd.meals)||{}, has=id=>Array.isArray(M[id])&&M[id].length>0, ids=mealList().map(m=>m.id), main=ids.filter(id=>/colaz|pranz|cena/i.test(id));
+    if(main.length>=2) return main.every(has); return Object.keys(M).filter(has).length>=Math.min(3,ids.length||3); }catch{ return false; } }
+function tdeeFixOf(p){ const f=p&&p.tdeeFix; return f&&f.date&&f.date>=shiftDate(todayISO(),-90)? nfClamp(+f.k||0,-600,400) : 0; }
+function fixSet(p,k,extra){ const old=p.tdeeFix||{}; p.tdeeFix={...old,...(extra||{}),k:nfClamp(Math.round(k),-600,400),date:todayISO(),auto:1}; feastMemo=null; }
+// una volta sola: le correzioni vecchie (kcalAdjust del controllo grasso o del coach) passano nel regolatore unico
+function regMigrate(){ try{ const p=state.profile; if(!p||p.regMig1) return; const ka=+p.kcalAdjust||0;
+    if(ka){ const fat= localStorage.getItem("hf:fatCut")? Math.min(0,ka) : 0; fixSet(p,tdeeFixOf(p)+ka,{fatK:Math.max(-600,fat)}); p.kcalAdjustOld=ka; p.kcalAdjust=0; }
+    p.regMig1=1; save("profile",p); }catch(e){ console.warn("regolatore",e); } }
 function tdeeLine(box){ const r=realTdee(); if(!r) return; const line=(ic,t)=>{ const d=el("div","pline"); d.append(el("span","ic",ic), el("span",null,t)); box.appendChild(d); return d; };
   if(!r.ok){ line("🔥",`Le calorie giuste per te le regolo io dai tuoi dati veri. Mi servono ancora ${r.need? `${14-r.n} giorni con tutto il cibo segnato` : `${Math.max(1,6-r.w)} pesate al mattino`}. Tu segui i pasti del giorno e segna quello che mangi.`); return; }
   const fx=tdeeFixOf(state.profile), K=v=>Math.round(v).toLocaleString("it-IT");
@@ -6638,12 +6675,12 @@ function tdeeLine(box){ const r=realTdee(); if(!r) return; const line=(ic,t)=>{ 
 function tdeePlain(r,fx){ const K=v=>Math.round(v).toLocaleString("it-IT"), gap=Math.round(r.real-r.M+0);
   const how= Math.abs(r.diff)<120? "Le calorie della dieta sono già giuste." : r.diff<0? "Per non prendere grasso ho abbassato un po' le calorie della dieta." : "Per aiutarti a mettere muscolo ho alzato un po' le calorie della dieta, sempre senza prendere grasso.";
   return `Dai tuoi pesi e da quello che hai mangiato vedo che il tuo corpo consuma circa ${K(r.real)} kcal al giorno. ${how}${fx? ` Correzione in uso: ${fx>0?"+":""}${fx} kcal al giorno.` : ""} Le ricontrollo io ogni 2 settimane: tu segui solo i pasti del giorno.`; }
-function tdeeAuto(){ try{ const p=state.profile; if(!p) return; const r=realTdee(); if(!r||!r.ok) return; const fx=tdeeFixOf(p), t=todayISO();
-  let nk=nfClamp(Math.round((fx+r.diff)/10)*10,-400,400); if(Math.abs(r.diff)<120) nk=fx;
+function tdeeAuto(){ try{ regMigrate(); const p=state.profile; if(!p) return; const r=realTdee(); if(!r||!r.ok) return; const fx=tdeeFixOf(p), t=todayISO();
+  let nk=nfClamp(Math.round((fx+r.diff)/10)*10,-600,400); if(Math.abs(r.diff)<120) nk=fx;
   const last=localStorage.getItem("hf:tdeeAt")||""; if(last&&last>shiftDate(t,-14)) return;
   if(nk>fx){ let fw=null; try{ fw=fatWatch(); }catch{} if(fw&&fw.st==="alarm") return; nk=Math.min(nk,fx+100); } else nk=Math.max(nk,fx-150);
   if(Math.abs(nk-fx)<60){ if(fx&&p.tdeeFix){ p.tdeeFix.date=t; save("profile",p); } return; }
-  p.tdeeFix={k:nk,date:t,auto:1}; save("profile",p); localStorage.setItem("hf:tdeeAt",t); feastMemo=null;
+  { const fk=+((p.tdeeFix||{}).fatK)||0; fixSet(p,nk,{fatK: nk>fx&&fk<0? Math.min(0,fk+(nk-fx)) : fk}); } save("profile",p); localStorage.setItem("hf:tdeeAt",t); feastMemo=null;
   toast(nk<fx? `Dieta regolata: ${fx-nk} kcal in meno al giorno, così non prendi grasso.` : `Dieta regolata: ${nk-fx} kcal in più al giorno per i muscoli.`,7000); try{ renderAll(); }catch{} }catch(e){ console.warn("fabbisogno",e); } }
 function tdeeText(){ try{ const r=realTdee(), fx=tdeeFixOf(state.profile); if(!r||!r.ok) return fx? `Fabbisogno corretto di ${fx} kcal/giorno dai dati veri.` : "";
   return `FABBISOGNO VERO (ultimi ${r.n} giorni con cibo segnato e peso): consuma circa ${r.real} kcal/giorno contro la stima ${r.M} (peso ${r.kgWeek} kg/settimana)${fx? `; correzione già applicata ${fx} kcal` : ""}. Le calorie le regola l'app da sola ogni 2 settimane: NON chiedere a Daniele di cambiarle o di scegliere numeri, digli solo cosa mangiare.`; }catch{ return ""; } }
@@ -6754,11 +6791,14 @@ function renderRaceWeekCard(){ const card=$("raceWeekCard"); if(!card) return; c
 /* ---- esercizi fermi in palestra: 4 sedute di fila senza migliorare il massimale stimato ---- */
 function gymStalls(){ const by={}; (tlog.sessions||[]).filter(s=>s.date>=shiftDate(todayISO(),-56)).forEach(s=>(s.exercises||[]).forEach(e=>{ const k=String(e.name||"").trim().toLowerCase(); if(!k) return;
     const b=Math.max(0,...(e.sets||[]).filter(z=>!z.vest&&+z.reps>0&&+z.reps<=15&&+z.kg>0).map(z=>e1rm(+z.kg,+z.reps))); if(!b) return; (by[k]=by[k]||{name:e.name,L:[]}).L.push({d:s.date,b}); }));
-  const out=[]; Object.values(by).forEach(x=>{ const L=x.L.sort((a,b)=>a.d<b.d?-1:1).slice(-4); if(L.length<4) return; if((new Date(L[3].d)-new Date(L[0].d))/864e5<14) return;
+  /* v5.91: una regola sola. Dopo 3 sedute ferme la seduta propone lo scarico (-10%); lo scarico non è «fermo»: conto le 4 sedute DOPO l'ultimo scarico.
+     Se anche dopo lo scarico resta fermo, il coach cambia schema o variante */
+  const out=[]; Object.values(by).forEach(x=>{ let A=x.L.sort((a,b)=>a.d<b.d?-1:1); for(let i=A.length-1;i>0;i--){ const pm=Math.max(...A.slice(0,i).map(z=>z.b)); if(A[i].b<pm*0.95){ A=A.slice(i+1); break; } }
+    const L=A.slice(-4); if(L.length<4) return; if((new Date(L[3].d)-new Date(L[0].d))/864e5<14) return;
     const best0=L[0].b, rest=Math.max(...L.slice(1).map(z=>z.b)); if(rest<=best0*1.005) out.push({name:x.name,b:Math.round(best0),since:L[0].d}); });
   try{ if(deloadOn()) return []; }catch{} return out; }
 function stallText(){ const S=gymStalls(); if(!S.length) return ""; return "ESERCIZI FERMI (4 sedute di fila senza migliorare, ultime 8 settimane): "+S.map(s=>`${s.name} (massimale stimato ${s.b} kg dal ${s.since})`).join(", ")+". Per sbloccarli cambia per 3-4 settimane lo schema (es. da 3x8 a 4x5 più pesante o 3x12 più leggero) o una variante simile, senza aggiungere serie né tempo."; }
-function stallHTML(){ const S=gymStalls(); if(!S.length) return ""; return `<div class="pline"><span class="ic">⏸</span><span>Fermi da 4 sedute: ${S.map(s=>s.name.replace(/</g,"")).join(", ")}. Succede a tutti: chiedi al coach di cambiare per qualche settimana ripetute o variante (lo sa già).</span></div>`; }
+function stallHTML(){ const S=gymStalls(); if(!S.length) return ""; return `<div class="pline"><span class="ic">⏸</span><span>Fermi da 4 sedute: ${S.map(s=>s.name.replace(/</g,"")).join(", ")}. Succede a tutti: alla prossima scheda il coach cambia per qualche settimana ripetizioni o variante (lo sa già, non devi chiederlo).</span></div>`; }
 /* ---- muscolo guadagnato verso l'obiettivo (+4-5 kg dal 8/12/2026) ---- */
 const MUSC_GOAL={from:"2026-12-08",kg:[4,5]}, MUSC_NOISE=0.6; /* sotto 0,6 kg la bilancia oscilla: non è guadagno né perdita */
 function muscLine(M){ const d=new Date(M.from+"T12:00:00").toLocaleDateString("it-IT",{day:"numeric",month:"short"});
@@ -6834,11 +6874,11 @@ function renderCorsa(){ try{ renderPred(); renderLoad(); renderRoutes(); }catch(
   // --- zone
   $("csHrMax").value=hrMaxOf(); $("csHrRest").value=hrRestOf();
   const Z=[0,0,0,0,0], mx2=hrMaxOf(), from4=shiftDate(todayISO(),-28); let est=false;
-  runs.filter(w=>w.date>=from4).forEach(w=>{ if(Array.isArray(w.zones)) w.zones.forEach((m,i)=>Z[i]+=+m||0); else if(w.avgHr){ const pc=w.avgHr/mx2, zi=pc<0.6?0:pc<0.7?1:pc<0.8?2:pc<0.9?3:4; Z[zi]+=+w.minutes||0; est=true; } });
+  runs.filter(w=>w.date>=from4).forEach(w=>{ if(Array.isArray(w.zones)) w.zones.forEach((m,i)=>Z[i]+=+m||0); else if(w.avgHr){ const zi=zoneOf(+w.avgHr); Z[zi]+=+w.minutes||0; est=true; } });
   const tot=Z.reduce((a,b)=>a+b,0), ZN=["Z1 recupero","Z2 aerobica facile","Z3 medio","Z4 soglia","Z5 massimale"], ZR=[[50,60],[60,70],[70,80],[80,90],[90,100]];
   const easyFast=runs.filter(w=>w.date>=from4&&w.avgHr&&/facile|lento|recupero/i.test(w.name||"")&&w.avgHr/mx2>0.78).length;
   $("csZones").innerHTML= !tot? `<p class="note">Nessun dato sul battito nelle ultime 4 settimane: carica gli screenshot delle corse dal Galaxy Watch (con la frequenza cardiaca o le zone).</p>` :
-    ZN.map((n,i)=>`<div class="cs-zone z${i+1}"><span>${n}<small>${Math.round(mx2*ZR[i][0]/100)}–${Math.round(mx2*ZR[i][1]/100)} bpm</small></span><div class="b"><i style="width:${Math.round(Z[i]/tot*100)}%"></i></div><b>${Math.round(Z[i]/tot*100)}%</b></div>`).join("")+
+    ZN.map((n,i)=>`<div class="cs-zone z${i+1}"><span>${n}<small>${(()=>{ const zb=zoneBounds().b; return i===0? "sotto "+Math.round(zb[0]) : i===4? "da "+Math.round(zb[3]) : Math.round(zb[i-1])+"–"+(Math.round(zb[i])-1); })()} bpm</small></span><div class="b"><i style="width:${Math.round(Z[i]/tot*100)}%"></i></div><b>${Math.round(Z[i]/tot*100)}%</b></div>`).join("")+
     `<p class="note" style="margin:8px 0 0">Ultime 4 settimane${est?" (in parte stimate dal battito medio)":""}. Per la maratona l'ideale è circa l'80% del tempo in Z1–Z2 e il 20% in Z3–Z5: ora sei al ${Math.round((Z[0]+Z[1])/tot*100)}% facile.${easyFast?` ⚠️ ${easyFast} corse facili con battito troppo alto.`:""}</p>`;
   renderShoes(); renderGels(); try{ renderHrCard(); }catch(e){ console.warn("battito",e); }
   $("csRowSub").textContent=`Recupero ${rc.lvl[0].toLowerCase()} · ${fmt(Math.round(sumKm(mon)*10)/10)} km questa settimana`;
@@ -6847,7 +6887,10 @@ function renderCorsa(){ try{ renderPred(); renderLoad(); renderRoutes(); }catch(
 /* ===== fascia cardio Bluetooth (standard Heart Rate) ===== */
 const HR={dev:null,ch:null,bpm:0,last:0,fns:new Set(),name:"",tries:0};
 const hrFresh=()=>HR.bpm&&Date.now()-HR.last<5000;
-function zoneOf(b){ const pc=b/hrMaxOf(); return pc<0.6?0:pc<0.7?1:pc<0.8?2:pc<0.9?3:4; }
+/* v5.91: zone di battito. Con un test di soglia (ultimi 120 giorni) le zone vengono dalla soglia (Friel), come quelle mostrate dopo il test; altrimenti % della FC max */
+function zoneBounds(){ const t=thrGet(); if(t&&+t.lthr>100&&t.date>=shiftDate(todayISO(),-120)){ const L=+t.lthr; return {b:[L*0.85,L*0.90,L*0.95,L],src:"soglia"}; }
+  const mx=hrMaxOf(); return {b:[mx*0.6,mx*0.7,mx*0.8,mx*0.9],src:"max"}; }
+function zoneOf(b){ const z=zoneBounds().b; return b<z[0]?0:b<z[1]?1:b<z[2]?2:b<z[3]?3:4; }
 const ZCOL=["#9AA5B1","#2F7FD8","#2E8B5F","#E9A21E","#E5484D"], ZLAB=["Z1 recupero","Z2 facile","Z3 medio","Z4 soglia","Z5 massimale"];
 function hrStatus(){ return HR.ch? `🫀 ${HR.name||"Fascia"} collegata` : "🫀 Fascia cardio: non collegata"; }
 function hrNotify(){ HR.fns.forEach(fn=>{ try{ fn(HR.bpm); }catch{} }); }
@@ -7207,6 +7250,9 @@ function scaleSave(res,auto){ const w=Math.round(res.weight*10)/10, dk=res.date|
   biaApply(entry,est); if(entry.est) SCA.warn=null;
   // stessa mattina, stesso peso: se questa lettura non ha grasso e muscoli, tengo quelli della lettura completa di prima
   const prev=body.entries.find(e=>e.date===dk&&e.source==="bilancia");
+  /* v5.91: per i conti vale la pesata del mattino. Una pesata dopo mezzogiorno (cibo e acqua: +0,5-1,5 kg) non sostituisce quella del mattino */
+  if(!res.stored&&dk===todayISO()) entry.h=new Date().getHours();
+  if(prev&&prev.h!=null&&prev.h<12&&entry.h!=null&&entry.h>=12){ toast(`Pesata del pomeriggio: ${String(w).replace(".",",")} kg. Per i conti tengo quella di stamattina (${String(prev.weight).replace(".",",")} kg): pesati sempre al mattino.`,7000); return; }
   if(!entry.est&&prev&&prev.est&&Math.abs(+prev.weight-w)<0.6){ const keep={...prev,weight:w}; Object.assign(entry,keep,{id:entry.id}); }
   body.entries=[...body.entries.filter(e=>!(e.date===entry.date&&e.source==="bilancia")),entry]; save("body",body); bodyDate=null;
   // prima taratura: uso lo screenshot della bilancia caricato negli ultimi 2 giorni, senza dover riaprire Lepulse
@@ -7768,7 +7814,7 @@ function wRecoverables(){ const have=new Set((hist.items||[]).map(x=>x.id)), fro
   try{ for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(!k||!k.startsWith("diario:run-")) continue; const id=k.slice(11); if(have.has(id)||seen.has(id)) continue;
       const D=JSON.parse(localStorage.getItem(k)||"null"); if(!D||!D.t0) continue; const dt=new Date(D.t0), date=todayISO(dt); if(date<from||runOn(date)) continue;
       const km=+D.km>0.05? Math.round(D.km*100)/100 : null, min=Math.round((+D.sec||0)/60); if(!min) continue;
-      out.push({id,name:(D.plan&&D.plan.title)||"Corsa",minutes:min,intensity:D.src==="watch"?"Galaxy Watch":"corsa con fascia",kcal:+D.kcal||Math.round((km||0)*((state.profile&&state.profile.weight)||70)),distance:km,pace:km? paceOf(min,km) : null,start:String(dt.getHours()).padStart(2,"0")+":"+String(dt.getMinutes()).padStart(2,"0"),avgHr:+D.avgHr||null,maxHr:+D.maxHr||null,zones:Array.isArray(D.zs)? D.zs.map(x=>Math.round(+x/6)/10) : null,...(D.src==="watch"?{src:"watch"}:{}),date}); seen.add(id); } }catch{}
+      out.push({id,name:(D.plan&&D.plan.title)||"Corsa",minutes:min,intensity:D.src==="watch"?"Galaxy Watch":"corsa con fascia",kcal:(D.src==="watch"&&+D.kcal>0? (wkNet(D.kcal,min)||{}).kcal : +D.kcal)||Math.round((km||0)*((state.profile&&state.profile.weight)||70)),distance:km,pace:km? paceOf(min,km) : null,start:String(dt.getHours()).padStart(2,"0")+":"+String(dt.getMinutes()).padStart(2,"0"),avgHr:+D.avgHr||null,maxHr:+D.maxHr||null,zones:Array.isArray(D.zs)? D.zs.map(x=>Math.round(+x/6)/10) : null,...(D.src==="watch"?{src:"watch"}:{}),date}); seen.add(id); } }catch{}
   // sedute del piano segnate come fatte ma senza l'allenamento
   try{ [state.program,imported].forEach(pr=>{ if(!pr||!pr.runResults) return; Object.entries(pr.runResults).forEach(([k,r0])=>{ const iso=k.split("|")[0], di=+k.split("|")[1], date=r0.on||iso;
       if(date<from||date>todayISO()||(r0.wid&&(have.has(r0.wid)||seen.has(r0.wid)))||runOn(date)||!(r0.km||r0.minutes)) return; const d=pr.days&&pr.days[di], id=r0.wid||uid();
@@ -8293,7 +8339,23 @@ function predictSec(vdot,km){ let lo=60, hi=60*60*8; for(let i=0;i<60;i++){ cons
 function racePaces(vdot){ const p=pct=>1000/velAt(vdot*pct)*60;
   return {facile:[p(0.70),p(0.62)], lungo:[p(0.69),p(0.63)], maratona:predictSec(vdot,42.195)/42.195, soglia:p(0.88), ripetute:p(0.98), veloci:p(1.05)}; }
 function bestRecentRun(){ const its=((hist&&hist.items)||[]).filter(w=>+w.distance>=5&&+w.minutes>0&&w.date>=shiftDate(todayISO(),-120));
-  let best=null; its.forEach(w=>{ const v=vdotOf(+w.distance,+w.minutes*60); if(!best||v>best.v) best={v,km:+w.distance,sec:+w.minutes*60,date:w.date}; }); return best; }
+  let best=null; its.forEach(w=>{ const s=+w.sec>0? +w.sec : +w.minutes*60, v=vdotOf(+w.distance,s); if(!best||v>best.v) best={v,km:+w.distance,sec:s,date:w.date}; }); return best; }
+/* v5.91: la forma vista dal battito. Per ogni corsa (almeno 3 km e 20 minuti, battito medio tra il 55% e il 95% della riserva) stimo il VO2max
+   dal costo del ritmo e dalla % di riserva cardiaca (Swain: %VO2 di riserva ≈ %FC di riserva). Il valore assoluto cambia da persona a persona,
+   per questo uso solo il CONFRONTO: ultime 4 settimane contro le 8 prima. Così il livello del piano può anche scendere (montagna, malattia). */
+function hrVdotOf(w){ const km=+w.distance||0, sec=+w.sec>0? +w.sec : (+w.minutes||0)*60, ah=hrOk(w.avgHr); if(!(km>=3)||sec<1200||!ah||!runKmOk(w)) return null;
+  const mx=hrMaxOf(), rs=hrRestOf(), hrr=(ah-rs)/(mx-rs); if(!(hrr>0.55&&hrr<0.95)) return null; const v=km*1000/(sec/60), cost=-4.6+0.182258*v+0.000104*v*v; if(!(cost>10)) return null;
+  const vo=3.5+(cost-3.5)/hrr; return vo>20&&vo<90? vo : null; }
+function fitTrend(){ const t=todayISO(), med=a=>{ a=[...a].sort((x,y)=>x-y); return a[Math.floor(a.length/2)]; }, R=[], B=[];
+  ((hist&&hist.items)||[]).forEach(w=>{ if(!isRun(w)||!w.date) return; const v=hrVdotOf(w); if(v==null) return; if(w.date>=shiftDate(t,-28)) R.push(v); else if(w.date>=shiftDate(t,-84)) B.push(v); });
+  if(R.length<4||B.length<4) return null; const r=med(R), b=med(B); return {ratio:r/b, nR:R.length, nB:B.length}; }
+function raceFitDown(){ try{ if(!race||!race.goal||!race.plan||!(+race.goal.vdot)||(race.adapt||"auto")==="off"||race.goal.date<=todayISO()) return; const g=race.goal, t=todayISO();
+    if(race.downAt&&race.downAt>shiftDate(t,-14)) return; let away=false; try{ away=!!backFromAway(t); }catch{} if(away) return;
+    const F=fitTrend(); if(!F||F.ratio>=0.97) return; const old=+g.vdot, nv=Math.round(Math.max(old*F.ratio,old-1)*10)/10; if(old-nv<0.3) return;
+    const i=raceWeekIdx(), ratio=racePaces(nv).soglia/racePaces(old).soglia;
+    const doIt=()=>{ g.vdot=nv; g.pred=Math.round(predictSec(nv,g.km)); race.downAt=t; scalePlanPaces(ratio,Math.max(0,i+1)); save("race",race);
+      raceFeed(`Forma un po' giù nelle ultime 4 settimane (a parità di ritmo il battito è più alto): ritmi del piano un po' più lenti (VDOT ${old} → ${nv}). Nuova previsione: ${hms2(g.pred)}. Risalgono da soli con le prossime corse buone.`,"run"); try{ applyRaceWeek(false); }catch{} };
+    if(race.adapt==="ask") actionToast(`Forma un po' giù dal battito: rallento i ritmi del piano (VDOT ${nv})?`,"Rallenta",doIt,12000); else doIt(); }catch(e){ console.warn("forma",e); } }
 function renderRace(){
   const g=(race&&race.goal)||{};
   if(!$("rcDays").children.length){ [1,2,3,4,5,6,0].forEach(wd=>{ const b=el("button","chip",["Dom","Lun","Mar","Mer","Gio","Ven","Sab"][wd]); b.type="button"; b.dataset.wd=wd; b.onclick=()=>{ b.classList.toggle("on"); b.setAttribute("aria-pressed",b.classList.contains("on")); }; $("rcDays").appendChild(b); }); }
@@ -9551,7 +9613,7 @@ function raceCheckRun(w){ if(/^Obiettivo /.test(w&&w.name||"")) return;
   if(!race||!race.plan||!race.goal||(race.adapt||"auto")==="off"||!isRun(w)) return;
   const g=race.goal, i=raceWeekIdx(), wk=race.plan.weeks[i]; if(!wk) return;
   const wd=new Date(w.date+"T12:00:00").getDay(), planned=(wk.runs||[]).find(r=>r.wd===wd)||null;
-  const km=+w.distance, sec=(+w.minutes||0)*60, pace=sec&&km? sec/km : 0; if(!pace) return;
+  const km=+w.distance, sec=+w.sec>0? +w.sec : (+w.minutes||0)*60, pace=sec&&km? sec/km : 0; if(!pace) return;   // v5.91: secondi veri, non minuti arrotondati
   const msgs=[];
   if(planned){ const pk=+planned.km||0, pp=paceSec(planned.pace);
     if(pk&&km<pk*0.8) msgs.push(`${planned.runType}: ${fmt(Math.round(km*10)/10)} km invece di ${fmt(pk)}.`);
@@ -12850,7 +12912,11 @@ function deloadText(){ return deloadOn()? "SETTIMANA DI SCARICO IN CORSO (decisa
    Allarme se grasso o vita/addome salgono su 2-3 settimane senza che salga il muscolo → -150 kcal al giorno (al massimo ogni 14 giorni, hf:fatCut) */
 function fatWatch(){ const p=state.profile||{}; if(!p.recomp) return null;
   const W=bodyTrend("weight",21), F=bodyTrend("fat",21), V=bodyTrend("waist",35)||bodyTrend("abdomen",35), M=bodyTrend("muscle",21)||bodyTrend("muscleTot",21);
-  const up=x=>x&&x.span>=13, musUp=M&&M.perWeek>0.1, why=[], miss=[];
+  /* v5.91: il «muscolo» della bilancia segue anche acqua e glicogeno (dopo i lunghi o il carico di carboidrati): da solo non basta più a spegnere l'allarme.
+     Conta come muscolo vero solo se la vita non sale e la forza in palestra non scende */
+  const up=x=>x&&x.span>=13, vUp=up(V)&&V.perWeek>0.1, why=[], miss=[];
+  let strDown=false; try{ strDown=strengthTrend()<-0.02; }catch{}
+  const musUp=!!(M&&M.perWeek>0.1&&!vUp&&!strDown);
   if(up(F)&&F.perWeek>0.15) why.push(`grasso +${fmt(Math.round(F.perWeek*10)/10)}% a settimana`);
   if(up(V)&&V.perWeek>0.25) why.push(`vita/addome +${fmt(Math.round(V.perWeek*10)/10)} cm a settimana`);
   const wUp=up(W)&&W.perWeek>0.25&&!F;
@@ -12860,9 +12926,18 @@ function fatWatch(){ const p=state.profile||{}; if(!p.recomp) return null;
   try{ const L=(bphotos.list||[]).map(x=>x.date).sort(); if(ago(L[L.length-1])>30) miss.push("fai le foto del fisico (una al mese, stessa luce e posizione)"); }catch{}
   const st= why.length&&!musUp? "alarm" : (why.length||wUp)? "watch" : (!W&&!F&&!V)? "nodata" : "ok";
   return {st,why,miss,W,F,V,M,musUp,wUp}; }
-function fatWatchApply(){ try{ const f=fatWatch(); if(!f||f.st!=="alarm") return; const last=localStorage.getItem("hf:fatCut")||""; if(last&&last>shiftDate(todayISO(),-14)) return;
-  const p=state.profile; const cur=+p.kcalAdjust||0; if(cur<=-600) return; p.kcalAdjust=Math.max(-600,cur-150); save("profile",p); localStorage.setItem("hf:fatCut",todayISO());
+// forza in palestra: variazione media del massimale stimato degli esercizi fatti sia nelle ultime 3 settimane sia nelle 3 prima (+0,03 = +3%)
+function strengthTrend(){ const t=todayISO(), a=shiftDate(t,-21), b=shiftDate(t,-42), R={}, P={};
+  (tlog.sessions||[]).forEach(s=>{ if(!s.date||s.date<b) return; const D= s.date>=a? R : P; (s.exercises||[]).forEach(e=>{ const k=String(e.name||"").trim().toLowerCase();
+    const v=Math.max(0,...(e.sets||[]).filter(z=>!z.vest&&+z.kg>0&&+z.reps>0&&+z.reps<=15).map(z=>e1rm(+z.kg,+z.reps))); if(k&&v) D[k]=Math.max(D[k]||0,v); }); });
+  const ks=Object.keys(R).filter(k=>P[k]); if(ks.length<2) return 0; return ks.reduce((x,k)=>x+R[k]/P[k]-1,0)/ks.length; }
+function fatWatchApply(){ try{ regMigrate(); const f=fatWatch(); if(f&&f.st==="ok") fatRestore(); if(!f||f.st!=="alarm") return; const last=localStorage.getItem("hf:fatCut")||""; if(last&&last>shiftDate(todayISO(),-14)) return;
+  const p=state.profile; regMigrate(); const cur=tdeeFixOf(p); if(cur<=-600) return; const fk=+((p.tdeeFix||{}).fatK)||0; fixSet(p,cur-150,{fatK:Math.max(-600,fk-150)}); save("profile",p); localStorage.setItem("hf:fatCut",todayISO()); localStorage.setItem("hf:tdeeAt",todayISO());
   toast("Grasso in salita ("+f.why.join(", ")+"): ho tolto 150 kcal al giorno dalla dieta",7000); }catch(e){ console.warn("controllo grasso",e); } }
+/* v5.91: quando il grasso è tornato fermo, il taglio fatto dal controllo grasso si rimette a poco a poco (+75 kcal ogni 2 settimane) */
+function fatRestore(){ try{ const p=state.profile, f=p&&p.tdeeFix, fk=+((f||{}).fatK)||0; if(!(fk<0)) return; const last=localStorage.getItem("hf:fatCut")||"", t=todayISO();
+    if(last&&last>shiftDate(t,-14)) return; const add=Math.min(75,-fk); fixSet(p,tdeeFixOf(p)+add,{fatK:fk+add}); save("profile",p); localStorage.setItem("hf:fatCut",t);
+    toast(`Grasso fermo: rimetto ${add} kcal al giorno nella dieta`,6000); }catch(e){ console.warn("controllo grasso",e); } }
 /* in cima al Diario, sempre visibile finché manca un dato o c'è un allarme (non si chiude, non si nasconde, non si piega) */
 function renderFatCard(){ const c=$("fatCard"); if(!c) return; const f=fatWatch(); const show=f&&view==="diario"&&state.date===todayISO()&&(f.miss.length||f.st==="alarm"||f.st==="nodata"||localStorage.getItem("hf:notifOn")!=="1"&&!!LN());
   c.hidden=!show; if(!show) return; c.innerHTML="";
@@ -13082,15 +13157,18 @@ document.addEventListener("toggle",e=>{ const d=e.target; if(!d||d.tagName!=="DE
 /* v5.83: tutti i numeri per gare e fisico in un posto solo (riquadro «Verso il tuo obiettivo» del Diario) */
 function goalBoard(box,line){ const L=[];
   try{ const g=race&&race.goal; if(g&&g.date>=todayISO()&&+g.km){ const V=vdotNow(), days=Math.round((new Date(g.date+"T12:00:00")-new Date(todayISO()+"T12:00:00"))/864e5), tg=tSec(g.target,g.km);
-      if(V){ const t=predictSec(V.v,+g.km); L.push(["🏁",`${g.name||raceLabel(+g.km)} tra ${days} giorni: oggi la chiuderesti in ${hms2(t)}`+(tg? ` · obiettivo ${hms2(tg)}: ${t<=tg? "ci sei" : "mancano "+hms2(t-tg)}` : "")+"."]); }
+      if(V){ const t=predictSec(V.v,+g.km), th=thrGet(), sure= th&&th.date>=shiftDate(todayISO(),-60)? ["ok","dato sicuro: dal test di soglia"] : (()=>{ try{ return fitTrend(); }catch{ return null; } })()? ["mid","stima: controllata col battito delle corse"] : ["mid","stima: diventa sicura con il test di soglia"];
+        L.push(["🏁",`${g.name||raceLabel(+g.km)} tra ${days} giorni: oggi la chiuderesti in ${hms2(t)}`+(tg? ` · obiettivo ${hms2(tg)}: ${t<=tg? "ci sei" : "mancano "+hms2(t-tg)}` : "")+".",sure]); }
       else L.push(["🏁",`${g.name||raceLabel(+g.km)} tra ${days} giorni: il tempo previsto arriva con le prime corse da 5 km o il test di soglia.`]); } }catch{}
   try{ const G=goalPace(); if(G){ const from=rpBlockFrom(G.g), wk=rpWeek(mondayOf(todayISO())); L.push(["🎯",`Km a ritmo gara (${nfPace(G.p)}/km): ${fmt(wk)} questa settimana`+(todayISO()>=from? `, ${fmt(rpWeek(from))} dall'inizio del blocco (ne servono ${+G.g.km<30? "40-60" : "60-90"}).` : `; il blocco per la gara parte il ${dateLong(from)}.`)]); } }catch{}
   try{ const r0=raceFreshness(); if(r0){ const t=Math.round(r0.tsb); L.push([t>=5&&t<=25?"✅":"⚠️",t<5? "Il giorno della gara, con il piano di adesso, arriveresti ancora stanco: nelle ultime 2 settimane bisogna correre meno." : t>25? "Il giorno della gara arriveresti molto riposato: adesso puoi allenarti un po' di più." : "Il giorno della gara arriverai riposato al punto giusto."]); } }catch{}
-  try{ const M=muscleProgress(); if(M) L.push([M.stable||M.gain>0?"💪":"⚠️",muscLine(M)]); }catch{}
+  try{ const M=muscleProgress(); if(M) L.push([M.stable||M.gain>0?"💪":"⚠️",muscLine(M), M.days>=56? ["mid","stima della bilancia: conta l'andamento di mesi"] : ["no","stima della bilancia: affidabile dopo 2 mesi di pesate"]]); }catch{}
   try{ const S=gymStalls(); if(S.length) L.push(["⏸",`Palestra: ${S.length===1? "1 esercizio fermo" : S.length+" esercizi fermi"} da 4 sedute (${S.map(x=>x.name).slice(0,3).join(", ")}).`]); }catch{}
-  try{ const fx=tdeeFixOf(state.profile), f=(state.profile||{}).tdeeFix; if(fx&&f&&f.auto) L.push(["🔥",`Dieta: le calorie le regolo io sul tuo consumo vero (${fx>0?"+":""}${fx} kcal al giorno). Tu segui solo i pasti del giorno.`]); }catch{}
-  try{ const t=tandaPred(), g=race&&race.goal; if(t&&!(g&&+g.km>=40&&g.date>=todayISO())&&(state.profile||{}).marGoal) L.push(["🛣️",`Maratona con i km di adesso: ${hms2(t.sec)} (media ${Math.round(t.K)} km a settimana).`]); }catch{}
-  if(!L.length) return; const h=el("div","pline"); h.style.marginTop="8px"; h.append(el("span","ic","🏁"), el("b",null,"Gare e fisico")); box.appendChild(h); L.forEach(([ic,t])=>line(ic,t)); }
+  try{ const fx=tdeeFixOf(state.profile), f=(state.profile||{}).tdeeFix; if(fx&&f&&f.auto) L.push(["🔥",`Dieta: le calorie le regolo io sul tuo consumo vero (${fx>0?"+":""}${fx} kcal al giorno). Tu segui solo i pasti del giorno.`,["ok","dai tuoi dati veri"]]); }catch{}
+  try{ const t=tandaPred(), g=race&&race.goal; if(t&&!(g&&+g.km>=40&&g.date>=todayISO())&&(state.profile||{}).marGoal) L.push(["🛣️",`Maratona con i km di adesso: ${hms2(t.sec)} (media ${Math.round(t.K)} km a settimana).`,["mid","stima: cambia con i km che fai"]]); }catch{}
+  if(!L.length) return; const h=el("div","pline"); h.style.marginTop="8px"; h.append(el("span","ic","🏁"), el("b",null,"Gare e fisico")); box.appendChild(h);
+  /* v5.91: accanto ai numeri stimati un'etichetta dice quanto sono sicuri (verde = dato sicuro, arancio = stima, grigio = servono ancora dati) */
+  L.forEach(([ic,t,s])=>{ line(ic,t); if(!s) return; const d=box.lastElementChild, sp=d&&d.lastElementChild; if(sp){ sp.appendChild(document.createTextNode(" ")); sp.appendChild(el("span","sure s-"+s[0],s[1])); } }); }
 function progTips(wSt,kSt,pLow,tLow,pg,rg){ const T=[], gain=rg[0]>0, loss=rg[1]<0, kt=r(pg.avgT||0), runHeavy=!!(race&&race.plan);
   if(wSt>0&&kSt<=0){ T.push("Il peso sale anche se mangi meno dell'obiettivo: di solito non è grasso. Spesso è acqua e carboidrati nei muscoli (succede quando aumenti i km o mangi più carboidrati) oppure cibi non registrati: condimenti, olio, bevande, assaggi. Registra proprio tutto per una settimana.");
     T.push("Pesati sempre la mattina, appena sveglio, dopo il bagno e prima di bere, e guarda la media dei 7 giorni, non la singola pesata.");
@@ -13135,7 +13213,7 @@ function progressDataText(){
   const dl=(pg.days||[]).slice().reverse().map(d=>`${d.date}: ${d.items? r(d.kcal)+" kcal, P"+r(d.p)+" C"+r(d.c)+" G"+r(d.f) : "non registrato"}${d.burn? ", allenamento "+r(d.burn)+" kcal":""}${(()=>{ const g=dayGoalFor(d.date); return g? ", obiettivo del giorno "+g+" kcal (già comprensivo di allenamenti e camminate)" : ""; })()}`).join("\n");
   const ws=sortedEntries().filter(e=>e.date>=shiftDate(todayISO(),-56)).map(e=>e.date+": "+METRICS.filter(([k])=>e[k]!=null).map(([k,l,u])=>l+" "+e[k]+u).join(", ")).join("\n");
   const wk=hist.items.filter(w=>w.date>=shiftDate(todayISO(),-28)).map(w=>w.date+" "+w.name+" "+w.minutes+"min"+(w.distance?" "+w.distance+"km":"")+(w.pace?" "+w.pace+"/km":"")).join("; ");
-  return `Obiettivo calorico base: ${r(tg.kcal||0)} kcal (correzione attuale ${+state.profile.kcalAdjust||0} kcal), proteine ${r(tg.prot||0)} g. Nei giorni di allenamento l'obiettivo sale: per confrontare il mangiato usa SOLO l'"obiettivo del giorno" scritto accanto a ogni giorno, non sommare tu base e allenamenti e non usare il totale dei pasti del piano.
+  return `Obiettivo calorico base: ${r(tg.kcal||0)} kcal (correzione automatica attuale ${tdeeFixOf(state.profile)+(+state.profile.kcalAdjust||0)} kcal, già dentro l'obiettivo), proteine ${r(tg.prot||0)} g. Nei giorni di allenamento l'obiettivo sale: per confrontare il mangiato usa SOLO l'"obiettivo del giorno" scritto accanto a ogni giorno, non sommare tu base e allenamenti e non usare il totale dei pasti del piano.
 Diario ultimi 14 giorni:\n${dl}
 Misurazioni ultime 8 settimane:\n${ws||"nessuna"}
 Allenamenti ultime 4 settimane: ${wk||"nessuno"}. Sessioni previste a settimana: ${pg.planned||"non indicate"}.
@@ -13159,7 +13237,7 @@ function renderCheck(){
   });
 }
 function applyAction(a){
-  if(a.type==="kcal"){ const d=Math.max(-400,Math.min(400,Math.round((+a.delta||0)/50)*50)); state.profile.kcalAdjust=Math.max(-600,Math.min(600,(+state.profile.kcalAdjust||0)+d)); save("profile",state.profile); toast("Obiettivo calorico aggiornato"); }
+  if(a.type==="kcal"){ const d=Math.max(-400,Math.min(400,Math.round((+a.delta||0)/50)*50)); regMigrate(); fixSet(state.profile,tdeeFixOf(state.profile)+d); localStorage.setItem("hf:tdeeAt",todayISO()); save("profile",state.profile); toast("Obiettivo calorico aggiornato"); }
   a.done=true; save("progressCheck",lastCheck); renderAll();
   if(a.type==="program"){ go("allenamento"); setW("chat"); csGet(); if(cs.sp.palestra){ cs.sp.palestra.notes=((cs.sp.palestra.notes||"")+" Indicazioni dal controllo progressi: "+(a.notes||a.label)).trim(); } else cs.spec=((cs.spec||"")+" "+(a.notes||a.label)).trim(); csSave(); renderCoachSetup(); $("csGen").click(); }
   if(a.type==="diet"){ go("dieta"); setD("plan"); $("dietPrefs").value=(($("dietPrefs").value||"")+" Indicazioni dal controllo progressi: "+(a.notes||a.label)).trim(); $("makeDiet").click(); }
@@ -14491,7 +14569,7 @@ function updCalc(){
   const p=readForm(), box=$("calcBox"); box.innerHTML="";
   if(!p.goal){ box.textContent="Scegli il tuo obiettivo qui sopra."; return; }
   const t=targets(p); if(!t){ box.textContent="Inserisci età, altezza e peso per vedere il tuo fabbisogno."; return; }
-  [`Metabolismo basale: ${r(t.bmr)} kcal`,`Fabbisogno senza allenamenti: ${r(t.tdee)} kcal`,`Obiettivo nei giorni di riposo: ${r(t.kcal)} kcal`+(+p.kcalAdjust? ` (correzione del coach ${p.kcalAdjust>0?"+":""}${p.kcalAdjust} kcal)`:""),`Proteine ${r(t.prot)} g · Carboidrati ${r(t.carb)} g · Grassi ${r(t.fat)} g`].concat(t.floored?["Ho alzato l'obiettivo alla soglia minima di sicurezza."]:[])
+  [`Metabolismo basale: ${r(t.bmr)} kcal`,`Fabbisogno senza allenamenti: ${r(t.tdee)} kcal`,`Obiettivo nei giorni di riposo: ${r(t.kcal)} kcal`+(tdeeFixOf(p)? ` (correzione automatica dai tuoi dati ${tdeeFixOf(p)>0?"+":""}${tdeeFixOf(p)} kcal)`:"")+(+p.kcalAdjust? ` (correzione ${p.kcalAdjust>0?"+":""}${p.kcalAdjust} kcal)`:""),`Proteine ${r(t.prot)} g · Carboidrati ${r(t.carb)} g · Grassi ${r(t.fat)} g`].concat(t.floored?["Ho alzato l'obiettivo alla soglia minima di sicurezza."]:[])
     .forEach(l=>box.appendChild(el("div",null,l)));
 }
 $("saveProfile").onclick=()=>{
@@ -15152,6 +15230,7 @@ async function loadAll(){
   refreshProgress().catch(()=>{});
   onceT("fw",()=>fatWatchApply(),6000);
   onceT("tdee",()=>tdeeAuto(),9000);
+  onceT("fitdown",()=>raceFitDown(),12000);
 }
 (async()=>{
   try{ history.replaceState({v:"diario"},""); }catch{}
