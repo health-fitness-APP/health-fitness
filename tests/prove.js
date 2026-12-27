@@ -316,6 +316,10 @@ prova('Grafica nuova: «In breve» in cima a Corpo, Allenamento e Dieta e testi 
   await T('localStorage.setItem("hf:look","old"); lookApply(); renderBrief("corpo"); 1');
   ok(await T('$("brief-corpo").hidden'),'con la grafica di prima «In breve» resta');
 });
+prova('Riquadro sul quadrante: l\'allenamento di oggi da mandare all\'orologio è chiaro', async ({T})=>{
+  const o=await T('tileToday()'); ok(o&&o.d===await T('todayISO()'),'data sbagliata'); ok(["run","gym","rest"].includes(o.k),'tipo sconosciuto: '+o.k);
+  ok(typeof o.t==="string"&&o.t.length>2&&o.t.length<60,'titolo strano: '+o.t); ok(!/undefined|NaN/.test(JSON.stringify(o)),'testo rotto: '+JSON.stringify(o));
+});
 function verOf(html){ const m=/id="verLine">HealthFit · versione (\d+)\.(\d+)/.exec(html); return m? +m[1]*1000+ +m[2] : null; }
 function cacheOf(sw){ const m=/const CACHE="hf-v(\d+)"/.exec(sw); return m? +m[1] : null; }
 function provaVersione(base){

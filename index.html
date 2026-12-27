@@ -2582,7 +2582,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.87 (grafica nuova: «Adesso», «In breve» e «Perché?»)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.88 (riquadro dell'allenamento di oggi sul quadrante dell'orologio)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -15347,6 +15347,18 @@ function whyScan(){ if(!lookNew()) return; document.querySelectorAll("main:not([
 { const _go=go; go=function(v){ const o=_go.apply(this,arguments); try{ renderBrief(v); }catch{} setTimeout(()=>{ try{ whyScan(); }catch{} },400); return o; }; }
 { const _rp2=renderProgress; renderProgress=function(){ const o=_rp2.apply(this,arguments); try{ if(["corpo","allenamento","dieta"].includes(view)) renderBrief(view); }catch{} return o; }; }
 { let wt=0; new MutationObserver(()=>{ if(wt) return; wt=setTimeout(()=>{ wt=0; try{ whyScan(); }catch{} },500); }).observe(document.body,{childList:true,subtree:true}); }
+
+/* v5.88: riquadro sul quadrante dell'orologio (apk-85): a ogni apertura il telefono manda l'allenamento di oggi (solo se cambia) */
+function tileToday(){ const iso=todayISO(), wd=new Date(iso+"T12:00:00").getDay(); let pl=null; try{ pl=dayPlanFor(wd,iso); }catch{}
+  const done=(state.day.workouts||[]).length>0||(tlog.sessions||[]).some(s=>s.date===iso);
+  if(pl&&pl.kind&&pl.kind!=="rest"){ const run=pl.kind==="run"||/Corsa/i.test(pl.label||""); let at=""; try{ at=localStorage.getItem("hf:runAt:"+iso)||""; }catch{} const hm=String(at||pl.when||"").match(/(\d{1,2})[:.](\d{2})/);
+    return {d:iso,k:run?"run":"gym",t:(done?"✓ ":"")+(pl.label||"Allenamento"),s: done? "Fatto: ora recupero" : (hm? "alle "+hm[1].padStart(2,"0")+":"+hm[2]+" · " : "")+(pl.minutes? "circa "+Math.round(pl.minutes)+" min" : (run? "corsa" : "palestra"))}; }
+  let nx=""; for(let i=1;i<=7;i++){ const d=shiftDate(iso,i); let p=null; try{ p=dayPlanFor(new Date(d+"T12:00:00").getDay(),d); }catch{} if(p&&p.kind&&p.kind!=="rest"){ nx=(i===1? "Domani" : new Date(d+"T12:00:00").toLocaleDateString("it-IT",{weekday:"long"}).replace(/^./,c=>c.toUpperCase()))+": "+(p.label||"allenamento"); break; } }
+  return {d:iso,k:"rest",t:"Riposo",s:nx}; }
+async function tileSend(){ const P=typeof WBR==="function"&&WBR(); if(!P||!P.sendToday) return; let o; try{ o=tileToday(); }catch{ return; } const key=JSON.stringify(o);
+  let last=""; try{ last=localStorage.getItem("hf:tileSent")||""; }catch{} if(last===key) return;
+  try{ await P.sendToday({today:key}); localStorage.setItem("hf:tileSent",key); }catch(e){ console.warn("riquadro orologio",e); } }
+{ const _rp3=renderProgress; renderProgress=function(){ const o=_rp3.apply(this,arguments); setTimeout(()=>{ try{ tileSend(); }catch{} },1500); return o; }; }
 
 })();
 </script>
