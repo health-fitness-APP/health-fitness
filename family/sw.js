@@ -9,7 +9,8 @@ const FISSI = ["cdn.jsdelivr.net", "fonts.googleapis.com", "fonts.gstatic.com"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith("fm-") && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 async function rete(req, chiave) {
-  const r = await fetch(req, { cache: "no-cache" });
+  // la pagina si chiede sempre con un indirizzo nuovo, così il sito non può ridare quella vecchia (27/12/2026)
+  const r = await fetch(chiave === PAGINA ? PAGINA + "?fresco=" + Date.now() : req, { cache: "no-cache" });
   if (r.ok) { const c = await caches.open(CACHE); await c.put(chiave || req, r.clone()); }
   return r;
 }
