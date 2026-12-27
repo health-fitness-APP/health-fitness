@@ -1590,7 +1590,7 @@ const pct = (a, b) => b > 0 ? Math.round(a / b * 100) : 0;
 const fisseMese = (conMutuo = true) => FISSE.reduce((a, f) => a + (+f.imp || 0), 0) + (conMutuo ? MC.rata : 0);
 
 const extraMese = () => { const da = addMonths(today, -12); return SPESE.filter(s => s.tipo === "extra" && s.d >= da).reduce((a, s) => a + (+s.imp || 0), 0) / 12; };
-const speseParMese = (conMutuo = true) => fisseMese(conMutuo) + (META.parExtra ? extraMese() : 0);
+const speseParMese = (conMutuo = true) => usaBudget() ? budgetPerPareggio(conMutuo) : fisseMese(conMutuo) + (META.parExtra ? extraMese() : 0);
 const entrateMese = () => investCalc().reduce((a, i) => a + i.netto, 0) / 12;
 // entrate di oggi dagli investimenti, più i nuovi risparmi investiti al rendimento scelto
 function pareggio(risparmio, resaNetta) {
@@ -1610,10 +1610,10 @@ function pareggio(risparmio, resaNetta) {
 
 /* ---------- navigazione ---------- */
 const ROUTES = [
-  ["Famiglia", [["calendario", "Calendario"], ["scadenze", "Scadenze"], ["spesa", "Lista della spesa"], ["dispensa", "Dispensa"], ["salute", "Salute"], ["veicoli", "Veicoli"], ["foto", "Foto e video"]]],
+  ["Famiglia", [["riepilogo", "Riepilogo della settimana"], ["calendario", "Calendario"], ["scadenze", "Scadenze"], ["spesa", "Lista della spesa"], ["dispensa", "Dispensa"], ["menu", "Menu della settimana"], ["prezzi", "Prezzi dei prodotti"], ["salute", "Salute"], ["veicoli", "Veicoli"], ["foto", "Foto e video"]]],
   ["Casa", [["stanze", "Stanze e materiali"], ["accensioni", "Accendere e spegnere"], ["impianti", "Impianti e guide d'uso"], ["manutenzioni", "Manutenzioni"], ["mappa", "Mappa delle chiusure"], ["contatti", "Contatti utili"], ["contatori", "Letture dei contatori"], ["checklist", "Liste di controllo"]]],
   ["Assistente", [["assistente", "Assistente e domotica"]]],
-  ["Contabilità", [["spese", "Bollette e spese"], ["costi", "Costi familiari"], ["abbonamenti", "Abbonamenti"], ["mutuo", "Mutuo"], ["investimenti", "Investimenti"], ["pareggio", "Punto di pareggio"]]],
+  ["Contabilità", [["spese", "Bollette e spese"], ["costi", "Costi familiari"], ["abbonamenti", "Abbonamenti"], ["tasse", "Tasse e mesi buoni"], ["mutuo", "Mutuo"], ["investimenti", "Investimenti"], ["piano", "Piano d'investimento"], ["pareggio", "Punto di pareggio"]]],
   ["Vacanze", [["viaggi", "Viaggi e prenotazioni"]]],
   ["Documenti importanti", [["documenti", "Cartelle dei documenti"], ["polizze", "Assicurazioni e previdenza"], ["garanzie", "Garanzie"], ["bonus", "Bonus edilizi"]]],
   ["Impostazioni e aiuto", [["impostazioni", "Impostazioni"], ["dati", "Famiglia e indirizzi"], ["home", "Panoramica"], ["guida", "Guida e istruzioni"]]]
@@ -1644,7 +1644,7 @@ const homeNormale = modeSw => {
   SPESE.filter(s => !s.ok).forEach(s => avvisi.push(["warn", `${s.desc} da pagare: ${eur2.format(s.imp)}`, "#/spese"]));
   abbAttivi().forEach(a => { const d = abbProssimo(a), n = d ? daysTo(d) : 99; if (n <= 7) avvisi.push(["warn", `${a.nome} si rinnova ${n === 0 ? "oggi" : n === 1 ? "domani" : `tra ${n} giorni`}: ${eur2.format(+a.costo || 0)}`, "#/abbonamenti"]); });
   const entr = entrateMese(), fis = speseParMese(true);
-  return head("FamilyManager", "La casa, i documenti, i conti e i ricordi della famiglia in un posto solo.") + modeSw + `
+  return head("FamilyManager", "La casa, i documenti, i conti e i ricordi della famiglia in un posto solo.") + modeSw + (today.getDay() === 0 && can("riepilogo") ? `<a class="banner" href="#/riepilogo" style="display:block;text-decoration:none;color:inherit;margin-bottom:14px">📋 <b>È domenica:</b> guarda il riepilogo della settimana (scadenze, pagamenti, spesa, menu e soldi).</a>` : "") + `
   <div class="panel" style="margin-bottom:14px"><div class="row between"><h2>Le pareti di casa</h2><a href="#/stanze" class="small">Tutte le stanze</a></div>
     <div class="fan">${sw.map(({ r, e }) => `<button class="sw" onclick="location.hash='#/stanza/${r.id}'" aria-label="${esc(r.nome)}, ${esc(e.colore)}"><div class="c" style="background:${e.hex}"></div><div class="t"><b>${esc(r.nome)}</b>${esc(e.colore)}<br><span class="muted">${esc(e.marca)} ${esc(e.codice)}</span></div></button>`).join("")}</div></div>
   <div class="grid g2">
@@ -1653,7 +1653,7 @@ const homeNormale = modeSw => {
       <div class="bar" style="margin:10px 0"><i style="width:${(MC.paid / MC.n * 100).toFixed(1)}%"></i></div>
       <p class="small">Mancano ${Math.floor(MC.mesiRes / 12)} anni e ${MC.mesiRes % 12} mesi (${MC.mesiRes} rate su ${MC.n}). Prossima rata ${eur2.format(MC.rata)} il ${fd(MC.prossima)}.</p></div>
     <div class="panel" data-sec="pareggio"><h2>Punto di pareggio</h2><div class="big">${pct(entr, fis)}%</div><p class="muted small">delle spese coperte dagli investimenti</p>
-      <p class="small">Entrate nette ${eur.format(entr)} al mese contro ${eur.format(fis)} di spese fisse.</p><a href="#/pareggio" class="small">Vedi quando lo raggiungi</a></div>
+      <p class="small">Entrate nette ${eur.format(entr)} al mese contro ${eur.format(fis)} ${usaBudget() ? "di budget per vivere" : "di spese fisse"}.</p><a href="#/pareggio" class="small">Vedi quando lo raggiungi</a></div>
     ${viaggioHome()}<div class="panel"><h2>Chiusure di emergenza</h2><p class="small">${chiusureTxt()}</p><a class="btn sm" href="#/mappa">Apri la mappa</a></div>
   </div>
   ${sectionsHub()}`;
@@ -2121,33 +2121,38 @@ function bindGaranzie() {
   document.querySelectorAll("input[data-sc]").forEach(inp => inp.onchange = e => { const f = filesOf(e)[0], id = inp.dataset.sc; if (!f) return; const lab = inp.previousElementSibling, nm = lab && lab.querySelector(".fz-name"); if (nm) nm.textContent = "Preparo la foto…"; compressImage(f, out => { if (!out) { if (nm) nm.textContent = "Non riesco a usare questo file: serve una foto JPG o PNG."; return; } SCONTRINI[id] = out; route(); }); });
 }
 
-const CATS = ["Utenze", "Tasse", "Condominio", "Mutuo", "Manutenzione", "Vacanze", "Salute", "Regali", "Tempo libero", "Scuola e figli", "Auto", "Altro"];
+const CATS = ["Spesa alimentare", "Ristoranti e bar", "Casa", "Utenze", "Tasse", "Condominio", "Mutuo", "Manutenzione", "Bungalow", "Vacanze", "Salute", "Abbigliamento", "Regali", "Tempo libero", "Scuola e figli", "Auto", "Abbonamenti", "Altro"];
 V.spese = () => {
   const list = SPESE.filter(s => (s.casa === "famiglia" || casaOk(s.casa)) && (state.speseTipo === "tutte" || s.tipo === state.speseTipo)).sort((a, b) => b.d - a.d);
-  return head("Bollette e spese", "Bollette, tasse e spese extra. Carica scontrini e fatture: l'app li legge e aggiorna i conti.") + `
+  const cOk = speseClaudeOk();
+  return head("Bollette e spese", "Tutto quello che spendete: scrivilo in pochi secondi o fotografa lo scontrino. Vedi il totale del mese per categoria, contro il budget.") + speseMesePanel() + `
   <div class="grid g2" style="margin-bottom:14px"><div class="panel"><h2>Aggiungi una spesa</h2>
-    <label class="f" for="fFile">Foto o PDF di scontrino, fattura o bolletta</label><input type="file" id="fFile" accept="image/*,application/pdf">
-    <p id="fMsg" class="small muted"></p>
+    <label class="f" for="fFile">${cOk ? "📸 Fotografa lo scontrino, la fattura o la bolletta: Claude legge negozio, data, totale e prezzi" : "Foto o PDF di scontrino, fattura o bolletta"}</label><input type="file" id="fFile" accept="image/*,application/pdf"${SPL.busy ? " disabled" : ""}>
+    <p id="fMsg" class="small muted">${esc(SPL.msg)}</p>
     <div class="grid" style="grid-template-columns:1fr 1fr;gap:8px">
       <div><label class="f" for="fDesc">Descrizione</label><input type="text" id="fDesc" placeholder="Es. pizzeria sabato"></div>
-      <div><label class="f" for="fImp">Importo €</label><input type="number" id="fImp" step="0.01" min="0"></div>
+      <div><label class="f" for="fImp">Importo €</label><input type="number" id="fImp" step="0.01" min="0" inputmode="decimal"></div>
+      <div><label class="f" for="fData">Data</label><input type="date" id="fData" value="${iso(today)}"></div>
       <div><label class="f" for="fCat">Categoria</label><select class="f" id="fCat">${CATS.map(c => `<option>${c}</option>`).join("")}</select></div>
-      <div><label class="f" for="fCasa">A cosa si riferisce</label><select class="f" id="fCasa"><option value="famiglia">Famiglia</option><option value="principale">Casa principale</option><option value="seconda">Casa al mare</option></select></div>
-    </div><div class="row" style="margin-top:10px"><button class="btn" id="fAdd">Aggiungi spesa</button><span id="fOk" class="small muted"></span></div></div>
-    <div class="panel flat"><h2>Lettura automatica (non ancora attiva)</h2><ol class="steps small"><li>Carichi la foto, il PDF o inoltri l'email.</li><li>L'app legge data, importo, fornitore e propone la categoria.</li><li>Confermi o correggi con un tocco.</li><li>Si aggiornano costi familiari, punto di pareggio e, se serve, garanzie e spese detraibili.</li></ol></div></div>
+      <div><label class="f" for="fCasa">A cosa si riferisce</label><select class="f" id="fCasa"><option value="famiglia">Famiglia</option><option value="principale">${esc(casaNome("principale"))}</option><option value="seconda">${esc(casaNome("seconda"))}</option></select></div>
+    </div>${SPL.righe && SPL.righe.length ? `<label class="item" style="cursor:pointer;align-items:center;margin-top:8px"><input type="checkbox" id="fPrezzi" checked style="width:20px;height:20px;flex:none"><span class="grow small">Salva anche i prezzi dei ${plur(SPL.righe.length, "prodotto", "prodotti")} letti${SPL.negozio ? ` da ${esc(SPL.negozio)}` : ""} in <a href="#/prezzi">Prezzi dei prodotti</a></span></label>` : ""}<div class="row" style="margin-top:10px"><button class="btn" id="fAdd">Aggiungi spesa</button><span id="fOk" class="small muted"></span></div></div>
+    <div class="panel flat"><h2>Come funziona</h2><ol class="steps small"><li>Scrivi importo e categoria, oppure fotografa lo scontrino${cOk ? "" : " (la lettura con Claude funziona aprendo l'app da claude.ai, anche da Chrome sul telefono)"}.</li><li>La rata del mutuo si conta da sola ogni mese.</li><li>In alto vedi quanto avete speso nel mese contro il budget di ${eur.format(budgetMese())}.</li><li>I prezzi dei prodotti letti dallo scontrino finiscono in <a href="#/prezzi">Prezzi dei prodotti</a>, che vi avvisa se qualcosa costa di più.</li></ol></div></div>
   <div class="chips">${[["tutte", "Tutte"], ["fissa", "Fisse"], ["extra", "Extra"]].map(([k, l]) => `<button class="chip ${state.speseTipo === k ? "on" : ""}" data-st="${k}">${l}</button>`).join("")}</div>
   <div class="tablewrap"><table><tr><th>Data</th><th>Descrizione</th><th>Categoria</th><th>Immobile</th><th class="num">Importo</th><th>Stato</th></tr>
   ${list.map(s => `<tr><td>${fd(s.d)}</td><td>${esc(s.desc)}${s.detr ? ` <span class="pill neu">Detraibile</span>` : ""}</td><td>${s.cat}</td><td class="small">${s.casa === "famiglia" ? "Famiglia" : casaNome(s.casa)}</td><td class="num">${eur2.format(s.imp)}</td><td style="white-space:nowrap"><button class="pill ${s.ok ? "ok" : "warn"}" data-paga="${s.id}" style="border:0;cursor:pointer" title="Tocca per cambiare">${s.ok ? "Pagata" : "Da pagare"}</button> ${rmBtn("spesa:" + s.id, "✕")}</td></tr>`).join("")}</table></div>`;
 };
 function bindSpese() {
   document.querySelectorAll("[data-st]").forEach(b => b.onclick = () => { state.speseTipo = b.dataset.st; route(); });
-  $("#fFile").onchange = e => { const f = filesOf(e)[0]; if (!f) return; $("#fDesc").value = f.name.replace(/\.[^.]+$/, ""); $("#fMsg").textContent = "Documento allegato: inserisci tu importo e categoria. La lettura automatica degli scontrini non è ancora attiva."; };
+  document.querySelectorAll("[data-spm]").forEach(b => b.onclick = () => { state.spMese = +b.dataset.spm; route(); });
+  $("#fFile").onchange = e => { const f = filesOf(e)[0]; if (!f) return; if (speseClaudeOk() && !/pdf/i.test(f.type || "")) { speseLeggiScontrino(f); return; } if (!$("#fDesc").value.trim()) $("#fDesc").value = f.name.replace(/\.[^.]+$/, ""); $("#fMsg").textContent = "Documento allegato: scrivi tu importo e categoria."; };
   $("#fAdd").onclick = () => {
-    const imp = parseFloat($("#fImp").value), desc = $("#fDesc").value.trim();
-    if (!desc || !(imp > 0)) { $("#fOk").textContent = "Inserisci descrizione e importo."; return; }
-    const cat = $("#fCat").value;
-    SPESE.push({ d: new Date(today), desc, cat, imp, casa: $("#fCasa").value, tipo: ["Utenze", "Tasse", "Condominio", "Mutuo"].includes(cat) ? "fissa" : "extra", ok: true });
-    route();
+    const imp = parseFloat(String($("#fImp").value).replace(",", ".")), cat = $("#fCat").value, desc = $("#fDesc").value.trim() || cat;
+    if (!(imp > 0)) { $("#fOk").textContent = "Scrivi l'importo."; return; }
+    const dv = $("#fData") && $("#fData").value, d = dv ? new Date(dv + "T00:00") : new Date(today);
+    SPESE.push({ id: uid(), d, desc, cat, imp, casa: $("#fCasa").value, tipo: ["Utenze", "Tasse", "Condominio", "Mutuo"].includes(cat) ? "fissa" : "extra", ok: true });
+    const pz = $("#fPrezzi"); let np = 0; if (pz && pz.checked && SPL.righe) SPL.righe.forEach(x => { if (prezziAggiungi(x.nome, x.prezzo, SPL.negozio || desc, d, x.qta)) np++; });
+    SPL.righe = null; SPL.negozio = ""; SPL.msg = `Aggiunta: ${desc}, ${eur2.format(imp)}${np ? `, e ${plur(np, "prezzo salvato", "prezzi salvati")}` : ""}.`;
+    state.spMese = meseKey(d); route();
   };
 }
 
@@ -2580,19 +2585,20 @@ function bindInvestimenti() {
 V.pareggio = () => {
   const ex = extraMese(), resa = quota(investCalc().reduce((a, i) => a + i.nettoTasse, 0), INVEST.reduce((a, i) => a + (+i.capitale || 0), 0));
   state.parRes = state.parRes || Math.min(6, Math.max(1, Math.round((resa || 2.75) * 4) / 4));
-  return head("Punto di pareggio", "Quando le entrate nette degli investimenti coprono da sole le spese fisse: mutuo, bollette e costi della casa e del bungalow.") + `
+  return head("Punto di pareggio", "Quando le entrate nette degli investimenti coprono da sole quello che vi serve per vivere: il budget del mese, mutuo compreso, oppure solo le spese fisse.") + `
   <div class="grid g2" style="margin-bottom:14px"><div class="panel">
-    <label class="f" for="pRis">Risparmio che investi ogni mese: <b id="pRisV"></b></label><input type="range" id="pRis" min="0" max="3000" step="50" value="${state.parRis != null ? state.parRis : 600}" style="width:100%">
+    <label class="f" for="pRis">Risparmio che investi ogni mese: <b id="pRisV"></b></label><input type="range" id="pRis" min="0" max="20000" step="100" value="${state.parRis != null ? state.parRis : 1000}" style="width:100%">
     <label class="f" for="pRes">Rendimento netto dei nuovi investimenti: <b id="pResV"></b></label><input type="range" id="pRes" min="1" max="6" step="0.25" value="${state.parRes}" style="width:100%">
     <p class="small muted">Oggi i vostri investimenti rendono il ${fmtPct(resa)} netto all'anno su quanto pagato.</p>
     <div id="pOut" style="margin-top:12px"></div></div>
-  <div class="panel"><h2>Spese fisse al mese</h2><p class="small muted">Mutuo, bollette e costi della casa dove abitate e del bungalow: scrivi l'importo medio al mese di ognuno.${MC.vuoto ? ` Il mutuo si aggiunge da solo quando lo inserisci in <a href="#/mutuo">Mutuo</a>.` : ""}</p><div class="list small">${fisseList()}</div>
+  <div>${budgetPanel()}<div class="panel"${usaBudget() ? ' style="opacity:.75"' : ""}><h2>Spese fisse al mese</h2>${usaBudget() ? `<p class="small"><b>Oggi il pareggio usa il budget qui sopra.</b> Le spese fisse restano come promemoria.</p>` : ""}<p class="small muted">Mutuo, bollette e costi della casa dove abitate e del bungalow: scrivi l'importo medio al mese di ognuno.${MC.vuoto ? ` Il mutuo si aggiunge da solo quando lo inserisci in <a href="#/mutuo">Mutuo</a>.` : ""}</p><div class="list small">${fisseList()}</div>
     <label class="item" style="cursor:pointer;align-items:flex-start;margin-top:12px"><input type="checkbox" id="pExtra" ${META.parExtra ? "checked" : ""} style="width:20px;height:20px;flex:0 0 20px"><span class="grow small"><b>Conta anche le spese extra</b> (vacanze, regali, salute...): media degli ultimi 12 mesi da Bollette e spese, oggi ${eur.format(ex)} al mese.</span></label>
-    <p class="small" style="margin-top:8px">Totale considerato: <b>${eur.format(speseParMese(true))} al mese</b>.</p></div></div>
+    <p class="small" style="margin-top:8px">Totale considerato: <b>${eur.format(speseParMese(true))} al mese</b>.</p></div></div></div>
   <div class="panel"><h2>Entrate e spese nel tempo</h2><div id="pChart" style="overflow-x:auto"></div></div>
   <p class="note">Le entrate di oggi sono le cedole e le altre rendite nette della pagina Investimenti, dopo tasse e bollo. Quando un titolo scade si suppone di reinvestirlo a un rendimento simile. Stima basata su rendimenti futuri non garantiti: va aggiornata almeno una volta all'anno.</p>`;
 };
 function bindPareggio() {
+  bindBudget();
   const ex = $("#pExtra"); if (ex) ex.onchange = () => { META.parExtra = ex.checked; route(); };
   const f = () => {
     const ris = +$("#pRis").value, res = +$("#pRes").value;
@@ -3646,11 +3652,16 @@ function hubMeta() {
     documenti: ["🗂️", `${countDocs(docTree())} documenti in cartelle`],
     bonus: ["🏗️", miss ? `${miss} documenti mancanti` : "Pratiche complete"],
     garanzie: ["🧾", `${g.filter(n => n >= 0).length} attive, ${g.filter(n => n < 0).length} scadute`],
-    spese: ["💶", `${SPESE.filter(s => !s.ok).length} da pagare`],
-    costi: ["📊", `${eur.format(fisseMese(true))} di spese fisse al mese`],
+    spese: ["💶", (() => { const n = SPESE.filter(s => !s.ok).length; return `${eur.format(spesoNelMese(meseKey(today)))} su ${eur.format(budgetMese())}${n ? `, ${n} da pagare` : ""}`; })()],
+    costi: ["📊", `${eur.format(spesoNelMese(meseKey(today)))} spesi questo mese`],
     mutuo: ["🏦", MC.vuoto ? "Da inserire" : `Mancano ${Math.floor(MC.mesiRes / 12)} anni e ${MC.mesiRes % 12} mesi`],
     investimenti: ["📈", `${eur.format(net)} netti al mese`],
     pareggio: ["⚖️", `Copertura al ${pct(net, speseParMese(true))}%`],
+    riepilogo: ["📋", "Scadenze, spesa, menu e soldi della settimana"],
+    menu: ["🍽️", (() => { const n = MENU.filter(m => m.t && m.d >= iso(today) && m.d <= iso(addDays(6))).length; return n ? `${plur(n, "pasto deciso", "pasti decisi")} nei prossimi 7 giorni` : "Cosa si mangia, con le cene di HealthFit"; })()],
+    prezzi: ["🏷️", PREZZI.length ? (prSaliti(60).length ? `${plur(prSaliti(60).length, "prezzo salito", "prezzi saliti")}` : `${plur(prezziGruppi().length, "prodotto", "prodotti")}`) : "Quanto costa e dove"],
+    tasse: ["🧮", INCASSI.length ? `Da parte questo mese ${eur.format(pivaMese(meseKey(today)).tasse)}` : "Partita IVA: tasse e quanto investire"],
+    piano: ["🎯", "Quanto mettere su ogni titolo"],
     drive: ["☁️", state.drive.step === 4 ? "Collegato" : "Da collegare"],
     assistente: ["💬", `${DEVICES.filter(d => d.on).length} dispositivi accesi, chiedi o dai un comando`],
     contatti: ["📇", CONTATTI.length ? `${CONTATTI.length} numeri da chiamare` : "Idraulico, elettricista, medici…"],
@@ -4055,6 +4066,7 @@ function scadAll() {
   SPESE.filter(x => !x.ok).forEach(x => L.push({ t: `Da pagare: ${x.desc}`, d: x.d >= today ? x.d : addDays(3), cat: "Pagamenti", chi: GEN, sez: "spese", href: "#/spese", sub: eur2.format(x.imp) }));
   SCAD_CUSTOM.forEach(x => L.push(Object.assign({ sez: "scadenze", href: "#/scadenze", custom: true }, x)));
   abbAttivi().forEach(a => { const d = abbProssimo(a); if (d) L.push({ t: `Rinnovo: ${a.nome}`, d, cat: "Pagamenti", chi: GEN, sez: "abbonamenti", href: "#/abbonamenti", sub: eur2.format(+a.costo || 0) }); });
+  if (INCASSI.length) prossimeScadTasse().forEach(([d, t]) => L.push({ t: `Tasse partita IVA: ${t}`, d, cat: "Pagamenti", chi: GEN, sez: "tasse", href: "#/tasse" }));
   return L.filter(x => can(x.sez)).sort((a, b) => a.d - b.d);
 }
 const scadRow = x => `<a class="item" href="${x.href}" style="text-decoration:none;color:inherit;align-items:center"><span class="fic sm" aria-hidden="true">${CAT_IC[x.cat] || "📌"}</span><span class="grow"><b>${esc(x.t)}</b><span class="small muted" style="display:block">${fd(x.d)}${x.sub ? ", " + esc(x.sub) : ""}. ${esc(evWho(x))}</span></span>${scadPill(x.d)}</a>`;
@@ -4422,6 +4434,380 @@ Object.assign(RM, {
   chkv: (lid, vid) => { const l = CHECKLIST.find(x => x.id === lid); if (l) dropId(l.voci || [], vid); }
 });
 
+
+/* ---------- novità del 27/12/2026 (sera): spese vere, budget, piano d'investimento, tasse, prezzi, menu, riepilogo, cene di HealthFit ---------- */
+const PREZZI = [], MENU = [], INCASSI = [], TASSE_PAG = [];
+
+/* Budget minimo per vivere: Daniele 27/12/2026, 10.000 € al mese, mutuo compreso (si cambia nel Punto di pareggio) */
+const BUDGET_DEF = 10000;
+const budgetMese = () => META.budget != null && +META.budget > 0 ? +META.budget : BUDGET_DEF;
+const budgetConMutuo = () => META.budgetMutuo !== false;
+const usaBudget = () => META.parBudget !== false;
+function budgetPerPareggio(conMutuo) { const B = budgetMese(), r = MC.vuoto ? 0 : MC.rata; return budgetConMutuo() ? (conMutuo ? B : Math.max(0, B - r)) : (conMutuo ? B + r : B); }
+function budgetPanel() {
+  return `<div class="panel" style="margin-bottom:14px"><h2>Budget minimo per vivere</h2><p class="small muted">Quanto vi serve ogni mese per vivere, tutto compreso. Il punto di pareggio arriva quando le entrate degli investimenti coprono questa cifra.</p>
+    <div class="row" style="gap:8px;align-items:center;flex-wrap:nowrap"><input type="number" id="bgImp" min="0" step="100" inputmode="decimal" value="${budgetMese()}" style="max-width:150px" aria-label="Budget al mese in euro"><span class="small">€ al mese, in euro di oggi</span></div>
+    <label class="item" style="cursor:pointer;align-items:flex-start;margin-top:10px"><input type="checkbox" id="bgMu" ${budgetConMutuo() ? "checked" : ""} style="width:20px;height:20px;flex:0 0 20px"><span class="grow small"><b>Il budget comprende la rata del mutuo</b>${MC.vuoto ? "" : ` (${eur.format(MC.rata)} al mese): quando il mutuo finisce, nel ${MC.fine.getFullYear()}, ne serve ${eur.format(Math.max(0, budgetMese() - MC.rata))}`}. Se lo togli, la rata si aggiunge al budget.</span></label>
+    <label class="item" style="cursor:pointer;align-items:flex-start"><input type="checkbox" id="bgPar" ${usaBudget() ? "checked" : ""} style="width:20px;height:20px;flex:0 0 20px"><span class="grow small"><b>Usa il budget per il punto di pareggio.</b> Se lo togli, l'app conta solo le spese fisse scritte qui accanto.</span></label></div>`;
+}
+function bindBudget() {
+  const b = $("#bgImp"); if (b) b.onchange = () => { const v = parseFloat(String(b.value).replace(",", ".")); if (v > 0) META.budget = v; else delete META.budget; route(); };
+  const m = $("#bgMu"); if (m) m.onchange = () => { META.budgetMutuo = m.checked; route(); };
+  const p = $("#bgPar"); if (p) p.onchange = () => { META.parBudget = p.checked; route(); };
+}
+
+/* Spese vere del mese */
+const meseKey = d => d.getFullYear() * 12 + d.getMonth();
+const meseNome = k => new Date(Math.floor(k / 12), k % 12, 1).toLocaleDateString("it-IT", { month: "long", year: "numeric" });
+const speseDelMese = k => SPESE.filter(s => s.d instanceof Date && !isNaN(s.d) && meseKey(s.d) === k);
+function mutuoNelMese(k) {
+  if (MC.vuoto || speseDelMese(k).some(s => s.cat === "Mutuo")) return 0;
+  const d = new Date(Math.floor(k / 12), k % 12, 15), ini = MUTUO.inizio ? new Date(MUTUO.inizio) : null;
+  return d <= MC.fine && (!ini || d >= ini) ? MC.rata : 0;
+}
+const spesoNelMese = k => speseDelMese(k).reduce((a, s) => a + (+s.imp || 0), 0) + mutuoNelMese(k);
+function speseMesePanel() {
+  const oggi = meseKey(today), k = state.spMese != null ? state.spMese : oggi;
+  const L = speseDelMese(k), mu = mutuoNelMese(k), tot = spesoNelMese(k), B = budgetMese() + (budgetConMutuo() ? 0 : mu);
+  const perCat = {}; L.forEach(s => { perCat[s.cat] = (perCat[s.cat] || 0) + (+s.imp || 0); }); if (mu) perCat["Mutuo"] = (perCat["Mutuo"] || 0) + mu;
+  const cats = Object.entries(perCat).sort((a, b) => b[1] - a[1]), mx = Math.max(1, ...cats.map(c => c[1]));
+  const gg = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate(), stima = k === oggi && today.getDate() >= 5 ? tot / today.getDate() * gg : null;
+  const mesi = Array.from({ length: 6 }, (_, i) => oggi - 5 + i).map(m => [m, spesoNelMese(m)]), mm = Math.max(1, B, ...mesi.map(x => x[1]));
+  const pc = Math.round(tot / B * 100);
+  return `<div class="panel" style="margin-bottom:14px"><div class="row between" style="align-items:center"><h2>Speso a ${esc(meseNome(k))}</h2>
+      <div class="row" style="gap:6px"><button class="btn ghost sm" data-spm="${k - 1}" aria-label="Mese prima">‹</button>${k !== oggi ? `<button class="btn ghost sm" data-spm="${oggi}">Questo mese</button>` : ""}<button class="btn ghost sm" data-spm="${k + 1}" aria-label="Mese dopo"${k >= oggi ? " disabled" : ""}>›</button></div></div>
+    <div class="big">${eur.format(tot)} <span style="font-size:1rem;font-weight:600">su ${eur.format(B)} di budget</span></div>
+    <div class="bar" style="margin:8px 0"><i style="width:${Math.min(100, pc)}%;${pc > 100 ? "background:var(--bad)" : ""}"></i></div>
+    <p class="small">${pc > 100 ? `Avete superato il budget di <b>${eur.format(tot - B)}</b>.` : `Restano <b>${eur.format(B - tot)}</b> (${100 - pc}% del budget).`}${stima ? ` A questo ritmo il mese finisce intorno a <b>${eur.format(stima)}</b>.` : ""}${mu ? ` Comprende la rata del mutuo (${eur.format(mu)}), che l'app aggiunge da sola.` : ""}</p>
+    <div class="grid g2" style="margin-top:6px"><div><h3>Per categoria</h3>${cats.length ? cats.map(([c, v]) => `<div style="margin:6px 0"><div class="row between small"><span>${esc(c)}</span><b>${eur.format(v)}</b></div><div class="bar"><i style="width:${v / mx * 100}%"></i></div></div>`).join("") : `<p class="small muted">Nessuna spesa scritta in questo mese.</p>`}</div>
+      <div><h3>Ultimi 6 mesi</h3><div style="display:flex;gap:6px;align-items:flex-end;height:110px;margin-top:8px">${mesi.map(([m, v]) => `<button data-spm="${m}" title="${esc(meseNome(m))}: ${eur.format(v)}" style="flex:1;border:0;background:none;padding:0;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%"><span style="display:block;width:100%;border-radius:4px 4px 0 0;height:${Math.max(3, v / mm * 90)}px;background:${v > B ? "var(--bad)" : "var(--accent)"};opacity:${m === k ? 1 : .55}"></span><span class="small muted" style="margin-top:2px">${new Date(Math.floor(m / 12), m % 12, 1).toLocaleDateString("it-IT", { month: "short" })}</span></button>`).join("")}</div><p class="small muted">Rosso = sopra il budget di ${eur.format(budgetMese())}. Il budget si cambia nel <a href="#/pareggio">Punto di pareggio</a>.</p></div></div></div>`;
+}
+
+/* lettura dello scontrino con Claude (solo dove c'è Claude: artifact su claude.ai, anche da Chrome sul telefono) */
+const SPL = { busy: false, msg: "", righe: null, negozio: "", sOk: null };
+function speseClaudeOk() { if (SPL.sOk === null) { SPL.sOk = false; getSample().then(s => { SPL.sOk = !!s; if (s && /^#\/spese/.test(location.hash)) route(); }).catch(() => {}); } return SPL.sOk; }
+async function speseLeggiScontrino(file) {
+  SPL.busy = true; SPL.msg = "Claude sta leggendo lo scontrino…"; SPL.righe = null; route();
+  let r = null;
+  try {
+    if (/pdf/i.test(file.type || "")) throw new Error("Per i PDF scrivi tu importo e categoria: Claude legge solo le foto.");
+    const s = await getSample(); if (!s) throw new Error("Claude non è disponibile qui: scrivi tu importo e categoria.");
+    const img = await fotoPerClaude(file);
+    r = await s.json(`Sei dentro FamilyManager, l'app di una famiglia italiana. Nella foto c'è uno scontrino, una ricevuta, una fattura o una bolletta. Oggi è il ${iso(today)}.
+Leggi SOLO quello che è scritto: non inventare.
+Rispondi solo con un oggetto JSON così: {"negozio":"Esselunga","data":"AAAA-MM-GG","totale":45.3,"categoria":"Spesa alimentare","righe":[{"nome":"Latte Granarolo 1 l","prezzo":1.29,"qta":1}]}
+- categoria: una tra ${CATS.join(", ")}.
+- righe: i prodotti comprati, con il prezzo di UN pezzo e quanti pezzi (qta). Nomi completi e leggibili in italiano, senza abbreviazioni strane. Al massimo 60 righe. [] se non è lo scontrino di un negozio.
+- Se non leggi un valore metti "" oppure 0.`, { images: [img], cache: false });
+  } catch (e) { SPL.msg = (e && e.code && SAMPLE_ERR[e.code]) || (e && e.message && !/^(foto|immagine)$/.test(e.message) ? e.message : "") || "Claude non è riuscito a leggere la foto: scrivi tu importo e categoria."; }
+  SPL.busy = false;
+  if (r && typeof r === "object") {
+    const tot = +String(r.totale || "").replace(",", ".") || 0, set = (id, v) => { const el = document.getElementById(id); if (el && v !== "" && v != null) el.value = v; };
+    SPL.negozio = String(r.negozio || "").trim().slice(0, 60);
+    SPL.righe = (Array.isArray(r.righe) ? r.righe : []).map(x => ({ nome: capit(String(x && x.nome || "").trim().slice(0, 80)), prezzo: +String(x && x.prezzo || "").replace(",", ".") || 0, qta: +x.qta || 1 })).filter(x => x.nome && x.prezzo > 0).slice(0, 60);
+    route();
+    if (SPL.negozio) set("fDesc", SPL.negozio);
+    if (tot > 0) set("fImp", tot.toFixed(2));
+    if (r.categoria && CATS.includes(r.categoria)) set("fCat", r.categoria);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(String(r.data || ""))) set("fData", r.data);
+    SPL.msg = tot > 0 ? `Letto: ${SPL.negozio || "scontrino"}, ${eur2.format(tot)}${SPL.righe.length ? `, ${plur(SPL.righe.length, "prodotto", "prodotti")} con il prezzo` : ""}. Controlla e premi «Aggiungi spesa».` : "Non trovo il totale nella foto: scrivilo tu.";
+    const m = document.getElementById("fMsg"); if (m) m.textContent = SPL.msg;
+  } else route();
+}
+
+/* Prezzi dei prodotti: quanto li avete pagati e dove; avviso se un prezzo sale */
+const prNorm = s => String(s || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+function prezziGruppi() {
+  const G = new Map();
+  PREZZI.forEach(p => { const k = prNorm(p.nome); if (!k) return; let g = G.get(k); if (!g) G.set(k, g = { k, nome: p.nome, L: [] }); g.L.push(p); });
+  return [...G.values()].map(g => {
+    g.L.sort((a, b) => new Date(b.d) - new Date(a.d)); g.nome = g.L[0].nome; g.ult = g.L[0];
+    g.prec = g.L.slice(1).find(x => (+x.prezzo || 0) > 0);
+    g.var = g.prec ? ((+g.ult.prezzo) - (+g.prec.prezzo)) / (+g.prec.prezzo) * 100 : 0;
+    const neg = new Map(); g.L.forEach(x => { const n = (x.negozio || "").trim(); if (!n) return; if (!neg.has(n.toLowerCase())) neg.set(n.toLowerCase(), x); });
+    g.min = [...neg.values()].sort((a, b) => a.prezzo - b.prezzo)[0] || null;
+    return g;
+  });
+}
+const prSaliti = (giorni) => prezziGruppi().filter(g => g.var >= 3 && daysTo(new Date(g.ult.d)) >= -(giorni || 9999));
+function prezziAggiungi(nome, prezzo, negozio, d, qta) { if (!nome || !(prezzo > 0)) return false; PREZZI.push({ id: uid(), nome: capit(String(nome).trim().slice(0, 80)), prezzo: Math.round(prezzo * 100) / 100, negozio: String(negozio || "").trim().slice(0, 60), d: d instanceof Date ? d : new Date(today), qta: qta || 1 }); return true; }
+const varPill = g => g.prec && Math.abs(g.var) >= 1 ? `<span class="pill ${g.var > 0 ? "bad" : "ok"}" title="Prima ${eur2.format(+g.prec.prezzo)} il ${fd(new Date(g.prec.d))}">${g.var > 0 ? "↑" : "↓"} ${Math.abs(Math.round(g.var))}%</span>` : "";
+V.prezzi = () => {
+  const q = prNorm(state.prQ || ""), Gall = prezziGruppi(), G = Gall.filter(g => !q || g.k.includes(q) || g.L.some(x => prNorm(x.negozio).includes(q))).sort((a, b) => new Date(b.ult.d) - new Date(a.ult.d));
+  const negozi = [...new Set(PREZZI.map(p => (p.negozio || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "it"));
+  const nomi = [...new Set(PRODOTTI.map(p => p.nome).concat(LISTE.flatMap(l => l.items.map(i => i.t)), PREZZI.map(p => p.nome)).filter(Boolean))].slice(0, 400);
+  const sal = Gall.filter(g => g.var >= 3 && daysTo(new Date(g.ult.d)) >= -60).sort((a, b) => b.var - a.var);
+  return head("Prezzi dei prodotti", "Quanto avete pagato ogni prodotto e in quale negozio. Se un prezzo sale, l'app ve lo dice.") + `
+  ${sal.length ? `<div class="panel" style="margin-bottom:14px;border-color:var(--bad)"><h2>Prezzi saliti negli ultimi 2 mesi</h2><div class="list small">${sal.slice(0, 8).map(g => `<div class="item" style="align-items:center"><span class="grow"><b>${esc(g.nome)}</b> <span class="muted">da ${eur2.format(+g.prec.prezzo)} a ${eur2.format(+g.ult.prezzo)}${g.ult.negozio ? ` (${esc(g.ult.negozio)})` : ""}</span>${g.min && g.min.prezzo < g.ult.prezzo ? `<br><span class="muted">Costa meno da ${esc(g.min.negozio)}: ${eur2.format(+g.min.prezzo)}</span>` : ""}</span>${varPill(g)}</div>`).join("")}</div></div>` : ""}
+  <div class="panel" style="margin-bottom:14px"><h2>Scrivi un prezzo</h2>
+    <div class="fgrid"><div><label class="f" for="prN">Prodotto</label><input type="text" id="prN" list="prNomi" placeholder="Es. Latte Zymil 1 l"></div><div><label class="f" for="prP">Prezzo di un pezzo €</label><input type="number" id="prP" step="0.01" min="0" inputmode="decimal"></div>
+      <div><label class="f" for="prS">Negozio</label><input type="text" id="prS" list="prNeg" placeholder="Es. Esselunga" value="${esc(state.prNeg || "")}"></div><div><label class="f" for="prD">Data</label><input type="date" id="prD" value="${iso(today)}"></div></div>
+    <datalist id="prNomi">${nomi.map(n => `<option value="${esc(n)}">`).join("")}</datalist><datalist id="prNeg">${negozi.map(n => `<option value="${esc(n)}">`).join("")}</datalist>
+    <div class="row" style="margin-top:10px"><button class="btn" id="prAdd">Aggiungi</button><span class="small muted" id="prMsg"></span></div>
+    <p class="small muted" style="margin-top:8px">Più veloce: in <a href="#/spese">Bollette e spese</a> fotografa lo scontrino (da claude.ai) e i prezzi di tutti i prodotti si salvano da soli.</p></div>
+  ${Gall.length > 6 ? `<input type="text" id="prQ" placeholder="Cerca un prodotto o un negozio" value="${esc(state.prQ || "")}" style="max-width:320px;margin-bottom:10px">` : ""}
+  <div class="panel"><h2>${plur(G.length, "prodotto", "prodotti")}</h2><div class="list">${G.map(g => `<details class="item" style="display:block"><summary style="display:flex;gap:8px;align-items:center"><span class="grow"><b>${esc(g.nome)}</b><span class="small muted" style="display:block">${eur2.format(+g.ult.prezzo)}${g.ult.negozio ? " da " + esc(g.ult.negozio) : ""}, ${fd(new Date(g.ult.d))}${g.min && g.min.negozio && g.min.prezzo < g.ult.prezzo ? ` · meno caro da ${esc(g.min.negozio)}: ${eur2.format(+g.min.prezzo)}` : ""}</span></span>${varPill(g)}</summary>
+      <div class="body"><div class="list small">${g.L.map(x => `<div class="item" style="align-items:center"><span class="grow">${fd(new Date(x.d))}${x.negozio ? " · " + esc(x.negozio) : ""}</span><b>${eur2.format(+x.prezzo)}</b>${rmBtn("prz:" + x.id, "✕")}</div>`).join("")}</div></div></details>`).join("") || `<p class="muted small">${PREZZI.length ? "Nessun prodotto con questa ricerca." : "Nessun prezzo: scrivi il primo qui sopra, oppure fotografa uno scontrino."}</p>`}</div></div>`;
+};
+function bindPrezzi() {
+  const go = () => {
+    const n = $("#prN").value.trim(), p = parseFloat(String($("#prP").value).replace(",", ".")), s = $("#prS").value.trim(), d = $("#prD").value;
+    if (!n || !(p > 0)) { $("#prMsg").textContent = "Scrivi il prodotto e il prezzo."; return; }
+    state.prNeg = s; prezziAggiungi(n, p, s, d ? new Date(d + "T00:00") : new Date(today)); route(); const x = $("#prN"); if (x) x.focus();
+  };
+  if ($("#prAdd")) { $("#prAdd").onclick = go; $("#prP").onkeydown = e => { if (e.key === "Enter") go(); }; }
+  const q = $("#prQ"); if (q) q.oninput = () => { state.prQ = q.value; const p = q.selectionStart; route(); const n = $("#prQ"); if (n) { n.focus(); try { n.setSelectionRange(p, p); } catch (e) {} } };
+}
+
+/* Cene che HealthFit propone a Daniele: sola lettura (funzione fm-cena sul telefono, connettore Supabase sul PC) */
+const HFC = { busy: false, at: 0, err: "" };
+function hfCene() { try { return JSON.parse(localStorage.getItem("fm-cene-hf") || "null"); } catch (e) { return null; } }
+async function hfCeneAggiorna(forza) {
+  if (HFC.busy || (!forza && Date.now() - HFC.at < 10 * 60e3)) return;
+  HFC.busy = true; HFC.at = Date.now(); HFC.err = "";
+  let j = null;
+  try {
+    if (window.FM_APP && window.FM_SB) {
+      const r = await window.FM_SB.functions.invoke("fm-cena", { body: {} });
+      if (r.error) throw r.error; j = r.data;
+    } else {
+      if (!SUPA.mcp) await supaMcp();
+      if (!SUPA.mcp) throw new Error("connettore");
+      const r = await SUPA.mcp.callTool(SUPA.server, "execute_sql", { project_id: "glwllwwcyguxtamoeuqb", query: "select public.fm_cene((select k from fm_ponte.chiave limit 1)) as j;" }, { cache: false });
+      const rows = supaEstrai(r, 0); j = rows && rows[0] && rows[0].j; if (typeof j === "string") j = JSON.parse(j);
+    }
+    if (j && Array.isArray(j.giorni)) {
+      const prima = localStorage.getItem("fm-cene-hf"), dopo = JSON.stringify({ giorni: j.giorni, agg: j.agg, letto: Date.now() });
+      try { localStorage.setItem("fm-cene-hf", dopo); } catch (e) {}
+      if (!prima || JSON.parse(prima).agg !== j.agg || JSON.stringify(JSON.parse(prima).giorni) !== JSON.stringify(j.giorni)) { if (/^#\/(menu|riepilogo)/.test(location.hash)) route(); }
+    }
+  } catch (e) { HFC.err = "Non riesco a leggere HealthFit adesso."; }
+  HFC.busy = false;
+}
+const hfCenaDi = d => { const c = hfCene(); return c && c.giorni ? c.giorni.find(x => +x.wd === d.getDay()) : null; };
+const hfCibi = x => (x.cibi || []).map(f => f.n + (f.g && !f.u ? ` ${Math.round(f.g)} g` : "")).join(", ");
+function hfCenaBox(d, conBottone) {
+  const x = hfCenaDi(d); if (!x) return "";
+  return `<div class="small" style="margin-top:6px;padding:8px 10px;border-radius:8px;background:var(--surface2, rgba(15,92,99,.06))"><b>🏃 HealthFit propone a Daniele:</b> ${esc(x.come || hfCibi(x))}${x.dove === "fuori" ? " <span class=\"pill neu\">fuori casa</span>" : ""}${x.cibi && x.cibi.length ? `<br><span class="muted">${esc(hfCibi(x))}</span>` : ""}${conBottone ? `<br><button class="btn ghost sm" style="margin-top:6px" data-mnhf="${iso(d)}">Usala come cena di tutti</button>` : ""}</div>`;
+}
+
+/* Menu della settimana: parte da quello che scade in dispensa; quello che manca va nella lista della spesa */
+const MN = { busy: false, msg: "", sOk: null, manca: null };
+const lunediDi = d => { const x = new Date(d); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - (x.getDay() + 6) % 7); return x; };
+const giornoPiu = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+const mnGet = (k, p) => MENU.find(m => m.d === k && m.p === p);
+function mnSet(k, p, campo, v) { let m = mnGet(k, p); if (!m) { if (!String(v || "").trim()) return; MENU.push(m = { id: uid(), d: k, p, t: "", ingr: "" }); } m[campo] = String(v || "").slice(0, 400); if (!m.t.trim() && !m.ingr.trim()) dropId(MENU, m.id); }
+function mnPulisci() { const lim = iso(giornoPiu(today, -60)); for (let i = MENU.length - 1; i >= 0; i--) if (MENU[i].d < lim) MENU.splice(i, 1); }
+const BASE_CUCINA = /^(sale|pepe|olio|olio d'oliva|olio extravergine|olio extravergine d'oliva|acqua|aceto|zucchero|spezie|erbe|prezzemolo|basilico)$/i;
+const dspVivi = () => DISPENSA.filter(u => u && u.nome && !(u.scad instanceof Date && daysTo(u.scad) < 0));
+function haInCasa(ingr) {
+  const w = prNorm(ingr).split(" ").filter(x => x.length >= 4).map(x => x.slice(0, 5)); if (!w.length) return true;
+  return dspVivi().some(u => { const n = prNorm(u.nome); return w.some(x => n.includes(x)); });
+}
+function mnIngredienti(dal) {
+  const lim = iso(dal), S = new Map();
+  MENU.filter(m => m.d >= lim && m.d <= iso(giornoPiu(dal, 13))).forEach(m => String(m.ingr || "").split(/[,;\n]+/).map(x => x.trim()).filter(Boolean).forEach(x => { const k = prNorm(x); if (k && !S.has(k)) S.set(k, capit(x)); }));
+  return [...S.values()];
+}
+function mnManca() {
+  const L = LISTE.find(l => l.id === "super") || LISTE[0], inLista = n => L && L.items.some(i => !i.ok && (sameName(i.t, n) || prNorm(i.t).includes(prNorm(n))));
+  return mnIngredienti(today).filter(x => !BASE_CUCINA.test(x.trim()) && !haInCasa(x) && !inLista(x));
+}
+function menuClaudeOk() { if (MN.sOk === null) { MN.sOk = false; getSample().then(s => { MN.sOk = !!s; if (s && /^#\/menu/.test(location.hash)) route(); }).catch(() => {}); } return MN.sOk; }
+async function menuProponi(dal, pranzi) {
+  MN.busy = true; MN.msg = ""; route();
+  try {
+    const s = await getSample(); if (!s) throw new Error("Claude non è disponibile qui.");
+    const giorni = Array.from({ length: 7 }, (_, i) => giornoPiu(dal, i)).filter(d => d >= today);
+    const vuoti = giorni.flatMap(d => (pranzi ? ["pranzo", "cena"] : ["cena"]).filter(p => !(mnGet(iso(d), p) || {}).t).map(p => `${iso(d)} ${p}`));
+    if (!vuoti.length) throw new Error("Il menu è già pieno: cancella un piatto se vuoi una proposta nuova.");
+    const scade = dspVivi().filter(u => u.scad instanceof Date && daysTo(u.scad) <= 10).sort((a, b) => a.scad - b.scad).map(u => `${u.nome} (scade il ${fd(u.scad)})`);
+    const tutto = [...new Set(dspVivi().map(u => u.nome))].slice(0, 150);
+    const hf = (hfCene() || {}).giorni || [];
+    const fatti = MENU.filter(m => m.t && m.d >= iso(giornoPiu(today, -14))).map(m => `${m.d} ${m.p}: ${m.t}`);
+    const r = await s.json(`Sei dentro FamilyManager, l'app di una famiglia italiana (Daniele, Chiara e i figli). Prepara il menu di casa per questi pasti ancora vuoti: ${vuoti.join("; ")}.
+Prima di tutto usa i prodotti che scadono presto: ${scade.join(", ") || "nessuno"}.
+In casa c'è anche: ${tutto.join(", ") || "niente di segnato"}.
+${hf.length ? `Daniele segue la dieta di HealthFit; le cene che gli propone sono: ${hf.map(x => `${x.giorno}: ${x.come || hfCibi(x)}`).join("; ")}. Se possibile fai cene simili per tutti, così si cucina una volta sola.` : ""}
+${fatti.length ? `Piatti già fatti di recente (non ripeterli subito): ${fatti.join("; ")}.` : ""}
+Piatti semplici di cucina italiana di casa, vari, adatti anche ai bambini.
+Rispondi solo con JSON così: {"pasti":[{"data":"AAAA-MM-GG","pasto":"cena","piatto":"Pasta al pomodoro e insalata","ingredienti":["pasta","passata di pomodoro","insalata"]}]}
+Gli ingredienti sono nomi brevi di prodotti da comprare o da prendere in dispensa (senza sale, olio e acqua).`, { cache: false });
+    const P = r && Array.isArray(r.pasti) ? r.pasti : []; let n = 0;
+    P.forEach(x => { const k = String(x && x.data || ""), p = /pranzo/i.test(x && x.pasto) ? "pranzo" : "cena"; if (!vuoti.includes(`${k} ${p}`) || !x.piatto) return; mnSet(k, p, "t", capit(String(x.piatto).slice(0, 120))); mnSet(k, p, "ingr", (Array.isArray(x.ingredienti) ? x.ingredienti : []).map(String).join(", ")); n++; });
+    MN.msg = n ? `Claude ha proposto ${plur(n, "pasto", "pasti")}. Cambiali come vuoi: si salvano da soli.` : "Claude non ha proposto piatti, riprova.";
+  } catch (e) { MN.msg = (e && e.code && SAMPLE_ERR[e.code]) || (e && e.message) || "Non sono riuscito a chiedere a Claude."; }
+  MN.busy = false; MN.manca = null; route();
+}
+V.menu = () => {
+  mnPulisci(); hfCeneAggiorna();
+  const off = state.mnSett || 0, dal = giornoPiu(today, off * 7), giorni = Array.from({ length: 7 }, (_, i) => giornoPiu(dal, i));
+  const urg = dspVivi().filter(u => u.scad instanceof Date && daysTo(u.scad) <= 7).sort((a, b) => a.scad - b.scad);
+  const urgN = [...new Map(urg.map(u => [prNorm(u.nome), u])).values()];
+  const manca = mnManca(), cOk = menuClaudeOk(), hf = hfCene();
+  const pranzi = !!state.mnPranzi || MENU.some(m => m.p === "pranzo" && m.t && m.d >= iso(dal) && m.d <= iso(giornoPiu(dal, 6)));
+  return head("Menu della settimana", "Cosa si mangia a casa ogni giorno. Si parte da quello che sta per scadere in dispensa, e quello che manca va nella lista della spesa con un tocco.") + `
+  ${urgN.length ? `<div class="panel" style="margin-bottom:14px"><h2>⏰ Da usare presto</h2><div class="row" style="gap:6px">${urgN.slice(0, 16).map(u => `<span class="pill ${daysTo(u.scad) <= 2 ? "bad" : "warn"}">${esc(u.nome)} · ${daysTo(u.scad) === 0 ? "oggi" : daysTo(u.scad) === 1 ? "domani" : fd(u.scad)}</span>`).join("")}</div></div>` : ""}
+  <div class="row between" style="margin-bottom:10px;align-items:center"><div class="row" style="gap:6px">${off > -4 ? `<button class="btn ghost sm" data-mnw="${off - 1}">‹ 7 giorni prima</button>` : ""}${off ? `<button class="btn ghost sm" data-mnw="0">Da oggi</button>` : ""}<button class="btn ghost sm" data-mnw="${off + 1}">7 giorni dopo ›</button></div>
+    <label class="small" style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="mnPr" ${pranzi ? "checked" : ""} style="width:18px;height:18px">Anche i pranzi</label></div>
+  <div class="panel" style="margin-bottom:14px"><h2>Dal ${fd(dal)} al ${fd(giornoPiu(dal, 6))}</h2>
+    ${cOk ? `<div class="row" style="gap:8px;margin-bottom:10px"><button class="btn" id="mnClaude"${MN.busy ? " disabled" : ""}>${MN.busy ? "Claude sta pensando…" : "✨ Fai proporre i pasti vuoti a Claude"}</button></div>` : ""}
+    ${MN.msg ? `<p class="small" style="margin:0 0 10px">${esc(MN.msg)}</p>` : ""}
+    <div class="list">${giorni.map(d => { const k = iso(d), oggi = daysTo(d) === 0, pass = d < today;
+      const riga = p => { const m = mnGet(k, p) || {}; return `<div style="margin-top:6px"><label class="f" for="mn-${k}-${p}">${p === "cena" ? "Cena" : "Pranzo"}</label><input type="text" id="mn-${k}-${p}" data-mnt="${k}|${p}" value="${esc(m.t || "")}" placeholder="${p === "cena" ? "Es. Frittata e zucchine" : "Es. Pasta al pomodoro"}"><input type="text" data-mni="${k}|${p}" value="${esc(m.ingr || "")}" placeholder="Ingredienti, separati da virgola" style="margin-top:4px;font-size:.9em" aria-label="Ingredienti ${p} ${fd(d)}"></div>`; };
+      return `<div class="item" style="display:block;${oggi ? "border-left:4px solid var(--accent);padding-left:10px;" : ""}${pass ? "opacity:.6" : ""}"><b style="text-transform:capitalize">${d.toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "short" })}${oggi ? " · oggi" : ""}</b><div class="${pranzi ? "grid g2" : ""}" style="gap:10px">${pranzi ? riga("pranzo") : ""}${riga("cena")}</div>${hfCenaBox(d, !pass)}</div>`; }).join("")}</div>
+    <p class="small muted" style="margin-top:8px">Quello che scrivi si salva da solo e lo vedono tutti in famiglia.</p></div>
+  <div class="panel" style="margin-bottom:14px"><h2>🛒 Cosa manca per il menu</h2>${manca.length ? `<p class="small muted">Ingredienti dei prossimi giorni che non trovo in dispensa né nella lista della spesa. Togli la spunta a quelli che avete già.</p><div class="list">${manca.map((x, i) => `<label class="item" style="cursor:pointer;align-items:center"><input type="checkbox" data-mnm="${i}" checked style="width:20px;height:20px;flex:none"><span class="grow">${esc(x)}</span></label>`).join("")}</div><button class="btn" id="mnLista" style="margin-top:10px">Aggiungi alla lista della spesa</button>` : `<p class="small muted">Non manca niente: gli ingredienti dei prossimi giorni sono in dispensa o già nella lista della spesa.</p>`}</div>
+  ${hf && hf.giorni && hf.giorni.length ? `<p class="small muted">Le cene di HealthFit si aggiornano da sole${hf.letto ? ` (ultima lettura ${new Date(hf.letto).toLocaleString("it-IT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })})` : ""}. Si vedono solo le cene, nient'altro di HealthFit.</p>` : `<p class="small muted">${HFC.busy ? "Leggo le cene di HealthFit…" : HFC.err || "Le cene proposte da HealthFit a Daniele compaiono qui quando l'app riesce a leggerle."}</p>`}`;
+};
+function bindMenu() {
+  document.querySelectorAll("[data-mnw]").forEach(b => b.onclick = () => { state.mnSett = +b.dataset.mnw; route(); });
+  const pr = $("#mnPr"); if (pr) pr.onchange = () => { state.mnPranzi = pr.checked; route(); };
+  document.querySelectorAll("[data-mnt]").forEach(el => el.onchange = () => { const [k, p] = el.dataset.mnt.split("|"); mnSet(k, p, "t", el.value.trim()); saveSoon(); });
+  document.querySelectorAll("[data-mni]").forEach(el => el.onchange = () => { const [k, p] = el.dataset.mni.split("|"); mnSet(k, p, "ingr", el.value.trim()); route(); });
+  document.querySelectorAll("[data-mnhf]").forEach(b => b.onclick = () => { const d = new Date(b.dataset.mnhf + "T00:00"), x = hfCenaDi(d); if (!x) return; mnSet(b.dataset.mnhf, "cena", "t", x.come || hfCibi(x)); mnSet(b.dataset.mnhf, "cena", "ingr", (x.cibi || []).map(f => f.n).filter(n => !BASE_CUCINA.test(n)).join(", ")); route(); });
+  const c = $("#mnClaude"); if (c) c.onclick = () => menuProponi(giornoPiu(today, (state.mnSett || 0) * 7), !!state.mnPranzi);
+  const l = $("#mnLista"); if (l) l.onclick = () => { const M = mnManca(); let n = 0; document.querySelectorAll("[data-mnm]").forEach(cb => { const x = M[+cb.dataset.mnm]; if (cb.checked && x && dspInLista(x)) n++; }); MN.msg = n ? `Aggiunti ${plur(n, "prodotto", "prodotti")} alla lista della spesa.` : ""; route(); };
+}
+
+/* Guida al piano d'investimento: confronta i pesi di oggi con quelli del piano e divide i soldi nuovi */
+const PIANO_CL = [["mondo", "Azioni di tutto il mondo", "🌍"], ["europa", "Azioni europee", "🇪🇺"], ["emergenti", "Azioni dei paesi emergenti", "🌏"], ["stato", "Titoli di Stato a tasso fisso", "🏛️"], ["infl", "Titoli contro l'inflazione (BTP€i)", "🛡️"], ["oro", "Oro", "🥇"], ["altro", "Altro (argento, bitcoin…)", "🎲"]];
+const PIANO_W = { mondo: 35, europa: 10, emergenti: 5, stato: 30, infl: 15, oro: 5, altro: 0 };
+const PIANO_T = { mondo: "Vanguard FTSE All-World Acc (IE00BK5BQT80)", europa: "Amundi Core Stoxx Europe 600 (LU0908500753)", emergenti: "iShares Core MSCI EM IMI Acc (IE00BKM4GZ66)", stato: "BTP o titoli di Stato europei", infl: "BTP€i 2039 (IT0005547812)", oro: "Invesco Physical Gold (IE00B579F325)", altro: "" };
+const pianoM = () => META.piano || (META.piano = {});
+const pianoW = k => { const w = pianoM().w; return w && w[k] != null ? +w[k] : PIANO_W[k]; };
+const pianoT = k => { const t = pianoM().t; return t && t[k] != null ? t[k] : PIANO_T[k]; };
+const pianoMin = () => pianoM().min != null ? +pianoM().min : 250;
+function pianoClasseAuto(i) {
+  const n = ((i.nome || "") + " " + (i.tipo || "")).toLowerCase();
+  if (/gold|\boro\b/.test(n)) return "oro";
+  if (/silver|argento|bitcoin|crypto|ethereum/.test(n)) return "altro";
+  if (/€i|btp ?italia|inflaz|inflation|linker/.test(n)) return "infl";
+  if (/emerg|\bem\b/.test(n)) return "emergenti";
+  if (/europe|stoxx|ftse mib|\bdax\b|\bcac\b|europa/.test(n)) return "europa";
+  if (isBond(i) || /titolo di stato|obblig|bond|\bbtp\b|treasury/.test(n)) return "stato";
+  return "mondo";
+}
+const pianoClasse = i => ((pianoM().cls || {})[i.id]) || pianoClasseAuto(i);
+function pianoOggi() { const S = {}; PIANO_CL.forEach(([k]) => { S[k] = 0; }); investCalc().forEach(i => { S[pianoClasse(i)] += i.valore != null ? i.valore : (+i.capitale || 0); }); return S; }
+function pianoDividi(X) {
+  const S = pianoOggi(), tot = Object.values(S).reduce((a, b) => a + b, 0), sw = PIANO_CL.reduce((a, [k]) => a + Math.max(0, pianoW(k)), 0) || 1, T = tot + X;
+  const def = {}; PIANO_CL.forEach(([k]) => { def[k] = Math.max(0, Math.max(0, pianoW(k)) / sw * T - S[k]); });
+  const D = Object.values(def).reduce((a, b) => a + b, 0), A = {};
+  PIANO_CL.forEach(([k]) => { A[k] = D >= X ? (D ? def[k] / D * X : 0) : def[k] + (X - D) * Math.max(0, pianoW(k)) / sw; });
+  const min = pianoMin();
+  for (let g = 0; g < 10; g++) { const pos = PIANO_CL.map(([k]) => k).filter(k => A[k] > 0.5); if (pos.length <= 1) break; const pk = pos.sort((a, b) => A[a] - A[b])[0]; if (A[pk] >= min) break; const v = A[pk]; A[pk] = 0; const rest = pos.filter(k => k !== pk), sr = rest.reduce((a, k) => a + A[k], 0) || 1; rest.forEach(k => { A[k] += v * A[k] / sr; }); }
+  const R = {}; let somma = 0; PIANO_CL.forEach(([k]) => { R[k] = Math.round(A[k] / 10) * 10; somma += R[k]; });
+  const big = PIANO_CL.map(([k]) => k).sort((a, b) => R[b] - R[a])[0]; if (big) R[big] += Math.round(X) - somma;
+  return { S, tot, T, R, sw };
+}
+V.piano = () => {
+  const X = state.pianoX != null ? state.pianoX : (pianoM().ultimo || 1000), P = pianoDividi(X), sumW = PIANO_CL.reduce((a, [k]) => a + pianoW(k), 0);
+  const pc = (v, t) => t > 0 ? (v / t * 100).toFixed(1).replace(".", ",") + "%" : "–";
+  const comprare = PIANO_CL.filter(([k]) => P.R[k] > 0);
+  return head("Piano d'investimento", "Confronta come sono divisi oggi i vostri investimenti con le percentuali del piano, e ti dice quanto mettere su ogni titolo quando avete soldi da investire.") + `
+  <div class="panel" style="margin-bottom:14px"><h2>Quanto investite adesso?</h2><div class="row" style="gap:8px;align-items:center;flex-wrap:nowrap"><input type="number" id="piX" min="0" step="50" inputmode="decimal" value="${X}" style="max-width:160px" aria-label="Euro da investire"><span>€</span><button class="btn" id="piGo">Dividi</button></div>
+    ${X > 0 ? `<h3 style="margin-top:14px">Con ${eur.format(X)} comprate:</h3><div class="list">${comprare.map(([k, l, ic]) => `<div class="item" style="align-items:center"><span class="grow"><b>${ic} ${eur.format(P.R[k])}</b> in ${esc(l[0].toLowerCase() + l.slice(1))}${pianoT(k) ? `<br><span class="small muted">${esc(pianoT(k))}</span>` : ""}</span></div>`).join("") || `<p class="small muted">Niente da comprare con questi pesi.</p>`}</div>
+    <p class="small muted" style="margin-top:8px">L'app mette i soldi dove siete più indietro rispetto al piano. Sotto ${eur.format(pianoMin())} per titolo non conviene, per le commissioni: quella parte va sugli altri. Dopo l'acquisto ricordati di aggiungere i titoli in <a href="#/investimenti">Investimenti</a>.</p>` : ""}</div>
+  <div class="panel" style="margin-bottom:14px"><h2>Oggi e obiettivo</h2><p class="small muted">Su ${eur.format(P.tot)} investiti in tutto, valore di oggi. I fondi pensione non sono contati.</p>
+    <div class="tablewrap"><table><tr><th>Tipo</th><th class="num">Oggi</th><th class="num">Obiettivo</th><th class="num">Dopo l'acquisto</th><th>Titolo consigliato</th></tr>
+    ${PIANO_CL.map(([k, l, ic]) => { const o = P.S[k] / (P.tot || 1) * 100, w = pianoW(k) / (sumW || 1) * 100; return `<tr><td>${ic} ${esc(l)}<br><span class="small muted">${eur.format(P.S[k])}</span></td><td class="num">${pc(P.S[k], P.tot)}<div class="bar" style="margin-top:4px;min-width:60px"><i style="width:${Math.min(100, o)}%;${o > w + 5 ? "background:var(--warn,#c88a12)" : ""}"></i></div></td><td class="num"><input type="number" min="0" max="100" step="1" data-piw="${k}" value="${pianoW(k)}" style="width:64px;text-align:right" aria-label="Obiettivo in percentuale: ${esc(l)}"> %</td><td class="num">${pc(P.S[k] + (P.R[k] || 0), P.T)}</td><td><input type="text" data-pit="${k}" value="${esc(pianoT(k))}" placeholder="Nome e ISIN" style="min-width:200px" aria-label="Titolo consigliato: ${esc(l)}"></td></tr>`; }).join("")}
+    <tr><td><b>Totale</b></td><td class="num">100%</td><td class="num"><b style="color:${sumW === 100 ? "inherit" : "var(--bad)"}">${sumW}%</b></td><td></td><td></td></tr></table></div>
+    ${sumW !== 100 ? `<p class="small" style="color:var(--bad)">Gli obiettivi sommano ${sumW}% invece di 100%: l'app li riproporziona, ma è meglio sistemarli.</p>` : ""}
+    <div class="row" style="gap:8px;margin-top:10px;align-items:center"><label class="small" for="piMin">Importo minimo per titolo</label><input type="number" id="piMin" min="0" step="50" value="${pianoMin()}" style="width:100px"> €<button class="btn ghost sm" id="piReset">Torna ai pesi del piano</button></div>
+    <p class="small muted" style="margin-top:8px">Le percentuali di partenza sono quelle del piano del 25/12/2026 (40% azioni del mondo con gli emergenti, 10% Europa, 30% titoli di Stato, 15% BTP€i, 5% oro). Puoi cambiarle quando vuoi.</p></div>
+  <details class="panel"><summary>Come ho diviso i vostri titoli (puoi correggerli)</summary><div class="body"><div class="list small">${investCalc().map(i => `<div class="item" style="align-items:center"><span class="grow">${esc(i.nome)}<span class="muted" style="display:block">${esc(contoNome(i.conto || contiList()[0].id))} · ${eur.format(i.valore != null ? i.valore : +i.capitale || 0)}</span></span><select class="f" data-picl="${esc(i.id)}" style="max-width:220px">${PIANO_CL.map(([k, l]) => `<option value="${k}" ${pianoClasse(i) === k ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></div>`).join("")}</div></div></details>
+  <p class="note">È un aiuto per seguire il vostro piano, non un consiglio d'investimento personalizzato. Prima di comprare controllate prezzo e costi sulla piattaforma della banca.</p>`;
+};
+function bindPiano() {
+  const x = $("#piX"), go = () => { const v = parseFloat(String(x.value).replace(",", ".")); state.pianoX = v > 0 ? v : 0; if (v > 0) pianoM().ultimo = v; route(); };
+  if (x) { $("#piGo").onclick = go; x.onkeydown = e => { if (e.key === "Enter") go(); }; }
+  document.querySelectorAll("[data-piw]").forEach(el => el.onchange = () => { const P = pianoM(); P.w = P.w || {}; const v = parseFloat(String(el.value).replace(",", ".")); P.w[el.dataset.piw] = v >= 0 ? v : 0; route(); });
+  document.querySelectorAll("[data-pit]").forEach(el => el.onchange = () => { const P = pianoM(); P.t = P.t || {}; P.t[el.dataset.pit] = el.value.trim(); saveSoon(); });
+  document.querySelectorAll("[data-picl]").forEach(el => el.onchange = () => { const P = pianoM(); P.cls = P.cls || {}; P.cls[el.dataset.picl] = el.value; route(); });
+  const mi = $("#piMin"); if (mi) mi.onchange = () => { const v = parseFloat(mi.value); pianoM().min = v >= 0 ? v : 0; route(); };
+  const r = $("#piReset"); if (r) r.onclick = () => { delete pianoM().w; route(); };
+}
+
+/* Tasse della partita IVA e mesi buoni */
+const pivaM = () => META.piva || (META.piva = {});
+const pivaReg = () => pivaM().regime || "ordinario";
+const pivaNum = (k, d) => pivaM()[k] != null && !isNaN(+pivaM()[k]) ? +pivaM()[k] : d;
+function pivaPerc() {
+  if (pivaReg() === "forfettario") { const c = pivaNum("coeff", 78) / 100, a = pivaNum("aliq", 15) / 100, p = pivaNum("contr", 14.5) / 100; return c * (p + a * (1 - p)) * 100; }
+  return pivaNum("perc", 40);
+}
+const incassiDelMese = k => INCASSI.filter(x => x.d instanceof Date && meseKey(x.d) === k).reduce((a, x) => a + (+x.imp || 0), 0);
+function pivaMese(k) { const inc = incassiDelMese(k), tasse = inc * pivaPerc() / 100, sp = spesoNelMese(k), sb = Math.max(sp, budgetMese() + (budgetConMutuo() ? 0 : mutuoNelMese(k))); return { inc, tasse, sp, sb, libero: inc - tasse - sb }; }
+function pivaRiservaOk() { const ob = pivaNum("riservaMesi", 6) * budgetMese(), r = pivaNum("riserva", null); return { ob, r, ok: r == null || r >= ob }; }
+const INC_FIELDS = () => [{ k: "d", l: "Data dell'incasso", t: "date", req: 1, v: today }, { k: "imp", l: "Importo incassato €", t: "number", req: 1 }, { k: "cliente", l: "Cliente", ph: "Es. Rossi srl" }, { k: "nota", l: "Nota", ph: "Es. fattura 12/2026" }];
+onSave("incasso", "gli incassi", v => { INCASSI.push(Object.assign({ id: uid() }, v)); });
+onSave("tassapag", "le tasse pagate", v => { TASSE_PAG.push(Object.assign({ id: uid() }, v)); });
+function prossimeScadTasse() { const y = today.getFullYear(), L = [[new Date(y, 5, 30), "saldo dell'anno prima e primo acconto"], [new Date(y, 10, 30), "secondo acconto"], [new Date(y + 1, 5, 30), "saldo e primo acconto"], [new Date(y + 1, 10, 30), "secondo acconto"]]; return L.filter(([d]) => d >= today).slice(0, 2); }
+V.tasse = () => {
+  const y = today.getFullYear(), k0 = meseKey(today), perc = pivaPerc(), reg = pivaReg();
+  const primo = INCASSI.filter(x => x.d instanceof Date && x.d.getFullYear() === y).reduce((m, x) => Math.min(m, meseKey(x.d)), k0), mesi = Array.from({ length: 12 }, (_, i) => y * 12 + i).filter(k => k <= k0 && k >= primo).reverse();
+  const incAnno = INCASSI.filter(x => x.d instanceof Date && x.d.getFullYear() === y).reduce((a, x) => a + (+x.imp || 0), 0), accAnno = incAnno * perc / 100;
+  const pagAnno = TASSE_PAG.filter(x => x.d instanceof Date && x.d.getFullYear() === y).reduce((a, x) => a + (+x.imp || 0), 0);
+  const M = pivaMese(k0), R = pivaRiservaOk(), scT = prossimeScadTasse();
+  const puoi = Math.max(0, M.libero);
+  return head("Tasse e mesi buoni", "Con la partita IVA le entrate cambiano ogni mese. Scrivi quello che incassi: l'app ti dice quanto mettere da parte per tasse e contributi e quanto potete investire senza rischi.") + `
+  <div class="grid g3" style="margin-bottom:14px">
+    <div class="panel"><p class="small muted">Incassato questo mese</p><div class="big">${eur.format(M.inc)}</div><p class="small muted">Nel ${y}: ${eur.format(incAnno)}</p></div>
+    <div class="panel"><p class="small muted">Da mettere da parte per le tasse</p><div class="big">${eur.format(M.tasse)}</div><p class="small muted">Il ${perc.toFixed(1).replace(".", ",")}% di quanto incassi. Nel ${y}: ${eur.format(accAnno)}${pagAnno ? `, già pagati ${eur.format(pagAnno)}` : ""}</p></div>
+    <div class="panel"><p class="small muted">Potete investire questo mese</p><div class="big" style="color:${puoi > 0 && R.ok ? "var(--ok,#2e7d4f)" : "inherit"}">${R.ok ? eur.format(puoi) : eur.format(0)}</div><p class="small muted">${!R.ok ? `Prima completate la riserva per le emergenze: mancano ${eur.format(R.ob - R.r)}.` : M.inc ? `Incassi meno tasse meno ${M.sp > budgetMese() ? "spese vere del mese" : "budget del mese"} (${eur.format(M.sb)}).` : "Scrivi gli incassi del mese qui sotto."}</p>${puoi > 0 && R.ok ? `<button class="btn sm" id="txInv" style="margin-top:6px">Dividi ${eur.format(puoi)} con il piano</button>` : ""}</div></div>
+  <div class="grid g2"><div>${formHtml("incasso", "Aggiungi un incasso", INC_FIELDS(), "Aggiungi")}</div>
+  <div class="panel"><h2>Mese per mese, ${y}</h2><div class="tablewrap"><table><tr><th>Mese</th><th class="num">Incassi</th><th class="num">Tasse</th><th class="num">Spese</th><th class="num">Resta</th></tr>${mesi.map(k => { const m = pivaMese(k); return `<tr><td style="text-transform:capitalize">${new Date(Math.floor(k / 12), k % 12, 1).toLocaleDateString("it-IT", { month: "long" })}${m.libero > 0 ? ` <span class="pill ok">buono</span>` : ""}</td><td class="num">${eur.format(m.inc)}</td><td class="num">${eur.format(m.tasse)}</td><td class="num">${eur.format(m.sb)}${m.sp > budgetMese() ? "" : "<br><span class=\"small muted\">budget</span>"}</td><td class="num"><b style="color:${m.libero < 0 ? "var(--bad)" : "inherit"}">${eur.format(m.libero)}</b></td></tr>`; }).join("")}</table></div>
+    <p class="small muted">Per stare tranquilli l'app toglie sempre almeno il budget di ${eur.format(budgetMese())}; se in <a href="#/spese">Bollette e spese</a> avete speso di più, toglie le spese vere. Un mese è «buono» quando resta qualcosa.</p></div></div>
+  ${INCASSI.length ? `<details class="panel" style="margin-top:14px"><summary>Tutti gli incassi (${INCASSI.length})</summary><div class="body"><div class="list small">${INCASSI.slice().sort((a, b) => b.d - a.d).map(x => `<div class="item" style="align-items:center"><span class="grow">${fd(x.d)}${x.cliente ? " · " + esc(x.cliente) : ""}${x.nota ? ` <span class="muted">${esc(x.nota)}</span>` : ""}</span><b>${eur2.format(+x.imp || 0)}</b>${rmBtn("inc:" + x.id, "✕")}</div>`).join("")}</div></div></details>` : ""}
+  <div class="grid g2" style="margin-top:14px"><div class="panel"><h2>Come calcolo le tasse</h2>
+    <label class="f" for="txReg">Regime</label><select class="f" id="txReg"><option value="ordinario" ${reg === "ordinario" ? "selected" : ""}>Ordinario</option><option value="forfettario" ${reg === "forfettario" ? "selected" : ""}>Forfettario</option></select>
+    ${reg === "forfettario" ? `<div class="fgrid" style="margin-top:8px"><div><label class="f" for="txCoeff">Coefficiente di redditività %</label><input type="number" id="txCoeff" data-txn="coeff" value="${pivaNum("coeff", 78)}" step="any"></div><div><label class="f" for="txAliq">Imposta sostitutiva %</label><input type="number" id="txAliq" data-txn="aliq" value="${pivaNum("aliq", 15)}" step="any"></div><div><label class="f" for="txContr">Contributi previdenziali %</label><input type="number" id="txContr" data-txn="contr" value="${pivaNum("contr", 14.5)}" step="any"></div></div>
+      <p class="small muted">Per gli architetti il coefficiente è 78%, l'imposta 15% (5% nei primi 5 anni) e il contributo soggettivo Inarcassa 14,5%. Il regime vale fino a 85.000 € di incassi l'anno.${incAnno > 85000 ? ` <b style="color:var(--bad)">Nel ${y} avete già superato 85.000 €: parlatene con il commercialista.</b>` : ""}</p>`
+    : `<label class="f" for="txPerc" style="margin-top:8px">Percentuale da mettere da parte</label><input type="number" id="txPerc" data-txn="perc" value="${pivaNum("perc", 40)}" step="any" style="max-width:120px"> %<p class="small muted">Nel regime ordinario IRPEF e contributi insieme sono spesso tra il 35 e il 45% di quanto incassi: chiedi al commercialista la percentuale giusta per te.</p>`}
+    <p class="small">Oggi metto da parte il <b>${perc.toFixed(1).replace(".", ",")}%</b> di ogni incasso.</p></div>
+  <div class="panel"><h2>Riserva e pagamenti</h2>
+    <div class="fgrid"><div><label class="f" for="txRis">Riserva per le emergenze oggi €</label><input type="number" id="txRis" data-txn="riserva" value="${pivaNum("riserva", "")}" step="100" placeholder="Es. 60000"></div><div><label class="f" for="txRisM">Mesi di budget da tenere</label><input type="number" id="txRisM" data-txn="riservaMesi" value="${pivaNum("riservaMesi", 6)}" step="1"></div></div>
+    <p class="small muted">Obiettivo: ${eur.format(R.ob)}. ${R.r == null ? "Se non scrivi la riserva, l'app suppone che ci sia già." : R.ok ? "La riserva è completa." : `Mancano ${eur.format(R.ob - R.r)}.`}</p>
+    <p class="small" style="margin-top:10px"><b>Prossime scadenze delle tasse:</b> ${scT.map(([d, t]) => `${fd(d)} (${t})`).join("; ")}. Da tenere da parte per il ${y}: <b>${eur.format(Math.max(0, accAnno - pagAnno))}</b>.</p>
+    <details style="margin-top:8px"><summary>Segna una tassa pagata</summary><div class="body">${formHtml("tassapag", "", [{ k: "d", l: "Data", t: "date", req: 1, v: today }, { k: "imp", l: "Importo €", t: "number", req: 1 }, { k: "cosa", l: "Cosa", ph: "Es. F24 saldo IRPEF" }], "Aggiungi")}
+      ${TASSE_PAG.length ? `<div class="list small" style="margin-top:8px">${TASSE_PAG.slice().sort((a, b) => b.d - a.d).map(x => `<div class="item" style="align-items:center"><span class="grow">${fd(x.d)}${x.cosa ? " · " + esc(x.cosa) : ""}</span><b>${eur2.format(+x.imp || 0)}</b>${rmBtn("tpag:" + x.id, "✕")}</div>`).join("")}</div>` : ""}</div></details></div></div>
+  <p class="note">Sono stime per organizzarvi, non un calcolo fiscale: le cifre esatte le dà il commercialista.</p>`;
+};
+function bindTasse() {
+  const r = $("#txReg"); if (r) r.onchange = () => { pivaM().regime = r.value; route(); };
+  document.querySelectorAll("[data-txn]").forEach(el => el.onchange = () => { const v = parseFloat(String(el.value).replace(",", ".")); if (isNaN(v)) delete pivaM()[el.dataset.txn]; else pivaM()[el.dataset.txn] = v; route(); });
+  const i = $("#txInv"); if (i) i.onclick = () => { state.pianoX = Math.floor(Math.max(0, pivaMese(meseKey(today)).libero) / 50) * 50; location.hash = "#/piano"; };
+}
+
+/* Riepilogo della domenica: una pagina sola con la settimana che arriva */
+V.riepilogo = () => {
+  hfCeneAggiorna();
+  const S = scadAll(), fra = 14, prossime = S.filter(x => daysTo(x.d) >= -7 && daysTo(x.d) <= fra);
+  const pag = prossime.filter(x => x.cat === "Pagamenti"), alt = prossime.filter(x => x.cat !== "Pagamenti");
+  const L = LISTE.find(l => l.id === "super") || LISTE[0], daComprare = L ? L.items.filter(i => !i.ok) : [];
+  const urg = dspVivi().filter(u => u.scad instanceof Date && daysTo(u.scad) <= 7).sort((a, b) => a.scad - b.scad), urgN = [...new Map(urg.map(u => [prNorm(u.nome), u])).values()];
+  const k = meseKey(today), sp = spesoNelMese(k), B = budgetMese();
+  const st = STORICO.filter(p => p.t && p.t.tutti).slice().sort((a, b) => new Date(a.d) - new Date(b.d)), ult = st[st.length - 1], sett = st.filter(p => daysTo(new Date(p.d)) <= -7).pop();
+  const val = investCalc().reduce((a, i) => a + (i.valore != null ? i.valore : +i.capitale || 0), 0), dv = ult && sett ? ult.t.tutti[0] - sett.t.tutti[0] : null;
+  const giorni = Array.from({ length: 7 }, (_, i) => giornoPiu(today, i)), sal = prSaliti(30), Mt = INCASSI.length ? pivaMese(k) : null;
+  const box = (t, h, href, body) => `<div class="panel"><div class="row between"><h2>${t}</h2>${href ? `<a class="small" href="${href}">${h}</a>` : ""}</div>${body}</div>`;
+  const vuoto = t => `<p class="small muted">${t}</p>`;
+  return head("Riepilogo della settimana", `${today.toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" })}: scadenze, pagamenti, spesa, menu e soldi dei prossimi giorni, tutto in una pagina.`) + `<div class="grid g2">
+    ${can("scadenze") ? box("⏰ Scadenze e manutenzioni", "Tutte", "#/scadenze", alt.length ? `<div class="list">${alt.slice(0, 10).map(scadRow).join("")}</div>` : vuoto(`Niente nei prossimi ${fra} giorni.`)) : ""}
+    ${can("spese") ? box("💶 Pagamenti", "Bollette e spese", "#/spese", pag.length ? `<div class="list">${pag.slice(0, 10).map(scadRow).join("")}</div>` : vuoto(`Nessun pagamento nei prossimi ${fra} giorni.`)) : ""}
+    ${can("spesa") ? box("🛒 Spesa da fare", "Apri la lista", "#/spesa", daComprare.length ? `<p class="small"><b>${plur(daComprare.length, "prodotto", "prodotti")}:</b> ${esc(daComprare.slice(0, 15).map(i => i.t).join(", "))}${daComprare.length > 15 ? "…" : ""}</p>` : vuoto("La lista è vuota.")) : ""}
+    ${can("dispensa") ? box("🥫 Dispensa: da usare presto", "Dispensa", "#/dispensa", urgN.length ? `<div class="row" style="gap:6px">${urgN.slice(0, 12).map(u => `<span class="pill ${daysTo(u.scad) <= 2 ? "bad" : "warn"}">${esc(u.nome)} · ${daysTo(u.scad) < 1 ? "oggi" : fd(u.scad)}</span>`).join("")}</div>` : vuoto("Niente che scade nei prossimi 7 giorni.")) : ""}
+    ${can("menu") ? box("🍽️ Menu dei prossimi giorni", "Apri il menu", "#/menu", `<div class="list small">${giorni.map(d => { const p = mnGet(iso(d), "pranzo"), c = mnGet(iso(d), "cena"), hf = hfCenaDi(d); return `<div class="item" style="display:block"><b style="text-transform:capitalize">${d.toLocaleDateString("it-IT", { weekday: "short", day: "numeric" })}</b> ${p && p.t ? `Pranzo: ${esc(p.t)}. ` : ""}${c && c.t ? `Cena: ${esc(c.t)}.` : `<span class="muted">Cena da decidere.</span>`}${hf ? `<br><span class="muted">HealthFit per Daniele: ${esc(hf.come || hfCibi(hf))}</span>` : ""}</div>`; }).join("")}</div>`) : ""}
+    ${can("spese") ? box("📊 Spese del mese", "Dettagli", "#/spese", `<div class="big">${eur.format(sp)} <span style="font-size:1rem;font-weight:600">su ${eur.format(B)}</span></div><div class="bar" style="margin:8px 0"><i style="width:${Math.min(100, sp / B * 100)}%;${sp > B ? "background:var(--bad)" : ""}"></i></div><p class="small muted">${sp > B ? `Sopra il budget di ${eur.format(sp - B)}.` : `Restano ${eur.format(B - sp)} per ${new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate() - today.getDate()} giorni.`}</p>${sal.length ? `<p class="small"><b>Prezzi saliti:</b> ${sal.slice(0, 5).map(g => `${esc(g.nome)} +${Math.round(g.var)}%`).join(", ")}. <a href="#/prezzi">Prezzi</a></p>` : ""}`) : ""}
+    ${can("investimenti") ? box("📈 Investimenti", "Apri", "#/investimenti", `<div class="big">${eur.format(val)}</div><p class="small">${dv != null ? `In una settimana: <b style="color:${dv >= 0 ? "var(--ok,#2e7d4f)" : "var(--bad)"}">${dv >= 0 ? "+" : "−"}${eur.format(Math.abs(dv))}</b>.` : "L'andamento della settimana compare dopo qualche giorno di valori aggiornati."} Rendita netta ${eur.format(entrateMese())} al mese, il ${pct(entrateMese(), speseParMese(true))}% del budget.</p>${Mt ? `<p class="small">Questo mese avete incassato ${eur.format(Mt.inc)}: da parte per le tasse ${eur.format(Mt.tasse)}${Mt.libero > 0 ? `, da investire ${eur.format(Mt.libero)} (<a href="#/piano">come dividerli</a>)` : ""}.</p>` : ""}`) : ""}
+  </div>`;
+};
+
+Object.assign(RM, {
+  prz: id => dropId(PREZZI, id), inc: id => dropId(INCASSI, id), tpag: id => dropId(TASSE_PAG, id)
+});
+
 /* Velocità di apertura: ogni apertura salva quanto tempo è servito per vedere i dati (ultime 10, in questo dispositivo) */
 function fmTempoAperto() {
   if (fmTempoAperto.ok) return; fmTempoAperto.ok = true;
@@ -4462,7 +4848,7 @@ const LOCAL_KEY = "familymanager-dati", LOCAL_IO = "familymanager-io";
 const ISO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
 const ser = v => JSON.stringify(v, (k, x) => k === "timer" ? undefined : x);
 const des = str => JSON.parse(str, (k, x) => typeof x === "string" && ISO_RE.test(x) ? new Date(x) : x);
-const STORE_ARR = { rooms: ROOMS, impianti: IMPIANTI, pins: PINS, bonus: BONUS, polizze: POLIZZE, coperture: COPERTURE, previdenza: PREVIDENZA, garanzie: GARANZIE, spese: SPESE, invest: INVEST, storico: STORICO, fisse: FISSE, devices: DEVICES, album: ALBUM, membri: MEMBRI, attivita: ATTIVITA, viaggi: VIAGGI, docv: DOCV, eventi: EVENTI, liste: LISTE, salute: SALUTE, armadietto: ARMADIETTO, dispensa: DISPENSA, prodotti: PRODOTTI, dspregole: DSP_REG, dspstorico: DSP_STORICO, codici: CODICI, veicoli: VEICOLI, scadCustom: SCAD_CUSTOM, accensioni: ACCENSIONI, manut: MANUT, contatti: CONTATTI, abbonamenti: ABBONAMENTI, contatori: CONTATORI, checklist: CHECKLIST };
+const STORE_ARR = { rooms: ROOMS, impianti: IMPIANTI, pins: PINS, bonus: BONUS, polizze: POLIZZE, coperture: COPERTURE, previdenza: PREVIDENZA, garanzie: GARANZIE, spese: SPESE, invest: INVEST, storico: STORICO, fisse: FISSE, devices: DEVICES, album: ALBUM, membri: MEMBRI, attivita: ATTIVITA, viaggi: VIAGGI, docv: DOCV, eventi: EVENTI, liste: LISTE, salute: SALUTE, armadietto: ARMADIETTO, dispensa: DISPENSA, prodotti: PRODOTTI, dspregole: DSP_REG, dspstorico: DSP_STORICO, codici: CODICI, veicoli: VEICOLI, scadCustom: SCAD_CUSTOM, accensioni: ACCENSIONI, manut: MANUT, contatti: CONTATTI, abbonamenti: ABBONAMENTI, contatori: CONTATORI, checklist: CHECKLIST, prezzi: PREZZI, menu: MENU, incassi: INCASSI, tassepag: TASSE_PAG };
 const STORE_OBJ = { meta: META, mutuo: MUTUO, itin: ITIN, valigia: VALIGIA, drive: state.drive, plan: PLAN };
 const STORE_KEYS = () => Object.keys(STORE_ARR).concat(Object.keys(STORE_OBJ), ["doctree"], Object.keys(SCONTRINI).map(x => "sc_" + x));
 const storeGet = k => k.startsWith("sc_") ? { img: SCONTRINI[k.slice(3)] } : k === "doctree" ? docTree() : (STORE_ARR[k] || STORE_OBJ[k]);
@@ -5036,7 +5422,7 @@ function bindInizia() {
 onSave("inizia", "", v => { resetAll(v); location.hash = "#/"; saveNow(); return false; });
 
 /* ---------- router ---------- */
-const BIND = { contatti: bindContatti, abbonamenti: bindAbbonamenti, contatori: bindContatori, checklist: bindChecklist, stanze: bindStanze, stanza: bindStanza, mappa: bindMappa, polizze: bindPolizze, garanzie: bindGaranzie, spese: bindSpese, mutuo: bindMutuo, investimenti: bindInvestimenti, pareggio: bindPareggio, domotica: bindAssistente, assistente: bindAssistente, guida: bindGuida, foto: bindFoto, membri: bindMembri, drive: bindDrive, viaggi: bindViaggi, cerca: bindCerca, documenti: bindDocumenti, scadenze: bindScadenze, accensioni: bindAccensioni, manutenzioni: bindManutenzioni, home: bindHome, area: bindHome, dati: bindTransfer, personalizza: bindImpostazioni, impostazioni: bindImpostazioni, calendario: bindCalendario, inizia: bindInizia, spesa: bindSpesa, dispensa: bindDispensa, salute: bindSalute, veicoli: bindVeicoli };
+const BIND = { prezzi: bindPrezzi, menu: bindMenu, piano: bindPiano, tasse: bindTasse, contatti: bindContatti, abbonamenti: bindAbbonamenti, contatori: bindContatori, checklist: bindChecklist, stanze: bindStanze, stanza: bindStanza, mappa: bindMappa, polizze: bindPolizze, garanzie: bindGaranzie, spese: bindSpese, mutuo: bindMutuo, investimenti: bindInvestimenti, pareggio: bindPareggio, domotica: bindAssistente, assistente: bindAssistente, guida: bindGuida, foto: bindFoto, membri: bindMembri, drive: bindDrive, viaggi: bindViaggi, cerca: bindCerca, documenti: bindDocumenti, scadenze: bindScadenze, accensioni: bindAccensioni, manutenzioni: bindManutenzioni, home: bindHome, area: bindHome, dati: bindTransfer, personalizza: bindImpostazioni, impostazioni: bindImpostazioni, calendario: bindCalendario, inizia: bindInizia, spesa: bindSpesa, dispensa: bindDispensa, salute: bindSalute, veicoli: bindVeicoli };
 let lastRoute = "";
 /* il pulsante appena toccato (−, +, data…) resta sotto il dito anche quando la pagina si ridisegna */
 let ULTIMO_TOCCO = null;
@@ -5086,7 +5472,7 @@ refreshDerived();
 route();
 initPersistence();
 </script>
-<script>(function(){const B="ca3221b22b0b";let t=0;async function c(){if(document.hidden||Date.now()-t<10000)return;t=Date.now();try{const r=await fetch("versione.txt?"+Date.now(),{cache:"no-store"});if(r.ok){const v=(await r.text()).trim();if(v&&v!==B){try{const n=await fetch("index.html?fresco="+Date.now(),{cache:"no-store"});if(n.ok&&window.caches){const k=await caches.open("fm-v3");await k.put(new URL("index.html",location.href).href,n);}}catch(e){}let s="";try{s=sessionStorage.getItem("fm-agg")||"";sessionStorage.setItem("fm-agg",v);}catch(e){}if(s!==v)location.reload();}}}catch(e){}}document.addEventListener("visibilitychange",c);addEventListener("focus",c);setTimeout(c,3000);})();</script>
+<script>(function(){const B="5822efa0b4cf";let t=0;async function c(){if(document.hidden||Date.now()-t<10000)return;t=Date.now();try{const r=await fetch("versione.txt?"+Date.now(),{cache:"no-store"});if(r.ok){const v=(await r.text()).trim();if(v&&v!==B){try{const n=await fetch("index.html?fresco="+Date.now(),{cache:"no-store"});if(n.ok&&window.caches){const k=await caches.open("fm-v3");await k.put(new URL("index.html",location.href).href,n);}}catch(e){}let s="";try{s=sessionStorage.getItem("fm-agg")||"";sessionStorage.setItem("fm-agg",v);}catch(e){}if(s!==v)location.reload();}}}catch(e){}}document.addEventListener("visibilitychange",c);addEventListener("focus",c);setTimeout(c,3000);})();</script>
 <script>if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));</script>
 </body>
 </html>
