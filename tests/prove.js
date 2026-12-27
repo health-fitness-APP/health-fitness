@@ -245,6 +245,13 @@ prova('Orologio: il giorno della gara riceve km e tempo obiettivo', async ({T})=
   ok(r2&&!r2.race,'una corsa normale riceve i dati della gara');
 });
 
+prova('Riquadro «Verso il tuo obiettivo»: gare e fisico in un posto solo, senza errori', async ({T,errori})=>{
+  await T(`(()=>{ race={goal:{date:shiftDate(todayISO(),100),km:21.0975,target:"1:40:13",name:"Mezza di prova"}}; for(let i=0;i<4;i++) hist.items.push({id:"q"+i,date:shiftDate(todayISO(),-(5+i*4)),name:"Corsa",minutes:50,distance:10,src:"watch"}); return 0; })()`);
+  const box=await T(`(()=>{ const b=document.createElement("div"); const line=(ic,t)=>{ const d=document.createElement("div"); d.textContent=ic+" "+t; b.appendChild(d); }; goalBoard(b,line); return b.innerText; })()`);
+  ok(/Mezza di prova tra 100 giorni/.test(box),'la gara non compare: '+box); ok(/obiettivo 1:40:13/.test(box),'obiettivo mancante');
+  await T('go("diario"); renderAll(); 0'); await new Promise(r=>setTimeout(r,600)); ok(!errori.length,'errori: '+errori.join(' | '));
+});
+
 /* ============ 4. VERSIONE (il telefono vede l'aggiornamento solo se salgono) ============ */
 function verOf(html){ const m=/id="verLine">HealthFit · versione (\d+)\.(\d+)/.exec(html); return m? +m[1]*1000+ +m[2] : null; }
 function cacheOf(sw){ const m=/const CACHE="hf-v(\d+)"/.exec(sw); return m? +m[1] : null; }

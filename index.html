@@ -2576,7 +2576,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.82 (montagna nel programma, km a ritmo gara, piano di gara, esercizi fermi, muscolo verso l'obiettivo, esami del sangue, tempo previsto all'arrivo sull'orologio)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.83 (gare e fisico in un colpo d'occhio nel riquadro «Verso il tuo obiettivo»)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -13037,6 +13037,18 @@ document.addEventListener("toggle",e=>{ const d=e.target; if(!d||d.tagName!=="DE
     if(!b){ b=el("button","fold-x","▲ Chiudi"); b.type="button"; b.onclick=ev=>{ ev.preventDefault(); d.open=false; const sm=d.querySelector("summary"); (sm||d).scrollIntoView({block:"nearest",behavior:"smooth"}); }; }
     b.hidden=false; d.appendChild(b); }); },true);
 /* consigli pratici che uniscono peso, calorie, proteine e allenamenti */
+/* v5.83: tutti i numeri per gare e fisico in un posto solo (riquadro «Verso il tuo obiettivo» del Diario) */
+function goalBoard(box,line){ const L=[];
+  try{ const g=race&&race.goal; if(g&&g.date>=todayISO()&&+g.km){ const V=vdotNow(), days=Math.round((new Date(g.date+"T12:00:00")-new Date(todayISO()+"T12:00:00"))/864e5), tg=tSec(g.target,g.km);
+      if(V){ const t=predictSec(V.v,+g.km); L.push(["🏁",`${g.name||raceLabel(+g.km)} tra ${days} giorni: oggi la chiuderesti in ${hms2(t)}`+(tg? ` · obiettivo ${hms2(tg)}: ${t<=tg? "ci sei" : "mancano "+hms2(t-tg)}` : "")+"."]); }
+      else L.push(["🏁",`${g.name||raceLabel(+g.km)} tra ${days} giorni: il tempo previsto arriva con le prime corse da 5 km o il test di soglia.`]); } }catch{}
+  try{ const G=goalPace(); if(G){ const from=rpBlockFrom(G.g), wk=rpWeek(mondayOf(todayISO())); L.push(["🎯",`Km a ritmo gara (${nfPace(G.p)}/km): ${fmt(wk)} questa settimana`+(todayISO()>=from? `, ${fmt(rpWeek(from))} dall'inizio del blocco (ne servono ${+G.g.km<30? "40-60" : "60-90"}).` : `; il blocco per la gara parte il ${dateLong(from)}.`)]); } }catch{}
+  try{ const r0=raceFreshness(); if(r0){ const t=Math.round(r0.tsb); L.push([t>=5&&t<=25?"✅":"⚠️",`Freschezza prevista il giorno della gara: ${t>=0?"+":""}${t} (giusta tra +5 e +25).`]); } }catch{}
+  try{ const M=muscleProgress(); if(M) L.push([M.gain>=0?"💪":"⚠️",`Muscolo: ${M.gain>0?"+":""}${fmt(M.gain)} kg dal ${new Date(M.from+"T12:00:00").toLocaleDateString("it-IT",{day:"numeric",month:"short"})}${M.perM!=null? `, ${M.perM>0?"+":""}${fmt(M.perM)} kg al mese` : ""} (obiettivo +4-5 kg).`]); }catch{}
+  try{ const S=gymStalls(); if(S.length) L.push(["⏸",`Palestra: ${S.length===1? "1 esercizio fermo" : S.length+" esercizi fermi"} da 4 sedute (${S.map(x=>x.name).slice(0,3).join(", ")}).`]); }catch{}
+  try{ const R=realTdee(), fx=tdeeFixOf(state.profile); if(R&&R.ok&&Math.abs(R.real-R.M)>=120&&Math.abs(Math.round((fx+R.diff)/10)*10-fx)>=60) L.push(["🔥",`Il tuo fabbisogno vero è circa ${Math.round(R.real).toLocaleString("it-IT")} kcal (stima ${Math.round(R.M).toLocaleString("it-IT")}): puoi aggiornarlo in Dieta → Fase della dieta.`]); }catch{}
+  try{ const t=tandaPred(), g=race&&race.goal; if(t&&!(g&&+g.km>=40&&g.date>=todayISO())&&(state.profile||{}).marGoal) L.push(["🛣️",`Maratona con i km di adesso: ${hms2(t.sec)} (media ${Math.round(t.K)} km a settimana).`]); }catch{}
+  if(!L.length) return; const h=el("div","pline"); h.style.marginTop="8px"; h.append(el("span","ic","🏁"), el("b",null,"Gare e fisico")); box.appendChild(h); L.forEach(([ic,t])=>line(ic,t)); }
 function progTips(wSt,kSt,pLow,tLow,pg,rg){ const T=[], gain=rg[0]>0, loss=rg[1]<0, kt=r(pg.avgT||0), runHeavy=!!(race&&race.plan);
   if(wSt>0&&kSt<=0){ T.push("Il peso sale anche se mangi meno dell'obiettivo: di solito non è grasso. Spesso è acqua e carboidrati nei muscoli (succede quando aumenti i km o mangi più carboidrati) oppure cibi non registrati: condimenti, olio, bevande, assaggi. Registra proprio tutto per una settimana.");
     T.push("Pesati sempre la mattina, appena sveglio, dopo il bagno e prima di bere, e guarda la media dei 7 giorni, non la singola pesata.");
@@ -13068,6 +13080,7 @@ function renderProgress(){ try{ renderPhaseCard(); }catch(e){} try{ renderMornCa
   else line("🏋️",`Allenamenti: ${pg.done} negli ultimi 7 giorni.`);
   try{ const T=progTips(wSt,kSt,pLow,tLow,pg,rg); if(T.length){ const h=el("div","pline"); h.style.marginTop="8px"; h.append(el("span","ic","👉"), el("b",null,"Cosa fare")); box.appendChild(h); T.forEach(t=>line("•",t)); } }catch(e){ console.warn("consigli",e); }
   if(pg.waist) line("📐",`Vita: ${pg.waist.perWeek>0?"+":""}${fmt(pg.waist.last-pg.waist.first)} cm in ${pg.waist.span} giorni.`);
+  try{ goalBoard(box,line); }catch(e){ console.warn("verso le gare",e); }
   const pill=$("pgPill");
   if(known<2){ pill.className="pill na"; pill.textContent="Servono più dati"; }
   else if(warn){ pill.className="pill warn"; pill.textContent="Da rivedere"; }
