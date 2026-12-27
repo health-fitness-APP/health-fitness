@@ -700,7 +700,7 @@ window.FM_AGG = (function () {
     if (!a) {
       a = document.createElement("a"); a.className = "dlink"; a.id = "fmAggMenu"; a.href = "#"; a.setAttribute("role", "button");
       a.innerHTML = '<span class="ic" aria-hidden="true">🔄</span><span>Aggiornamenti app<small></small></span>';
-      a.onclick = e => { e.preventDefault(); if (typeof closeDrawer === "function") closeDrawer(); controlla(true); };
+      a.onclick = e => { e.preventDefault(); if (typeof closeDrawer === "function") closeDrawer(); location.hash = "#/impostazioni"; controlla(false); };   // 27/12: porta alla riga della versione con «Cerca aggiornamenti»
       const dopo = d.querySelector('a.dlink[href="#/membri"]');
       if (dopo && dopo.nextSibling) d.insertBefore(a, dopo.nextSibling); else d.appendChild(a);
     }
@@ -3577,6 +3577,7 @@ V.impostazioni = () => {
   </div>`;
 };
 function bindImpostazioni() {
+  bindVersione();
   const jump = location.hash.split("/")[2]; if (jump) setTimeout(() => { const el = document.getElementById(jump); if (el) el.scrollIntoView({ block: "start" }); }, 0);
   const P = state.prefs, k = modeKey(state.impMode), done = () => { savePrefs(); route(); };
   document.querySelectorAll("[data-im]").forEach(b => b.onclick = () => { state.impMode = b.dataset.im; route(); });
@@ -4833,10 +4834,35 @@ function fmIstantanea() {
   } catch (e) {} }, 1500);
 }
 const fmVImp = V.impostazioni;
+/* Versione dell'app e pulsante «Cerca aggiornamenti» (27/12/2026, come in HealthFit) */
+const FM_VER = "57", FM_VER_DATA = "27/12/2026";
+function versionePanel() {
+  const tel = !!window.FM_APP;
+  return `<div class="panel" id="verPanel"><h2>Versione dell'app</h2>
+    <p><b>FamilyManager · versione ${FM_VER}</b> <span class="muted">del ${FM_VER_DATA}</span>${tel && window.FM_BUILD ? `<br><span class="small muted">Codice di questo telefono: ${esc(window.FM_BUILD)}</span>` : ""}</p>
+    ${tel ? `<button class="btn primary" id="verAgg" type="button">🔄 Cerca aggiornamenti</button> <span class="small" id="verEsito" aria-live="polite"></span>
+    <p class="small muted" style="margin-top:8px">L'app si aggiorna anche da sola quando la riapri. Con questo pulsante lo fai subito.</p>`
+    : `<p class="small muted">Sul computer l'app è sempre l'ultima versione: basta ricaricare la pagina.</p>`}
+  </div>`;
+}
+function bindVersione() {
+  const b = document.getElementById("verAgg"), o = document.getElementById("verEsito"); if (!b) return;
+  b.onclick = async () => {
+    b.disabled = true; o.textContent = "Controllo…";
+    try {
+      if (typeof window.fmAggiornaOra !== "function") { o.textContent = "Ricarico l'app…"; setTimeout(() => location.reload(), 300); return; }
+      const r = await window.fmAggiornaOra(false);
+      if (r.nuova) o.textContent = "C'è una versione nuova: la installo e riapro l'app…";
+      else if (r.attendi) { o.textContent = "La versione nuova è in arrivo sul sito: riprova tra qualche minuto."; b.disabled = false; }
+      else { o.textContent = "✓ Hai già l'ultima versione."; b.disabled = false; }
+      try { if (window.FM_AGG && window.FM_AGG.controlla) window.FM_AGG.controlla(false); } catch (e) {}
+    } catch (e) { o.textContent = "Non riesco a controllare: sei collegato a internet?"; b.disabled = false; }
+  };
+}
 V.impostazioni = () => {
   let L = []; try { L = JSON.parse(localStorage.getItem("fm-tempi") || "[]"); } catch (e) {}
   const s = ms => (ms / 1000).toLocaleString("it-IT", { maximumFractionDigits: 1 }) + " s";
-  return fmVImp() + `<div class="panel" style="margin-top:16px"><h2>Velocità di apertura</h2><p class="small">Quanto tempo è servito, su questo ${window.FM_APP ? "telefono" : "computer"}, per vedere i dati dopo aver aperto l'app.${L.some(x => x.ist != null) ? " La pagina iniziale compare subito dalla volta prima, poi si aggiorna." : ""}</p>
+  return versionePanel() + `<div style="height:16px"></div>` + fmVImp() + `<div class="panel" style="margin-top:16px"><h2>Velocità di apertura</h2><p class="small">Quanto tempo è servito, su questo ${window.FM_APP ? "telefono" : "computer"}, per vedere i dati dopo aver aperto l'app.${L.some(x => x.ist != null) ? " La pagina iniziale compare subito dalla volta prima, poi si aggiorna." : ""}</p>
     <div class="list small">${L.slice(0, 5).map(x => `<div class="item"><span class="grow">${new Date(x.at).toLocaleString("it-IT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span>${x.ist != null ? `<span class="muted">subito: ${s(x.ist)}</span>` : ""}<b>dati: ${s(x.ms)}</b></div>`).join("") || `<p class="muted">Ancora nessuna misura: chiudi e riapri l'app.</p>`}</div></div>`;
 };
 
@@ -5472,7 +5498,11 @@ refreshDerived();
 route();
 initPersistence();
 </script>
-<script>(function(){const B="5822efa0b4cf";let t=0;async function c(){if(document.hidden||Date.now()-t<10000)return;t=Date.now();try{const r=await fetch("versione.txt?"+Date.now(),{cache:"no-store"});if(r.ok){const v=(await r.text()).trim();if(v&&v!==B){try{const n=await fetch("index.html?fresco="+Date.now(),{cache:"no-store"});if(n.ok&&window.caches){const k=await caches.open("fm-v3");await k.put(new URL("index.html",location.href).href,n);}}catch(e){}let s="";try{s=sessionStorage.getItem("fm-agg")||"";sessionStorage.setItem("fm-agg",v);}catch(e){}if(s!==v)location.reload();}}}catch(e){}}document.addEventListener("visibilitychange",c);addEventListener("focus",c);setTimeout(c,3000);})();</script>
+<script>(function(){const B="9325fc27d9ad";window.FM_BUILD=B;
+async function prendi(){const n=await fetch("index.html?fresco="+Date.now(),{cache:"no-store"});if(!n.ok)throw new Error("pagina "+n.status);const t=await n.text();const m=t.match(/const B="([0-9a-f]+)"/);if(window.caches){const k=await caches.open("fm-v3");await k.put(new URL("index.html",location.href).href,new Response(t,{headers:{"Content-Type":"text/html; charset=utf-8"}}));}return m?m[1]:"";}
+async function ultima(){const r=await fetch("versione.txt?"+Date.now(),{cache:"no-store"});if(!r.ok)throw new Error("versione "+r.status);return (await r.text()).trim();}
+window.fmAggiornaOra=async function(forza){const v=await ultima();if(!forza&&(!v||v===B))return{nuova:false,v:B};const p=await prendi();if(p&&p!==v&&!forza)return{nuova:false,v:B,attendi:true};try{sessionStorage.setItem("fm-agg",v);}catch(e){}setTimeout(()=>location.reload(),300);return{nuova:true,v:v};};
+let t=0;async function c(){if(document.hidden||Date.now()-t<10000)return;t=Date.now();try{const v=await ultima();if(v&&v!==B){let s="";try{s=sessionStorage.getItem("fm-agg")||"";}catch(e){}if(s===v)return;const p=await prendi();if(p&&p!==v)return;try{sessionStorage.setItem("fm-agg",v);}catch(e){}location.reload();}}catch(e){}}document.addEventListener("visibilitychange",c);addEventListener("focus",c);setTimeout(c,3000);})();</script>
 <script>if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));</script>
 </body>
 </html>
