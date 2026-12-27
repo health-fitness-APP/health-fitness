@@ -136,6 +136,79 @@ prova('Corsa con km impossibili non entra nei km della settimana', async ({T})=>
   ok(await T('runKmOk({name:"Corsa",distance:10,minutes:50})')===10,'corsa normale scartata');
 });
 
+/* ============ 5. CALCOLI NUOVI DELLA 5.81 (non devono rompere niente) ============ */
+prova('Maratona realistica dai km delle ultime 8 settimane (Tanda)', async ({T})=>{
+  ok(await T('tandaPred()')===null,'con una sola corsa non deve stimare la maratona');
+  const t=await T(`(()=>{ for(let i=0;i<16;i++){ const d=shiftDate(todayISO(),-(3+i*3)); hist.items.push({id:"t"+i,date:d,name:"Corsa",minutes:55,distance:10,src:"watch"}); } return tandaPred(); })()`);
+  ok(t,'con 16 corse da 10 km non stima la maratona'); vicino(t.K,21.25,0.1,'km a settimana (16 corse + quella dei dati finti)'); const P=(16*55*60+3000)/170; vicino(t.pm,17.1+140*Math.exp(-0.0053*21.25)+0.55*P,1,'ritmo maratona (s/km)');
+  ok((await T('tandaHTML()')).includes('Maratona con l'),'il testo della maratona realistica non compare');
+  await T('go("corsa"); renderCorsa(); 0'); ok((await T('document.getElementById("csPred").innerText')).includes('Maratona con l'),'la stima non è nella pagina Statistiche corsa');
+});
+prova('Sudore vero: pesata prima e dopo, conti giusti e valori impossibili rifiutati', async ({T})=>{
+  const r=await T('sweatSave({id:"w1",date:todayISO(),T:20,sec:3600,pre:70,post:69,drank:300})'); ok(r.mlh===1300,'ml/ora '+r.mlh+' invece di 1300');
+  ok((await T('sweatSave({id:"w1",date:todayISO(),T:20,sec:3600,pre:70,post:60,drank:0})')).err,'10 kg persi accettati');
+  ok((await T('sweatSave({id:"w1",date:todayISO(),T:20,sec:300,pre:70,post:69.9,drank:0})')).err,'corsa di 5 minuti accettata');
+  vicino((await T('sweatRate(20)')).mlh,1300,10,'sudore a 20 °C'); ok((await T('sweatRate(30)')).mlh>1300,'col caldo deve salire');
+});
+prova('Carboidrati all\'ora: salgono verso la gara solo nei lunghi, il resto uguale', async ({T})=>{
+  ok(await T('gutRate(30,120,null)')===30,'senza gara la quota è cambiata');
+  await T('race={goal:{date:shiftDate(todayISO(),56),km:21.0975,name:"Mezza"}}; 0');
+  ok(await T('gutRate(30,100,{title:"Lungo"})')===50,'a 8 settimane dalla mezza il lungo deve avere 50 g/ora');
+  ok(await T('gutRate(30,60,{title:"Corsa facile"})')===30,'corsa di un\'ora cambiata');
+  ok(await T('gutRate(60,240,{title:"Lungo"})')>=60,'non deve mai scendere');
+  ok(!(await T('gelPlan({title:"Corsa facile",minutes:50}).need')),'una corsa di 50 minuti chiede gel');
+});
+prova('Battito che sale a parità di ritmo: calcolato solo nelle corse costanti', async ({T})=>{
+  const f=await T(`(()=>{ const P=[]; for(let t=0;t<=3600;t+=30) P.push({t,m:t*3,h:t<1800?140:150,a:null,s:3,la:null,lo:null}); return driftOf(P,0); })()`);
+  ok(f,'non calcola la deriva'); vicino(f.pct,6.7,0.3,'deriva (%)');
+  const g=await T(`(()=>{ const P=[]; let m=0; for(let t=0;t<=3600;t+=30){ m+= t<1800? 90 : 150; P.push({t,m,h:150,a:null,s:3,la:null,lo:null}); } return driftOf(P,0); })()`);
+  ok(g===null,'con il ritmo che cambia molto non deve calcolarla');
+});
+prova('Meteo e salite: rallentamento col caldo e ritmo equivalente in piano', async ({T})=>{
+  ok(await T('heatAdj(25,50,5)')===4,'25 °C: rallentamento '+await T('heatAdj(25,50,5)'));
+  ok(await T('heatAdj(12,90,5)')===0,'col fresco non deve rallentare');
+  const w=await T(`(()=>{ const d=todayISO(); wxFc={k:"x",t:Date.now(),time:[d+"T18:00"],T:[27],hum:[75],wind:[10]}; return wxLine(d,18); })()`); ok(/più piano/.test(w),'col caldo non dice di rallentare: '+w);
+  const g=await T(`(()=>{ const P=[]; for(let i=0;i<=100;i++) P.push({t:i*30,m:i*100,h:150,a:200+(i<=50?i*4:(100-i)*4),s:3,la:null,lo:null}); return gapOf(P); })()`);
+  ok(g&&g.up===200,'salita '+(g&&g.up)); ok(g.gap<g.pace,'il ritmo equivalente deve essere più veloce di quello vero');
+});
+prova('Serie per muscolo e record della palestra', async ({T})=>{
+  await T(`tlog.sessions.push({id:"g0",date:shiftDate(todayISO(),-20),exercises:[{name:"Panca piana",sets:[{kg:60,reps:8},{kg:60,reps:8}]}]},{id:"g1",date:shiftDate(todayISO(),-1),exercises:[{name:"Panca piana",sets:[{kg:60,reps:8},{kg:60,reps:8},{kg:60,reps:8}]},{name:"Stretching pettorali",sets:[{reps:1}]}]}); 0`);
+  const S=await T('muscleSets(7)'); ok(S.petto===3,'serie di petto '+S.petto+' invece di 3'); ok(S.tricipiti===1.5,'tricipiti '+S.tricipiti+' invece di 1,5');
+  const pr=await T('gymPRs({id:"g2",exercises:[{name:"Panca piana",sets:[{kg:65,reps:8}]}]})'); ok(pr.length===1,'record non visto');
+  ok((await T('gymPRs({id:"g3",exercises:[{name:"Panca piana",sets:[{kg:55,reps:8}]}]})')).length===0,'record falso');
+  await T('go("allenamento"); setW("programma"); renderProgram(); 0');
+  ok(await T('!document.getElementById("muscCard").hidden&&document.getElementById("gymPRCard").innerText.includes("Panca")'),'le schede muscoli e record non compaiono');
+});
+prova('Fabbisogno vero: conti giusti, calorie uguali finché non lo scegli', async ({T})=>{
+  const r=await T(`(()=>{ body.entries=body.entries.filter(x=>x.date<shiftDate(todayISO(),-28)); for(let i=0;i<8;i++) body.entries.push({id:"rw"+i,date:shiftDate(todayISO(),-(i*3+1)),source:"manuale",weight:76,fat:18,bmr:1700}); for(let i=1;i<=20;i++){ const d=shiftDate(todayISO(),-i); const g=dayGoalRaw(d); const old=dayDoc(d)||{}; localStorage.setItem("diario:day-"+d,JSON.stringify({...old,meals:{pranzo:[{id:"m"+i,name:"Pasto",grams:500,kcal:Math.round(g+300),p:120,c:300,f:80}]}})); }
+    return realTdee(); })()`);
+  ok(r&&r.ok,'non calcola il fabbisogno vero: '+JSON.stringify(r)); ok(await T('tdeeFixOf(state.profile)')===0,'correzione attiva senza averla scelta'); const k0=await T('targets(state.profile).kcal'); const tg=await T('targets(state.profile)'); vicino(r.diff,300+tg.kcal-tg.tdee,40,'differenza dal fabbisogno stimato (mangiato 300 sopra l\'obiettivo, peso fermo)');
+  vicino(await T('targets(state.profile).kcal'),k0,1,'le calorie sono cambiate senza scegliere');
+  await T('state.profile.tdeeFix={k:300,date:todayISO()}; 0'); vicino(await T('targets(state.profile).kcal')-k0,300*await T('Math.min(1,Math.max(0.9,goalOf(state.profile).mult))'),40,'correzione non applicata');
+  await T('state.profile.tdeeFix={k:2000,date:todayISO()}; 0'); ok(await T('targets(state.profile).kcal')-k0<=450,'correzione oltre il limite di 400 kcal');
+});
+prova('Proteine divise nei pasti e domande del mattino', async ({T})=>{
+  const r=await T('protSplit([{id:"colazione",name:"Colazione",foods:[{name:"Fette",p:6,kcal:200}]},{id:"pranzo",name:"Pranzo",foods:[{name:"Pollo",p:40,kcal:400}]}])');
+  ok(r.low.length===1&&r.low[0].name==="Colazione",'colazione con 6 g non segnalata');
+  ok((await T('protSplitHTML([{id:"pranzo",name:"Pranzo",foods:[{p:40}]}])'))==='','avviso con proteine giuste');
+  const q0=await T('recoveryNow().score'); await T('mornSet("sq",1); mornSet("legs",1); 0');
+  const f=await T('fatigueNow()'); ok(f.signs.some(s=>/malissimo/.test(s))&&f.signs.some(s=>/gambe/.test(s)),'le risposte del mattino non arrivano alla fatica');
+  ok(await T('recoveryNow().score')<q0,'il sonno pessimo non abbassa il recupero');
+  ok((await T('profileSummary()')).includes('STAMATTINA'),'il coach non vede le risposte del mattino');
+});
+prova('Mezza di Copenaghen: gara impostata una volta, coach informato, niente errori', async ({T})=>{
+  const g=await T(`(()=>{ cs={sports:["corsa"],sp:{corsa:{days:[2,4,0],longWd:0}}}; race={}; const p={...state.profile}; delete p.cphSeed1; cphSeed(p); return {goal:race.goal,p}; })()`);
+  ok(g.goal&&g.goal.date==="2027-04-11"&&Math.abs(g.goal.km-21.0975)<0.01,'gara non impostata'); ok(g.goal.target==="1:40:13",'obiettivo '+g.goal.target);
+  ok(g.p.marGoal==="2027-06"&&g.p.cphSeed1===1,'maratona non spostata a giugno');
+  const g2=await T('(()=>{ race.goal.name="X"; cphSeed({...state.profile,cphSeed1:1}); return race.goal.name; })()'); ok(g2==="X",'la gara viene reimpostata a ogni apertura');
+  await T('state.profile={...state.profile,marGoal:"2027-06",halfGoal:{date:"2027-04-11"}}; 0'); ok((await T('marText()')).includes('Copenaghen'),'il coach non sa della mezza');
+  ok(!(await T('marText()')).includes('MARATONA ad aprile'),'il coach crede ancora alla maratona di aprile');
+});
+prova('Riepilogo corsa con le schede nuove senza errori', async ({T,errori})=>{
+  await T('openRunSummary("w1")'); await new Promise(r=>setTimeout(r,800));
+  ok((await T('document.getElementById("rdBody").innerText')).length>50,'riepilogo vuoto'); ok(!errori.length,'errori: '+errori.join(' | '));
+});
+
 /* ============ 4. VERSIONE (il telefono vede l'aggiornamento solo se salgono) ============ */
 function verOf(html){ const m=/id="verLine">HealthFit · versione (\d+)\.(\d+)/.exec(html); return m? +m[1]*1000+ +m[2] : null; }
 function cacheOf(sw){ const m=/const CACHE="hf-v(\d+)"/.exec(sw); return m? +m[1] : null; }
