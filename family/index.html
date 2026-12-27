@@ -390,6 +390,17 @@ input.fz:focus-visible + *{outline:2px solid var(--accent)}
 @media (min-width:861px){.qa-bg{align-items:center}.qa{border-radius:20px}}
 .qa input[type=text],.qa input[type=number]{width:100%;box-sizing:border-box}
 details.banner.avvisi summary{cursor:pointer;display:flex;gap:8px;align-items:baseline}details.banner.avvisi.urg{background:var(--bad-soft)}
+
+/* v59: colore dell'area, numeri grandi, spiegazioni corte */
+.pagehead{border-left:5px solid var(--area,var(--accent));padding-left:12px}
+.topbar{box-shadow:inset 0 -3px 0 var(--area,transparent)}
+.tabbar a.on{color:var(--area,var(--accent))}
+@media (max-width:860px){.pagehead p{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.pagehead p.corta{cursor:pointer}.pagehead p.corta:not(.tutta)::after{content:""}.pagehead p.tutta{display:block;-webkit-line-clamp:unset}}
+.nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin:6px 0 18px}
+.num{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-left:5px solid var(--area,var(--accent));border-radius:16px;padding:14px 16px;color:var(--ink);text-decoration:none;box-shadow:0 1px 2px rgba(16,40,44,.04),0 4px 16px rgba(16,40,44,.05)}
+.num:hover{border-color:var(--area,var(--accent))}
+.num>div{min-width:0}.num p{margin:0}.num-l{font-size:.85rem;color:var(--muted)}.num-v{font-family:var(--head);font-size:1.9rem;font-weight:750;line-height:1.15;white-space:nowrap}.num-v span{font-size:.9rem;font-weight:600;color:var(--muted)}.num-s{font-size:.85rem;margin-top:2px}
+.anello{width:64px;height:64px;flex:none}.linea{width:120px;height:44px;flex:none}
 </style>
 <style>[hidden]{display:none!important}</style>
 <link rel="manifest" href="manifest.webmanifest">
@@ -726,10 +737,10 @@ window.FM_AGG = (function () {
   function voceMenu() {
     const d = document.getElementById("drawer"); if (!ok || !d || !d.firstElementChild) return;
     let a = document.getElementById("fmAggMenu");
-    const sub = `Versione 1.${st.mio || "?"}${st.stato ? " · " + st.stato : ""}`;
+    const sub = `Programma installato 1.${st.mio || "?"}${st.stato ? " · " + st.stato : ""}`;
     if (!a) {
       a = document.createElement("a"); a.className = "dlink"; a.id = "fmAggMenu"; a.href = "#"; a.setAttribute("role", "button");
-      a.innerHTML = '<span class="ic" aria-hidden="true">🔄</span><span>Aggiornamenti app<small></small></span>';
+      a.innerHTML = '<span class="ic" aria-hidden="true">🔄</span><span>Aggiornamento del programma<small></small></span>';
       a.onclick = e => { e.preventDefault(); if (typeof closeDrawer === "function") closeDrawer(); location.hash = "#/impostazioni"; controlla(false); };   // 27/12: porta alla riga della versione con «Cerca aggiornamenti»
       const dopo = d.querySelector('a.dlink[href="#/membri"]');
       if (dopo && dopo.nextSibling) d.insertBefore(a, dopo.nextSibling); else d.appendChild(a);
@@ -1649,8 +1660,9 @@ const ROUTES = [
   ["Impostazioni e aiuto", [["impostazioni", "Impostazioni"], ["dati", "Famiglia e indirizzi"], ["home", "Panoramica"], ["guida", "Guida e istruzioni"]]]
 ];
 function renderSide(sel, areaId) {
+  try { if (localStorage.getItem(FOLD_KEY) == null) foldSet(ROUTES.map(r => "side:" + r[0])); } catch (e) {}
   const closed = foldGet();
-  $("#side").innerHTML = ROUTES.map(([g, items]) => { const vis = items.filter(([id]) => can(id)); if (!vis.length) return ""; const open = vis.some(([id]) => id === sel) || !closed.includes("side:" + g), ar = AREE.find(x => x.g === g); return `<button class="grp" data-fold="side:${esc(g)}" aria-expanded="${open}"><span aria-hidden="true">${ar ? ar.ic : "⚙️"}</span>${g}<span class="chev" aria-hidden="true">▾</span></button><div class="items"${open ? "" : " hidden"}>${vis.map(([id, l]) => `<a href="#/${id}" class="${sel === id ? "on" : ""}"><span class="dot"></span>${l}</a>`).join("")}</div>`; }).join("");
+  $("#side").innerHTML = ROUTES.map(([g, items]) => { const vis = items.filter(([id]) => can(id)); if (!vis.length) return ""; const ar = AREE.find(x => x.g === g), open = vis.some(([id]) => id === sel) || (ar && ar.id === areaId) || !closed.includes("side:" + g); return `<button class="grp" data-fold="side:${esc(g)}" aria-expanded="${open}"><span aria-hidden="true">${ar ? ar.ic : "⚙️"}</span>${g}<span class="chev" aria-hidden="true">▾</span></button><div class="items"${open ? "" : " hidden"}>${vis.map(([id, l]) => `<a href="#/${id}" class="${sel === id ? "on" : ""}"><span class="dot"></span>${l}</a>`).join("")}</div>`; }).join("");
   bindFolds($("#side"));
   $("#tabbar").innerHTML = barFor(state.mode).map(a => `<a href="${areaHref(a.id)}" data-area="${a.id}" class="${areaId === a.id ? "on" : ""}"><span aria-hidden="true">${a.ic}</span>${a.label}</a>`).join("");
   makeSortable($("#tabbar"), ids => { setOrder(modeKey(state.mode), ids); route(); });
@@ -3570,9 +3582,9 @@ V.area = id => {
   let extra = "";
   if (a.id === "famiglia") extra = famHome() + scadHome();
   if (a.id === "casa") { const sw = ROOMS.filter(r => casaOk(r.casa)).flatMap(r => r.el.filter(e => /Pittura|Smalti/.test(e.cat)).map(e => ({ r, e }))); extra = `<div class="panel" style="grid-column:1/-1"><h2>Le pareti di casa</h2><div class="fan">${sw.map(({ r, e }) => `<button class="sw" onclick="location.hash='#/stanza/${r.id}'" aria-label="${esc(r.nome)}, ${esc(e.colore)}"><div class="c" style="background:${e.hex}"></div><div class="t"><b>${esc(r.nome)}</b>${esc(e.colore)}<br><span class="muted">${esc(e.marca)} ${esc(e.codice)}</span></div></button>`).join("")}</div></div><div class="panel"><h2>Chiusure di emergenza</h2><p class="small">${chiusureTxt()}</p><a class="btn sm" href="#/mappa">Apri la mappa</a></div>` + manutHome(); }
-  if (a.id === "conti") { const net = investCalc().reduce((p, i) => p + i.netto, 0) / 12; extra = `<div class="panel"><h2>Da pagare</h2><div class="list small">${SPESE.filter(x => !x.ok).map(x => `<div class="item"><span class="grow">${esc(x.desc)}</span><b>${eur2.format(x.imp)}</b></div>`).join("") || `<p class="muted">Tutto pagato.</p>`}</div></div><div class="panel" data-sec="mutuo"><h2>Mutuo</h2><div class="big">${eur.format(MC.residuo)}</div><p class="small muted">da restituire, mancano ${Math.floor(MC.mesiRes / 12)} anni e ${MC.mesiRes % 12} mesi</p></div><div class="panel"><h2>Punto di pareggio</h2><div class="big">${pct(net, speseParMese(true))}%</div><p class="small muted">delle spese coperte, ${eur.format(net)} netti al mese</p></div>`; }
+  if (a.id === "conti") { const net = investCalc().reduce((p, i) => p + i.netto, 0) / 12; extra = `<div class="panel"><h2>Da pagare</h2><div class="list small">${SPESE.filter(x => !x.ok).map(x => `<div class="item"><span class="grow">${esc(x.desc)}</span><b>${eur2.format(x.imp)}</b></div>`).join("") || `<p class="muted">Tutto pagato.</p>`}</div></div><div class="panel" data-sec="mutuo"><h2>Mutuo</h2><div class="big">${eur.format(MC.residuo)}</div><p class="small muted">da restituire, mancano ${Math.floor(MC.mesiRes / 12)} anni e ${MC.mesiRes % 12} mesi</p></div>${can("pareggio") ? "" : `<div class="panel"><h2>Punto di pareggio</h2><div class="big">${pct(net, speseParMese(true))}%</div><p class="small muted">delle spese coperte, ${eur.format(net)} netti al mese</p></div>`}`; }
   if (a.id === "documenti") { const es = allEvents().filter(e => e.auto && ["polizze", "garanzie", "veicoli"].includes(e.sez) && daysTo(e.d) >= 0 && daysTo(e.d) <= 120).slice(0, 6); extra = `<div class="panel" style="grid-column:1/-1"><h2>Prossime scadenze</h2><div class="list">${es.length ? es.map(evItem).join("") : `<p class="small muted">Nessuna scadenza nei prossimi 4 mesi.</p>`}</div></div>`; }
-  return head(a.g, a.desc) + (a.id === "famiglia" ? oggiPanel() : "") + modeSwitch() + (a.id === "casa" ? casaChips() : "") + (extra ? `<div class="grid g2">${extra}</div>` : "") + tiles;
+  return head(a.g, a.desc) + (a.id === "famiglia" ? oggiPanel() : a.id === "conti" ? contiNumeri() : "") + modeSwitch() + (a.id === "casa" ? casaChips() : "") + (extra ? `<div class="grid g2">${extra}</div>` : "") + tiles;
 };
 const canDev = d => isGen() || (can("domotica") && (d.tipo !== "clima" || !!(cur().domo || {}).clima));
 function kidPanel(m) {
@@ -3649,6 +3661,7 @@ function renderDrawer() {
   ${gen ? L("#/drive", "☁️", "Archivio su Google Drive", state.drive.step === 4 ? "Collegato" : "Da collegare") : ""}
   <p class="small muted" style="margin:16px 10px 6px">Modalità</p>
   <div class="modes" style="margin:0 6px 12px">${MODI.map(([k, l]) => `<button aria-pressed="${state.mode === k}" class="mode ${state.mode === k ? "on" : ""} m-${k}" data-dmode="${k}">${l}</button>`).join("")}</div>
+  ${L("#/impostazioni", "🔄", "Versione dell'app", `Versione ${FM_VER} · Cerca aggiornamenti`)}
   ${L("#/home", "🧭", "Panoramica", "Tutto in un colpo d'occhio")}
   ${L("#/guida", "📖", "Guida e istruzioni", `${GUIDA.length} capitoli`)}<p class="small muted" style="margin:16px 10px 0">${!META.started ? "Stai guardando i dati di esempio." : PERS.mode === "condiviso" ? "I dati sono salvati e condivisi con chi hai invitato." : "I dati sono salvati solo su questo dispositivo."}</p>`;
   $("#drawerClose").onclick = closeDrawer;
@@ -5031,6 +5044,28 @@ Object.assign(RM, {
   obm: (oid, mid) => { const o = OBIETTIVI.find(x => x.id === oid); if (o) dropId(o.mov || [], mid); }
 });
 
+
+/* v59: i numeri che contano, grandi, con un grafico semplice (Conti) */
+function anello(pc, col) {
+  const r = 26, c = 2 * Math.PI * r, v = Math.max(0, Math.min(100, pc));
+  return `<svg class="anello" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="${r}" fill="none" stroke="var(--surface2)" stroke-width="8"/><circle cx="32" cy="32" r="${r}" fill="none" stroke="${col}" stroke-width="8" stroke-linecap="round" stroke-dasharray="${c * v / 100} ${c}" transform="rotate(-90 32 32)"/><text x="32" y="37" text-anchor="middle" font-size="15" font-weight="700" fill="currentColor">${Math.round(pc)}%</text></svg>`;
+}
+function linea(vals, col) {
+  if (vals.length < 2) return "";
+  const mn = Math.min(...vals), mx = Math.max(...vals), W = 160, H = 44, dx = W / (vals.length - 1);
+  const pts = vals.map((v, i) => `${(i * dx).toFixed(1)},${(H - 4 - (mx > mn ? (v - mn) / (mx - mn) : .5) * (H - 8)).toFixed(1)}`).join(" ");
+  return `<svg class="linea" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="${col}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>`;
+}
+function contiNumeri() {
+  const k = meseKey(today), sp = can("spese") ? spesoNelMese(k) : null, B = budgetMese() + (budgetConMutuo() ? 0 : mutuoNelMese(k));
+  const C = [];
+  if (sp != null) { const pc = B ? sp / B * 100 : 0; C.push(`<a class="num" href="#/spese"><div><p class="num-l">Speso a ${esc(meseNome(k))}</p><p class="num-v">${eur.format(sp)}</p><p class="num-s">${pc > 100 ? `<b style="color:var(--bad)">${eur.format(sp - B)} sopra</b> il budget` : `restano ${eur.format(B - sp)} su ${eur.format(B)}`}</p></div>${anello(pc, pc > 100 ? "var(--bad)" : pc > 90 ? "var(--warn)" : "var(--good)")}</a>`); }
+  if (can("investimenti") && INVEST.length) { const p = patrimonioOra().tutti || [0, 0], S = STORICO.slice(-60).map(x => (x.t && x.t.tutti ? x.t.tutti[0] : null)).filter(v => v != null), d = S.length > 1 ? p[0] - S[0] : null;
+    C.push(`<a class="num" href="#/investimenti"><div><p class="num-l">Patrimonio investito</p><p class="num-v">${eur.format(p[0])}</p><p class="num-s">${d != null ? `<b style="color:var(${d >= 0 ? "--good" : "--bad"})">${d >= 0 ? "+" : "−"}${eur.format(Math.abs(d))}</b> dal ${fd(new Date(STORICO.slice(-60)[0].d))}` : `versati ${eur.format(p[1])}`}</p></div>${linea(S.length > 1 ? S : [], "var(--accent)")}</a>`); }
+  if (can("pareggio")) { const net = investCalc().reduce((a, i) => a + i.netto, 0) / 12, sp2 = speseParMese(true), pc = sp2 ? net / sp2 * 100 : 0;
+    C.push(`<a class="num" href="#/pareggio"><div><p class="num-l">Punto di pareggio</p><p class="num-v">${eur.format(net)}<span> al mese</span></p><p class="num-s">le rendite coprono il ${Math.round(pc)}% di ${eur.format(sp2)}</p></div>${anello(pc, "var(--accent)")}</a>`); }
+  return C.length ? `<div class="nums">${C.join("")}</div>` : "";
+}
 /* Velocità di apertura: ogni apertura salva quanto tempo è servito per vedere i dati (ultime 10, in questo dispositivo) */
 function fmTempoAperto() {
   if (fmTempoAperto.ok) return; fmTempoAperto.ok = true;
@@ -5057,7 +5092,7 @@ function fmIstantanea() {
 }
 const fmVImp = V.impostazioni;
 /* Versione dell'app e pulsante «Cerca aggiornamenti» (27/12/2026, come in HealthFit) */
-const FM_VER = "58", FM_VER_DATA = "27/12/2026";
+const FM_VER = "59", FM_VER_DATA = "27/12/2026";
 function versionePanel() {
   const tel = !!window.FM_APP;
   return `<div class="panel" id="verPanel"><h2>Versione dell'app</h2>
@@ -5703,6 +5738,8 @@ function route() {
   document.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => { state.mode = b.dataset.mode; const h = startHash(); if (location.hash !== h) location.hash = h; else route(); });
   const sid = id === "stanza" ? "stanze" : id === "domotica" ? "assistente" : id;
   renderSide(sid, parts[0] === "area" ? parts[1] : (areaOf(sid) || {}).id);
+  try { const ar = parts[0] === "area" ? AREE.find(x => x.id === parts[1]) : areaOf(sid); document.body.style.setProperty("--area", (ar && AREA_COL[ar.g]) || "var(--accent)");
+    document.querySelectorAll("#view .pagehead p").forEach(p => { if (p.scrollHeight > p.clientHeight + 2) { p.classList.add("corta"); p.onclick = () => p.classList.toggle("tutta"); } }); } catch (e) {}
   document.body.classList.remove("menu");
   const key = location.hash;
   if (key !== lastRoute) { window.scrollTo(0, 0); lastRoute = key; }
@@ -5720,7 +5757,7 @@ refreshDerived();
 route();
 initPersistence();
 </script>
-<script>(function(){const B="dc82852e4d73";window.FM_BUILD=B;
+<script>(function(){const B="fe5abc8ad481";window.FM_BUILD=B;
 async function prendi(){const n=await fetch("index.html?fresco="+Date.now(),{cache:"no-store"});if(!n.ok)throw new Error("pagina "+n.status);const t=await n.text();const m=t.match(/const B="([0-9a-f]+)"/);if(window.caches){const k=await caches.open("fm-v3");await k.put(new URL("index.html",location.href).href,new Response(t,{headers:{"Content-Type":"text/html; charset=utf-8"}}));}return m?m[1]:"";}
 async function ultima(){const r=await fetch("versione.txt?"+Date.now(),{cache:"no-store"});if(!r.ok)throw new Error("versione "+r.status);return (await r.text()).trim();}
 window.fmAggiornaOra=async function(forza){const v=await ultima();if(!forza&&(!v||v===B))return{nuova:false,v:B};const p=await prendi();if(p&&p!==v&&!forza)return{nuova:false,v:B,attendi:true};try{sessionStorage.setItem("fm-agg",v);}catch(e){}setTimeout(()=>location.reload(),300);return{nuova:true,v:v};};
