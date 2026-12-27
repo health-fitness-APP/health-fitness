@@ -2582,7 +2582,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.88 (riquadro dell'allenamento di oggi sul quadrante dell'orologio)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.89 (le righe di «Adesso» con la freccia aprono sempre qualcosa)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -12811,7 +12811,7 @@ function nightPlan(day){ const today=day||todayISO(), nx=shiftDate(today,1); let
   return {bed:f(bed),wake:f(wk),hours,why,pl,big}; }
 function nightText(){ try{ const n=nightPlan(); return `SONNO STANOTTE: a letto entro le ${n.bed} per dormire circa ${String(n.hours).replace(".",",")} ore, sveglia alle ${n.wake}${n.why}.`; }catch{ return ""; } }
 function renderNightCard(){ const card=$("nightCard"); if(!card) return; const h=+romeNow().time.slice(0,2); let seen=""; try{ seen=localStorage.getItem("hf:nightSeen")||""; }catch{}
-  const show= view==="diario"&&state.date===todayISO()&&h>=17&&seen!==todayISO(); card.hidden=!show; if(!show) return; const n=nightPlan(); card.innerHTML="";
+  const show= view==="diario"&&state.date===todayISO()&&(h>=17&&seen!==todayISO()||window.__nightForce===todayISO()); card.hidden=!show; if(!show) return; const n=nightPlan(); card.innerHTML="";
   const hd=el("div","meal-head"); hd.appendChild(el("h2",null,"🌙 Stasera")); const x0=el("button","link","Chiudi"); x0.type="button"; x0.onclick=()=>{ try{ localStorage.setItem("hf:nightSeen",todayISO()); }catch{} card.hidden=true; }; hd.appendChild(x0); card.appendChild(hd);
   card.appendChild(el("p",null,`A letto entro le ${n.bed}: così dormi circa ${String(n.hours).replace(".",",")} ore e ti svegli alle ${n.wake}${n.why}.`));
   card.appendChild(el("p","note", n.big? "Domani c'è un allenamento importante: cena con carboidrati, niente alcol, schermi spenti mezz'ora prima." : n.pl&&n.pl.kind!=="rest"? "Domani ti alleni: dormire bene vale quanto l'allenamento." : "Domani è riposo: buona occasione per recuperare sonno."));
@@ -15259,7 +15259,9 @@ function nowEvents(){ const iso=todayISO(), wd=new Date(iso+"T12:00:00").getDay(
       E.push({h,end:h+2.5,ic:run?"🏃":"🏋️",done,t:(hm? nowHM(h)+" " : "")+(pl.label||"Allenamento"),s: run? "Avvialo dal telefono: l'orologio ti guida su ritmo e battito." : "Apri la seduta: pesi e serie sono già pronti.",
         act:[[run?"Apri la corsa":"Apri la seduta",()=>go("allenamento")]]}); } }catch{}
   // a letto
-  try{ const n=nightPlan(); const [bh,bm]=String(n.bed).split(":"); let h=+bh+(+bm)/60; if(h<12) h+=24; E.push({h:Math.max(21,h-1),end:h+1,ic:"🌙",t:"A letto entro le "+n.bed,s:"Ti svegli alle "+n.wake+(n.pl&&n.pl.kind&&n.pl.kind!=="rest"? ": domani ti alleni." : ": domani riposo."),act:[]}); }catch{}
+  try{ const n=nightPlan(); const [bh,bm]=String(n.bed).split(":"); let h=+bh+(+bm)/60; if(h<12) h+=24; E.push({h:Math.max(21,h-1),end:h+1,ic:"🌙",t:"A letto entro le "+n.bed,s:"Ti svegli alle "+n.wake+(n.pl&&n.pl.kind&&n.pl.kind!=="rest"? ": domani ti alleni." : ": domani riposo."),
+    // v5.89: la riga apre «Stasera» (consigli per la notte e l'ora della sveglia da cambiare)
+    act:[["Apri «Stasera»",()=>{ window.__nightForce=todayISO(); try{ localStorage.removeItem("hf:nightSeen"); }catch{} renderNightCard(); setTimeout(()=>{ const c=$("nightCard"); if(c){ c.classList.remove("folded"); c.scrollIntoView({behavior:"smooth",block:"start"}); } },120); }]]}); }catch{}
   return E.sort((a,b)=>a.h-b.h); }
 /* come stai andando: poche righe con pallino e frase */
 function nowStatus(){ const R=[];
@@ -15284,10 +15286,10 @@ function renderNowCard(){ const c=$("nowCard"); if(!c) return;
   else if(next.length){ hero.appendChild(el("div","t","Niente da fare adesso")); hero.appendChild(el("p",null,"Il prossimo: "+(next[0].meal? next[0].t.toLowerCase()+" alle "+nowHM(next[0].h) : next[0].t.charAt(0).toLowerCase()+next[0].t.slice(1))+".")); }
   else { hero.appendChild(el("div","t","Giornata fatta ✓")); hero.appendChild(el("p",null,"Hai fatto tutto quello che c'era oggi. Riposa bene.")); }
   c.appendChild(hero);
-  const row=(e,dot,fn)=>{ const b=el("button","now-row"+(e.done?" done":"")); b.type="button"; const ic=el("span","ic",e.ic), tx=el("span","tx"); tx.append(el("b",null,e.t),el("span",null,e.s||"")); b.append(ic,tx);
-    if(dot) b.appendChild(el("span","dot "+dot)); else b.appendChild(el("span","chev","›")); b.onclick=fn; return b; };
+  const row=(e,dot,fn)=>{ const b=el(fn?"button":"div","now-row"+(e.done?" done":"")); if(fn) b.type="button"; const ic=el("span","ic",e.ic), tx=el("span","tx"); tx.append(el("b",null,e.t),el("span",null,e.s||"")); b.append(ic,tx);
+    if(dot) b.appendChild(el("span","dot "+dot)); else if(fn) b.appendChild(el("span","chev","›")); if(fn) b.onclick=fn; return b; };
   if(next.length){ c.appendChild(el("div","now-sec","Dopo, oggi")); const L=el("div","now-list");
-    next.slice(0,4).forEach(e=>L.appendChild(row({...e,t:(e.meal? nowHM(e.h)+" "+e.t : e.t)},null,()=>{ const a=e.act&&e.act[e.act.length-1]; if(a) a[1](); }))); c.appendChild(L); }
+    next.slice(0,4).forEach(e=>{ const a=e.act&&e.act[e.act.length-1]; L.appendChild(row({...e,t:(e.meal? nowHM(e.h)+" "+e.t : e.t)},null,a? ()=>a[1]() : null)); }); c.appendChild(L); }
   const S=nowStatus(); if(S.length){ c.appendChild(el("div","now-sec","Come stai andando")); const L=el("div","now-list");
     S.forEach(([ic,t,s,d])=>L.appendChild(row({ic,t,s},d,()=>{ const b=$("pgBody"), rw=$("pgRow"); if(b&&b.hidden&&rw) rw.click(); setTimeout(()=>{ try{ $("progCard").scrollIntoView({behavior:"smooth",block:"start"}); }catch{} },100); }))); c.appendChild(L); }
 }

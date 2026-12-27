@@ -320,6 +320,13 @@ prova('Riquadro sul quadrante: l\'allenamento di oggi da mandare all\'orologio �
   const o=await T('tileToday()'); ok(o&&o.d===await T('todayISO()'),'data sbagliata'); ok(["run","gym","rest"].includes(o.k),'tipo sconosciuto: '+o.k);
   ok(typeof o.t==="string"&&o.t.length>2&&o.t.length<60,'titolo strano: '+o.t); ok(!/undefined|NaN/.test(JSON.stringify(o)),'testo rotto: '+JSON.stringify(o));
 });
+prova('Adesso: ogni riga con la freccia apre qualcosa (Daniele 27/12: «A letto entro le…» non andava da nessuna parte)', async ({T})=>{
+  ok(await T('nowEvents().every(e=>e.act&&e.act.length&&e.act.every(a=>typeof a[1]==="function"))'),'c\'è una cosa di oggi senza azione');
+  await T('go("diario"); renderNowCard(); 1');
+  ok(await T('[...document.querySelectorAll("#nowCard .now-row")].every(r=>!r.querySelector(".chev")||r.tagName==="BUTTON"&&typeof r.onclick==="function")'),'una riga ha la freccia ma non fa niente');
+  await T('nowEvents().find(e=>/A letto/.test(e.t)).act[0][1](); 1'); await new Promise(r=>setTimeout(r,300));
+  ok(await T('!$("nightCard").hidden'),'toccando «A letto entro le…» non si apre «Stasera»');
+});
 function verOf(html){ const m=/id="verLine">HealthFit · versione (\d+)\.(\d+)/.exec(html); return m? +m[1]*1000+ +m[2] : null; }
 function cacheOf(sw){ const m=/const CACHE="hf-v(\d+)"/.exec(sw); return m? +m[1] : null; }
 function provaVersione(base){
