@@ -6,7 +6,7 @@
 <title>FamilyManager</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,650;12..96,750&family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,650;12..96,750&family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <style>
 :root{
   --bg:#EDF1EF;--surface:#FFFFFF;--surface2:#F5F8F7;--ink:#1B2A2F;--muted:#5A6A6F;--line:#D3DCD9;
@@ -110,7 +110,8 @@ td.num,th.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-n
 .item{display:flex;gap:12px;align-items:flex-start;padding:11px 0;border-bottom:1px solid var(--line)}
 .item:last-child{border-bottom:none}
 .item .grow{flex:1;min-width:0}
-input[type=text],input[type=number],input[type=date],select.f,textarea{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+a.btn{text-decoration:none}
+input[type=text],input[type=number],input[type=date],input[type=tel],input[type=email],select.f,textarea{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
 label.f{display:block;font-size:.85rem;color:var(--muted);margin:8px 0 3px}
 .bar{height:10px;border-radius:6px;background:var(--surface2);overflow:hidden;border:1px solid var(--line)}
 .bar i{display:block;height:100%;background:var(--accent)}
@@ -432,6 +433,7 @@ input.fz:focus-visible + *{outline:2px solid var(--accent)}
   async function onSession(s) {
     if (!s) { session = null; showLogin(); return; }
     if (session && session.user.id === s.user.id) { session = s; return; }
+    if (session && session.provvisoria) { location.reload(); return; }   // è entrata un'altra persona: si riparte da capo
     session = s;
     let ok = false; try { ok = localStorage.getItem("fm-fam-ok") === s.user.id; } catch (e) {}
     if (ok && !IMPORTA) { hideLogin(); readyRes(true); checkFamily().then(v => { if (v === false) { try { localStorage.removeItem("fm-fam-ok"); } catch (e) {} sb.auth.signOut(); } }).catch(() => {}); return; }
@@ -454,6 +456,12 @@ input.fz:focus-visible + *{outline:2px solid var(--accent)}
     alert("Fatto: ho copiato " + rows.length + " voci dall'app di claude.ai.");
   }
   if (sb) {
+    /* Apertura veloce (27/12/2026): se su questo telefono c'è già l'accesso di una persona della famiglia, l'app parte subito
+       con i dati salvati, senza aspettare che Supabase rinnovi l'accesso in rete (succede a ogni apertura dopo un'ora). */
+    try {
+      const raw = localStorage.getItem("sb-" + new URL(CFG.url).hostname.split(".")[0] + "-auth-token"), s0 = raw && JSON.parse(raw), u0 = s0 && (s0.user || (s0.currentSession && s0.currentSession.user));
+      if (u0 && u0.id && !IMPORTA && localStorage.getItem("fm-fam-ok") === u0.id) { session = { user: u0, provvisoria: true }; readyRes(true); }
+    } catch (e) {}
     sb.auth.getSession().then(({ data }) => onSession(data.session));
     sb.auth.onAuthStateChange((ev, s) => { if (ev === "SIGNED_OUT") { location.reload(); return; } if (s) onSession(s); });
   } else document.addEventListener("DOMContentLoaded", () => showLogin("App non ancora collegata all'archivio."));
@@ -729,6 +737,7 @@ window.FM_AGG = (function () {
   <main id="view"></main>
 </div>
 <nav class="tabbar" id="tabbar" aria-label="Sezioni"></nav>
+<script>/* apertura istantanea: la pagina iniziale dell'ultima volta compare subito (27/12/2026) */try{var _fi=JSON.parse(localStorage.getItem("fm-istantanea")||"null");if(_fi&&_fi.v&&(!location.hash||location.hash==="#"||location.hash==="#/"||location.hash===_fi.h)&&Date.now()-_fi.at<2592e6){document.getElementById("view").innerHTML=_fi.v;if(_fi.t)document.getElementById("tabbar").innerHTML=_fi.t;if(_fi.s)document.getElementById("side").innerHTML=_fi.s;document.body.classList.add("ist");window.FM_IST_MS=performance.now();}}catch(e){}</script>
 
 <style>
 .dsp-img{width:42px;height:42px;border-radius:8px;object-fit:contain;background:#fff;flex:0 0 42px;display:inline-flex;align-items:center;justify-content:center;font-size:24px;border:1px solid var(--line)}
@@ -1346,7 +1355,7 @@ function chiusureTxt() { const a = chiusa("acqua"), g = chiusa("gas"), e = chius
 
 const driveTree = () => META.started ? ["FamilyManager", [["Documenti", docTree().kids.map(function c(k) { return k.kids.length ? [k.nome, k.kids.map(c)] : [k.nome]; })], ["Foto e video"], ["Backup dati app"]]] : TREE_DEMO;
 
-const CASA_ROUTES = ["stanze", "stanza", "accensioni", "impianti", "manutenzioni", "mappa"];
+const CASA_ROUTES = ["stanze", "stanza", "accensioni", "impianti", "manutenzioni", "mappa", "contatti", "contatori", "checklist"];
 const inCasa = () => { const p = (location.hash || "").slice(2).split("/"); return (p[0] === "area" && p[1] === "casa") || CASA_ROUTES.includes(p[0]); };
 const casaOk = c => !inCasa() || state.casa === "tutte" || state.casa === c;
 const casaChips = () => `<div class="chips">${[["tutte", "Tutti gli immobili"], ["principale", casaNome("principale")], ["seconda", casaNome("seconda")]].filter(([k]) => !META.started || META.seconda || k === "principale").map(([k, l]) => `<button class="chip ${state.casa === k ? "on" : ""}" data-casa="${k}">${l}</button>`).join("")}</div>`;
@@ -1602,9 +1611,9 @@ function pareggio(risparmio, resaNetta) {
 /* ---------- navigazione ---------- */
 const ROUTES = [
   ["Famiglia", [["calendario", "Calendario"], ["scadenze", "Scadenze"], ["spesa", "Lista della spesa"], ["dispensa", "Dispensa"], ["salute", "Salute"], ["veicoli", "Veicoli"], ["foto", "Foto e video"]]],
-  ["Casa", [["stanze", "Stanze e materiali"], ["accensioni", "Accendere e spegnere"], ["impianti", "Impianti e guide d'uso"], ["manutenzioni", "Manutenzioni"], ["mappa", "Mappa delle chiusure"]]],
+  ["Casa", [["stanze", "Stanze e materiali"], ["accensioni", "Accendere e spegnere"], ["impianti", "Impianti e guide d'uso"], ["manutenzioni", "Manutenzioni"], ["mappa", "Mappa delle chiusure"], ["contatti", "Contatti utili"], ["contatori", "Letture dei contatori"], ["checklist", "Liste di controllo"]]],
   ["Assistente", [["assistente", "Assistente e domotica"]]],
-  ["Contabilità", [["spese", "Bollette e spese"], ["costi", "Costi familiari"], ["mutuo", "Mutuo"], ["investimenti", "Investimenti"], ["pareggio", "Punto di pareggio"]]],
+  ["Contabilità", [["spese", "Bollette e spese"], ["costi", "Costi familiari"], ["abbonamenti", "Abbonamenti"], ["mutuo", "Mutuo"], ["investimenti", "Investimenti"], ["pareggio", "Punto di pareggio"]]],
   ["Vacanze", [["viaggi", "Viaggi e prenotazioni"]]],
   ["Documenti importanti", [["documenti", "Cartelle dei documenti"], ["polizze", "Assicurazioni e previdenza"], ["garanzie", "Garanzie"], ["bonus", "Bonus edilizi"]]],
   ["Impostazioni e aiuto", [["impostazioni", "Impostazioni"], ["dati", "Famiglia e indirizzi"], ["home", "Panoramica"], ["guida", "Guida e istruzioni"]]]
@@ -1633,6 +1642,7 @@ const homeNormale = modeSw => {
   SALUTE.forEach(x => { if (x.cert) { const k = daysTo(x.cert[1]); if (k >= 0 && k <= 30) avvisi.push(["warn", `${nomeDi(x.id)}: ${x.cert[0].toLowerCase()} scade tra ${k} giorni`, "#/salute"]); } });
   IMPIANTI.filter(i => i.alert).forEach(i => avvisi.push([i.alert.tipo, `${i.nome}: ${i.alert.testo}`, "#/impianti/" + encodeURIComponent(i.id)]));
   SPESE.filter(s => !s.ok).forEach(s => avvisi.push(["warn", `${s.desc} da pagare: ${eur2.format(s.imp)}`, "#/spese"]));
+  abbAttivi().forEach(a => { const d = abbProssimo(a), n = d ? daysTo(d) : 99; if (n <= 7) avvisi.push(["warn", `${a.nome} si rinnova ${n === 0 ? "oggi" : n === 1 ? "domani" : `tra ${n} giorni`}: ${eur2.format(+a.costo || 0)}`, "#/abbonamenti"]); });
   const entr = entrateMese(), fis = speseParMese(true);
   return head("FamilyManager", "La casa, i documenti, i conti e i ricordi della famiglia in un posto solo.") + modeSw + `
   <div class="panel" style="margin-bottom:14px"><div class="row between"><h2>Le pareti di casa</h2><a href="#/stanze" class="small">Tutte le stanze</a></div>
@@ -2806,6 +2816,7 @@ function allEvents() {
   SALUTE.forEach(x => salScad(x).forEach(([n, d]) => { if (d >= today && daysTo(d) <= 365) E.push({ t: `${nomeDi(x.id)}: ${n.toLowerCase()}`, d, ora: "", chi: [x.id], auto: true, sez: "salute", href: "#/salute" }); }));
   MANUT.filter(m => m.prossima && m.prossima >= today).forEach(m => E.push({ t: `Manutenzione: ${m.nome}`, d: m.prossima, ora: "", chi: GEN, auto: true, sez: "manutenzioni", href: "#/manutenzioni" }));
   SCAD_CUSTOM.forEach(x => { if (x.d >= today) E.push({ t: x.t, d: x.d, ora: "", chi: x.chi, auto: true, sez: "scadenze", href: "#/scadenze" }); });
+  abbAttivi().forEach(a => { const d = abbProssimo(a); if (d && daysTo(d) <= 365) E.push({ t: `Rinnovo: ${a.nome}`, d, ora: "", chi: GEN, auto: true, sez: "abbonamenti", href: "#/abbonamenti" }); });
   DOCV.filter(d => !/Assicurazione/.test(d.nome) && d.scad >= today).forEach(d => E.push({ t: `Scade: ${d.nome}`, d: d.scad, ora: "", chi: GEN, auto: true, sez: "scadenze", href: "#/documenti/identita" }));
   return E.filter(e => can(e.sez)).sort((a, b) => a.d - b.d || (a.ora || "").localeCompare(b.ora || ""));
 }
@@ -3642,6 +3653,10 @@ function hubMeta() {
     pareggio: ["⚖️", `Copertura al ${pct(net, speseParMese(true))}%`],
     drive: ["☁️", state.drive.step === 4 ? "Collegato" : "Da collegare"],
     assistente: ["💬", `${DEVICES.filter(d => d.on).length} dispositivi accesi, chiedi o dai un comando`],
+    contatti: ["📇", CONTATTI.length ? `${CONTATTI.length} numeri da chiamare` : "Idraulico, elettricista, medici…"],
+    abbonamenti: ["🔁", ABBONAMENTI.length ? `${eur.format(abbAttivi().reduce((s, a) => s + abbMese(a), 0))} al mese` : "Streaming, telefono, palestra…"],
+    contatori: ["🔢", (() => { const u = CONTATORI.flatMap(c => c.letture || []).map(x => new Date(x.d)).sort((a, b) => b - a)[0]; return u ? `Ultima lettura il ${fd(u)}` : "Luce, gas e acqua"; })()],
+    checklist: ["✅", CHECKLIST.length ? plur(CHECKLIST.length, "lista", "liste") : "Chiusura del bungalow, partenze…"],
     home: ["🧭", "Tutto in un colpo d'occhio"],
     personalizza: ["⚙️", "Barra in basso e pagina iniziale"],
     dati: ["🏡", "Nomi, figli, indirizzi delle case"],
@@ -3702,7 +3717,7 @@ function homeEmergenza(sw) {
     <a href="tel:112" style="background:var(--bad)">Chiama il 112<small>Numero unico di emergenza</small></a></div>
   <div class="grid g3">${SOS.map(x => `<div class="panel"><h2>${esc(x.t)}</h2><ol class="steps small">${x.p.map(y => `<li>${esc(y)}</li>`).join("")}</ol></div>`).join("")}
     ${can("salute") ? `<div class="panel"><h2>Informazioni sanitarie</h2><div class="list small">${SALUTE.map(x => `<div class="item"><span class="grow"><b>${esc(nomeDi(x.id))}</b>: gruppo ${esc(x.sangue)}. Allergie: ${esc(x.allergie)}. Farmaci: ${esc(x.farmaci)}.</span></div>`).join("")}</div></div>` : ""}
-    <div class="panel"><h2>Numeri utili</h2><div class="list small">${RUBRICA.map(([n, t]) => `<div class="item"><span class="grow">${esc(n)}</span><b>${esc(t)}</b></div>`).join("")}</div></div>
+    <div class="panel"><h2>Numeri utili</h2><div class="list small">${CONTATTI.some(c => c.sos && c.tel) ? [`<div class="item"><span class="grow">Emergenze</span><a href="tel:112"><b>112</b></a></div>`].concat(CONTATTI.filter(c => c.sos && c.tel).map(c => `<div class="item"><span class="grow">${esc(c.nome)}${c.cosa ? `<span class="muted">, ${esc(c.cosa)}</span>` : ""}</span><a href="tel:${esc(telPulito(c.tel))}"><b>${esc(c.tel)}</b></a></div>`)).join("") : RUBRICA.map(([n, t]) => `<div class="item"><span class="grow">${esc(n)}</span><b>${esc(t)}</b></div>`).join("")}</div>${can("contatti") ? `<a class="small" href="#/contatti">Contatti utili</a>` : ""}</div>
     ${can("polizze") && casa ? `<div class="panel"><h2>Aprire un sinistro</h2><p class="small">${esc(casa.nome)}, ${esc(casa.comp)}, polizza n. ${esc(casa.num)}.</p><ol class="steps small"><li>Fai foto e video dei danni prima di sistemare.</li><li>Conserva le parti rotte e gli scontrini delle riparazioni urgenti.</li><li>Avvisa l'agente o la compagnia entro i termini della polizza.</li></ol><a class="btn sm" href="#/polizze" style="margin-top:8px">Apri la polizza</a></div>` : ""}</div>`;
 }
 function bindHome() {
@@ -4039,6 +4054,7 @@ function scadAll() {
   MANUT.filter(m => m.prossima).forEach(m => L.push({ t: m.nome, d: m.prossima, cat: "Casa", chi: GEN, sez: "manutenzioni", href: "#/manutenzioni", sub: m.tipo.toLowerCase() }));
   SPESE.filter(x => !x.ok).forEach(x => L.push({ t: `Da pagare: ${x.desc}`, d: x.d >= today ? x.d : addDays(3), cat: "Pagamenti", chi: GEN, sez: "spese", href: "#/spese", sub: eur2.format(x.imp) }));
   SCAD_CUSTOM.forEach(x => L.push(Object.assign({ sez: "scadenze", href: "#/scadenze", custom: true }, x)));
+  abbAttivi().forEach(a => { const d = abbProssimo(a); if (d) L.push({ t: `Rinnovo: ${a.nome}`, d, cat: "Pagamenti", chi: GEN, sez: "abbonamenti", href: "#/abbonamenti", sub: eur2.format(+a.costo || 0) }); });
   return L.filter(x => can(x.sez)).sort((a, b) => a.d - b.d);
 }
 const scadRow = x => `<a class="item" href="${x.href}" style="text-decoration:none;color:inherit;align-items:center"><span class="fic sm" aria-hidden="true">${CAT_IC[x.cat] || "📌"}</span><span class="grow"><b>${esc(x.t)}</b><span class="small muted" style="display:block">${fd(x.d)}${x.sub ? ", " + esc(x.sub) : ""}. ${esc(evWho(x))}</span></span>${scadPill(x.d)}</a>`;
@@ -4159,6 +4175,10 @@ function indice() {
   ACCENSIONI.forEach(a => add("accensioni", "Accendere e spegnere", a.nome, `${a.dove}. Accendere: ${a.on.join(" ")} Spegnere: ${a.off.join(" ")}`, "#/accensioni", "accendere spegnere istruzioni"));
   MANUT.forEach(m => add("manutenzioni", "Manutenzioni", m.nome, `${m.tipo}${m.prossima ? ", prossima il " + fd(m.prossima) : ""}. ${m.nota || ""}`, "#/manutenzioni", "manutenzione"));
   SCAD_CUSTOM.forEach(x => add("scadenze", "Scadenze", x.t, fd(x.d), "#/scadenze", "scadenza"));
+  CONTATTI.forEach(c => add("contatti", "Contatti utili", c.nome, [c.cosa, c.tel, c.email, c.note].filter(Boolean).join(", "), "#/contatti", "contatto telefono numero " + (c.cat || "")));
+  ABBONAMENTI.forEach(a => add("abbonamenti", "Abbonamenti", a.nome, `${eur2.format(+a.costo || 0)}${a.conto ? ", " + a.conto : ""}${a.disdetta ? ". Disdetta: " + a.disdetta : ""}`, "#/abbonamenti", "abbonamento rinnovo"));
+  CONTATORI.forEach(c => add("contatori", "Letture dei contatori", c.nome, [c.codice, c.dove].filter(Boolean).join(", "), "#/contatori", "contatore lettura consumo"));
+  CHECKLIST.forEach(l => add("checklist", "Liste di controllo", l.nome, (l.voci || []).map(x => x.t).join(", "), "#/checklist/" + l.id, "lista controllo"));
   Object.entries(ITIN).forEach(([id, L]) => L.forEach(x => add("viaggi", "Viaggi", x.t, `${x.luogo || ""} ${x.note || ""}`, `#/viaggi/${id}/itinerario`, "itinerario tappa")));
   VIAGGI.forEach(v => { add("viaggi", "Viaggi", v.nome, `Dal ${fd(v.dal)} al ${fd(v.al)}`, `#/viaggi/${v.id}`); v.pren.forEach(p => add("viaggi", "Viaggi", `${v.nome}: ${p.tit}`, `${p.tipo} ${fd(p.d)} ${p.ora || ""}${p.cod ? ", codice " + p.cod : ""}. ${p.det || ""}`, `#/viaggi/${v.id}`)); });
   DOCV.forEach(d => add("viaggi", "Viaggi", d.nome, `Documento di viaggio, scade il ${fd(d.scad)}`, "#/viaggi"));
@@ -4255,6 +4275,185 @@ function bindGuida() {
   $("#gq").oninput = e => { const q = e.target.value.trim().toLowerCase(); let n = 0; document.querySelectorAll(".guide-ch").forEach(c => { const ok = !q || c.dataset.txt.includes(q); c.hidden = !ok; if (ok) n++; }); $("#gnone").hidden = n > 0; };
 }
 
+/* ---------- novità del 27/12/2026: contatti utili, abbonamenti, letture dei contatori, liste di controllo ---------- */
+const CONTATTI = [], ABBONAMENTI = [], CONTATORI = [], CHECKLIST = [];
+const CONT_CAT = ["Emergenze", "Casa e impianti", "Salute", "Scuola e sport", "Bungalow", "Lavoro", "Altro"];
+const CONT_IC = { "Emergenze": "🚨", "Casa e impianti": "🔧", "Salute": "🩺", "Scuola e sport": "⚽", "Bungalow": "🏔️", "Lavoro": "💼", "Altro": "📇" };
+const telPulito = t => String(t || "").replace(/[^\d+]/g, "");
+const waNum = t => { let n = telPulito(t).replace(/^\+/, "").replace(/^00/, ""); if (/^3\d{8,9}$/.test(n)) n = "39" + n; return n; };
+const casaSel = v => ({ k: "casa", l: "Immobile", t: "select", o: [["tutte", "Tutti e due"], ["principale", casaNome("principale")], ["seconda", casaNome("seconda")]], v: v || "tutte" });
+const casaVa = c => !c || c === "tutte" || casaOk(c);
+
+/* Contatti utili: rubrica che si modifica, con chiamata e WhatsApp a un tocco */
+const CONT_FIELDS = c => [{ k: "nome", l: "Nome", req: 1, ph: "Es. Mario Rossi", v: c && c.nome }, { k: "cosa", l: "Cosa fa", ph: "Es. Idraulico, pediatra, amministratore", v: c && c.cosa }, { k: "cat", l: "Gruppo", t: "select", o: CONT_CAT, v: (c && c.cat) || "Casa e impianti" }, { k: "tel", l: "Telefono", t: "tel", ph: "Es. 333 1234567", v: c && c.tel }, { k: "tel2", l: "Altro telefono", t: "tel", v: c && c.tel2 }, { k: "email", l: "Email", t: "email", v: c && c.email }, casaSel(c && c.casa), { k: "sos", l: "Mostralo nella modalità emergenza", t: "check", v: c && c.sos }, { k: "note", l: "Note", t: "area", full: 1, ph: "Es. orari, chi lo ha consigliato, cosa ha fatto l'ultima volta", v: c && c.note }];
+function contCard(c) {
+  const b = [];
+  if (c.tel) b.push(`<a class="btn sm" href="tel:${esc(telPulito(c.tel))}">📞 Chiama</a>`, `<a class="btn ghost sm" href="https://wa.me/${esc(waNum(c.tel))}" target="_blank" rel="noopener">WhatsApp</a>`);
+  if (c.tel2) b.push(`<a class="btn ghost sm" href="tel:${esc(telPulito(c.tel2))}">📞 ${esc(c.tel2)}</a>`);
+  if (c.email) b.push(`<a class="btn ghost sm" href="mailto:${esc(c.email)}">✉️ Email</a>`);
+  return `<div class="panel" id="ct-${esc(c.id)}"><div class="row between" style="flex-wrap:nowrap;align-items:flex-start"><div style="min-width:0"><h3>${CONT_IC[c.cat] || "📇"} ${esc(c.nome)}</h3><p class="small muted" style="margin:2px 0 0">${esc([c.cosa, c.tel, c.casa && c.casa !== "tutte" ? casaNome(c.casa) : ""].filter(Boolean).join(" · "))}</p></div>${c.sos ? `<span class="pill bad">Emergenza</span>` : ""}</div>
+    ${c.note ? `<p class="small" style="margin:8px 0 0;white-space:pre-line">${esc(c.note)}</p>` : ""}
+    <div class="row" style="margin-top:10px;gap:6px">${b.join("")}</div>
+    <details style="margin-top:8px"><summary>Modifica</summary><div class="body">${formHtml("ct-" + c.id, "", CONT_FIELDS(c), "Salva")}<div style="margin-top:8px">${rmBtn("cont:" + c.id, "Elimina")}</div></div></details></div>`;
+}
+V.contatti = () => {
+  CONTATTI.forEach(c => onSave("ct-" + c.id, "i contatti utili", v => { Object.assign(c, v); }));
+  const cat = state.contCat || "Tutti", q = (state.contQ || "").trim().toLowerCase();
+  const base = CONTATTI.filter(c => casaVa(c.casa)), cats = ["Tutti"].concat(CONT_CAT.filter(x => base.some(c => c.cat === x)));
+  const list = base.filter(c => (cat === "Tutti" || c.cat === cat) && (!q || [c.nome, c.cosa, c.tel, c.email, c.note].join(" ").toLowerCase().includes(q))).sort((a, b) => a.nome.localeCompare(b.nome, "it"));
+  return head("Contatti utili", "Idraulico, elettricista, medici, amministratore, vicini: chi chiamare, con il numero a un tocco.") + casaChips() + `
+  <div class="row between"><div class="chips">${cats.map(c => `<button class="chip ${cat === c ? "on" : ""}" data-ccat="${esc(c)}">${c === "Tutti" ? "Tutti" : CONT_IC[c] + " " + esc(c)}</button>`).join("")}</div>
+  ${base.length > 5 ? `<input type="text" id="contQ" placeholder="Cerca un nome o un mestiere" value="${esc(state.contQ || "")}" style="max-width:280px">` : ""}</div>
+  <div class="grid g2">${list.map(contCard).join("") || `<div class="panel"><p class="muted">${base.length ? "Nessun contatto con questi filtri." : "Nessun contatto: aggiungi il primo qui sotto."}</p></div>`}</div>
+  <div style="margin-top:14px">${formHtml("contatto", "Aggiungi un contatto", CONT_FIELDS(null), "Aggiungi")}</div>
+  <p class="small muted">I contatti segnati «emergenza» compaiono anche nella modalità emergenza, accanto al 112.</p>`;
+};
+function bindContatti() {
+  document.querySelectorAll("[data-ccat]").forEach(b => b.onclick = () => { state.contCat = b.dataset.ccat; route(); });
+  const q = $("#contQ"); if (q) q.oninput = () => { state.contQ = q.value; const p = q.selectionStart; route(); const n = $("#contQ"); if (n) { n.focus(); try { n.setSelectionRange(p, p); } catch (e) {} } };
+}
+onSave("contatto", "i contatti utili", v => { CONTATTI.push(Object.assign({ id: uid() }, v)); });
+
+/* Abbonamenti: quanto costano al mese e all'anno, e quando si rinnovano */
+const ABB_OGNI = [["1", "Ogni mese"], ["2", "Ogni 2 mesi"], ["3", "Ogni 3 mesi"], ["6", "Ogni 6 mesi"], ["12", "Ogni anno"]];
+const ABB_FIELDS = a => [{ k: "nome", l: "Nome", req: 1, ph: "Es. Netflix, palestra, telefono", v: a && a.nome }, { k: "costo", l: "Costo €", t: "number", req: 1, v: a && a.costo }, { k: "ogni", l: "Si paga", t: "select", o: ABB_OGNI, v: String((a && a.ogni) || 1) }, { k: "rinnovo", l: "Prossimo pagamento o rinnovo", t: "date", v: a && a.rinnovo }, { k: "conto", l: "Pagato con", ph: "Es. carta di Daniele, conto cointestato", v: a && a.conto }, { k: "chi", l: "Intestato a", v: a && a.chi }, { k: "disdetta", l: "Come si disdice", t: "area", full: 1, ph: "Es. dall'app, entro 30 giorni dal rinnovo", v: a && a.disdetta }, { k: "note", l: "Note", t: "area", full: 1, v: a && a.note }];
+const abbMese = a => (+a.costo || 0) / (+a.ogni || 1);
+function abbProssimo(a) { if (!a.rinnovo) return null; let d = new Date(a.rinnovo), n = 0; while (d < today && n < 600) { d = addMonths(d, +a.ogni || 1); n++; } return d; }
+const abbAttivi = () => ABBONAMENTI.filter(a => !a.pausa);
+V.abbonamenti = () => {
+  ABBONAMENTI.forEach(a => onSave("ab-" + a.id, "gli abbonamenti", v => { Object.assign(a, v, { ogni: +v.ogni || 1 }); }));
+  const att = abbAttivi(), mese = att.reduce((s, a) => s + abbMese(a), 0);
+  const list = ABBONAMENTI.slice().sort((a, b) => (!!a.pausa - !!b.pausa) || ((abbProssimo(a) || new Date(2999, 0)) - (abbProssimo(b) || new Date(2999, 0))));
+  const prossimi = att.map(a => [a, abbProssimo(a)]).filter(([, d]) => d && daysTo(d) <= 30);
+  return head("Abbonamenti", "Streaming, telefono, palestra, app e servizi: quanto costano in tutto e quando si rinnovano, per disdire in tempo quello che non serve.") + `
+  <div class="grid g3" style="margin-bottom:14px"><div class="panel"><p class="small muted">Al mese</p><div class="big">${eur2.format(mese)}</div></div><div class="panel"><p class="small muted">All'anno</p><div class="big">${eur.format(mese * 12)}</div></div><div class="panel"><p class="small muted">Rinnovi nei prossimi 30 giorni</p><div class="big">${prossimi.length}</div></div></div>
+  <div class="grid g2">${list.map(a => { const p = abbProssimo(a); return `<div class="panel"${a.pausa ? ' style="opacity:.6"' : ""}><div class="row between" style="flex-wrap:nowrap;align-items:flex-start"><h3>${esc(a.nome)}</h3>${a.pausa ? `<span class="pill neu">Disdetto</span>` : p ? scadPill(p, 10) : ""}</div>
+    <dl class="kv small" style="margin-top:10px"><dt>Costo</dt><dd>${eur2.format(+a.costo || 0)} ${esc(((ABB_OGNI.find(x => +x[0] === (+a.ogni || 1)) || ABB_OGNI[0])[1]).toLowerCase())}${(+a.ogni || 1) > 1 ? ` (${eur2.format(abbMese(a))} al mese)` : ""}</dd>${p && !a.pausa ? `<dt>Prossimo</dt><dd>${fd(p)}</dd>` : ""}${a.conto ? `<dt>Pagato con</dt><dd>${esc(a.conto)}</dd>` : ""}${a.chi ? `<dt>Intestato a</dt><dd>${esc(a.chi)}</dd>` : ""}${a.disdetta ? `<dt>Disdetta</dt><dd>${esc(a.disdetta)}</dd>` : ""}</dl>
+    ${a.note ? `<p class="small muted" style="margin:8px 0 0;white-space:pre-line">${esc(a.note)}</p>` : ""}
+    <div class="row" style="margin-top:10px;gap:6px"><button class="btn ghost sm" data-abpausa="${esc(a.id)}">${a.pausa ? "Riattiva" : "Segna come disdetto"}</button></div>
+    <details style="margin-top:8px"><summary>Modifica</summary><div class="body">${formHtml("ab-" + a.id, "", ABB_FIELDS(a), "Salva")}<div style="margin-top:8px">${rmBtn("abb:" + a.id, "Elimina")}</div></div></details></div>`; }).join("") || `<div class="panel"><p class="muted">Nessun abbonamento: aggiungi il primo qui sotto.</p></div>`}</div>
+  <div style="margin-top:14px">${formHtml("abbonamento", "Aggiungi un abbonamento", ABB_FIELDS(null), "Aggiungi")}</div>
+  <p class="small muted">I rinnovi compaiono nelle scadenze e nel riquadro «Da fare presto» una settimana prima. Gli abbonamenti disdetti restano qui come promemoria, ma non contano nel totale.</p>`;
+};
+function bindAbbonamenti() { document.querySelectorAll("[data-abpausa]").forEach(b => b.onclick = () => { const a = ABBONAMENTI.find(x => x.id === b.dataset.abpausa); if (a) { a.pausa = !a.pausa; route(); } }); }
+onSave("abbonamento", "gli abbonamenti", v => { ABBONAMENTI.push(Object.assign({ id: uid() }, v, { ogni: +v.ogni || 1 })); });
+
+/* Letture dei contatori: luce, gas, acqua; l'app calcola il consumo al giorno e all'anno */
+const CNT_FIELDS = c => [{ k: "nome", l: "Contatore", req: 1, ph: "Es. Luce casa, Acqua bungalow", v: c && c.nome }, { k: "unita", l: "Unità", t: "select", o: ["kWh", "m³", "litri", "altro"], v: (c && c.unita) || "kWh" }, casaSel(c && c.casa), { k: "codice", l: "Codice (POD, PDR, matricola)", v: c && c.codice }, { k: "dove", l: "Dove si trova", v: c && c.dove }];
+function cntPeriodi(c) {
+  const L = (c.letture || []).slice().sort((a, b) => new Date(a.d) - new Date(b.d)), P = [];
+  for (let i = 1; i < L.length; i++) { const gg = Math.round((new Date(L[i].d) - new Date(L[i - 1].d)) / 864e5), q = (+L[i].v || 0) - (+L[i - 1].v || 0); if (gg > 0) P.push({ dal: new Date(L[i - 1].d), al: new Date(L[i].d), gg, q, g: q / gg }); }
+  return { L, P };
+}
+const n1 = x => (Math.round(x * 10) / 10).toLocaleString("it-IT");
+function cntGrafico(P) {
+  if (P.length < 2) return "";
+  const S = P.slice(-12), mx = Math.max(...S.map(p => p.g), 0.0001), w = 300, h = 90, bw = w / S.length;
+  return `<svg viewBox="0 0 ${w} ${h + 16}" style="width:100%;max-width:420px;height:auto;margin-top:8px" role="img" aria-label="Consumo medio al giorno per periodo">${S.map((p, i) => { const bh = Math.max(2, p.g / mx * h); return `<rect x="${i * bw + 3}" y="${h - bh}" width="${bw - 6}" height="${bh}" rx="3" fill="var(--accent)" opacity="${i === S.length - 1 ? 1 : .55}"><title>${fd(p.dal)} – ${fd(p.al)}: ${n1(p.g)} al giorno</title></rect><text x="${i * bw + bw / 2}" y="${h + 12}" font-size="9" text-anchor="middle" fill="var(--muted)">${p.al.toLocaleDateString("it-IT", { month: "short" })}</text>`; }).join("")}</svg>`;
+}
+V.contatori = () => {
+  CONTATORI.forEach(c => onSave("cn-" + c.id, "i contatori", v => { Object.assign(c, v); }));
+  const base = CONTATORI.filter(c => casaVa(c.casa));
+  return head("Letture dei contatori", "Scrivi ogni tanto il numero che vedi sul contatore: l'app calcola quanto consumate al giorno e all'anno, e si vede subito se qualcosa non va (per esempio una perdita d'acqua).") + casaChips() + `
+  <div class="grid g2">${base.map(c => {
+    const { L, P } = cntPeriodi(c), ult = L[L.length - 1], u = c.unita === "altro" ? "" : " " + c.unita, ultP = P[P.length - 1];
+    const tot = P.reduce((s, p) => s + p.q, 0), gg = P.reduce((s, p) => s + p.gg, 0), media = gg ? tot / gg : null;
+    const alto = ultP && media && P.length > 2 && ultP.g > media * 1.5;
+    return `<div class="panel"><div class="row between" style="flex-wrap:nowrap;align-items:flex-start"><h3>${esc(c.nome)}</h3>${ult ? `<span class="pill ${daysTo(new Date(ult.d)) < -60 ? "warn" : "ok"}">Letto ${daysTo(new Date(ult.d)) === 0 ? "oggi" : plur(-daysTo(new Date(ult.d)), "giorno fa", "giorni fa")}</span>` : ""}</div>
+      <p class="small muted" style="margin:2px 0 0">${esc([c.casa && c.casa !== "tutte" ? casaNome(c.casa) : "", c.dove, c.codice].filter(Boolean).join(" · "))}</p>
+      ${ult ? `<dl class="kv small" style="margin-top:10px"><dt>Ultima lettura</dt><dd>${n1(+ult.v)}${esc(u)} il ${fd(new Date(ult.d))}</dd>${ultP ? `<dt>Ultimo periodo</dt><dd>${n1(ultP.q)}${esc(u)} in ${plur(ultP.gg, "giorno", "giorni")} (${n1(ultP.g)}${esc(u)} al giorno)</dd>` : ""}${media != null ? `<dt>Media</dt><dd>${n1(media)}${esc(u)} al giorno, circa ${n1(media * 365)}${esc(u)} all'anno</dd>` : ""}</dl>` : `<p class="small muted">Nessuna lettura: scrivi la prima qui sotto.</p>`}
+      ${alto ? `<div class="banner" style="margin-top:8px">Nell'ultimo periodo avete consumato molto più del solito (${n1(ultP.g)} contro ${n1(media)}${esc(u)} al giorno). Se è l'acqua, controlla che non ci siano perdite.</div>` : ""}
+      ${cntGrafico(P)}
+      <p class="small" style="margin:12px 0 4px"><b>Nuova lettura</b></p><div class="row" style="gap:6px"><input type="date" id="cnD-${esc(c.id)}" value="${iso(today)}" style="flex:1 1 140px;width:auto" aria-label="Data della lettura"><input type="number" step="any" min="0" inputmode="decimal" id="cnV-${esc(c.id)}" placeholder="Numero letto" style="flex:1 1 120px;width:auto" aria-label="Numero letto sul contatore"><button class="btn sm" data-cnadd="${esc(c.id)}">Aggiungi</button></div><span class="small muted" id="cnE-${esc(c.id)}"></span>
+      ${L.length ? `<details style="margin-top:8px"><summary>Tutte le letture (${L.length})</summary><div class="body"><div class="list small">${L.slice().reverse().map(x => `<div class="item" style="align-items:center"><span class="grow">${fd(new Date(x.d))}</span><b>${n1(+x.v)}${esc(u)}</b>${rmBtn("cnlet:" + c.id + ":" + x.id, "✕")}</div>`).join("")}</div></div></details>` : ""}
+      <details style="margin-top:8px"><summary>Modifica</summary><div class="body">${formHtml("cn-" + c.id, "", CNT_FIELDS(c), "Salva")}<div style="margin-top:8px">${rmBtn("cnt:" + c.id, "Elimina il contatore")}</div></div></details></div>`;
+  }).join("") || `<div class="panel"><p class="muted">Nessun contatore: aggiungi il primo qui sotto (luce, gas, acqua…).</p></div>`}</div>
+  <div style="margin-top:14px">${formHtml("contatore", "Aggiungi un contatore", CNT_FIELDS(null), "Aggiungi")}</div>`;
+};
+function bindContatori() {
+  document.querySelectorAll("[data-cnadd]").forEach(b => b.onclick = () => {
+    const id = b.dataset.cnadd, c = CONTATORI.find(x => x.id === id); if (!c) return;
+    const d = document.getElementById("cnD-" + id).value, v = parseFloat(String(document.getElementById("cnV-" + id).value).replace(",", "."));
+    if (!d || !(v >= 0)) { document.getElementById("cnE-" + id).textContent = "Scrivi la data e il numero letto."; return; }
+    (c.letture || (c.letture = [])).push({ id: uid(), d: new Date(d + "T00:00"), v }); route();
+  });
+}
+onSave("contatore", "i contatori", v => { CONTATORI.push(Object.assign({ id: uid(), letture: [] }, v)); });
+
+/* Liste di controllo: cose da fare ogni volta (chiudere il bungalow, partire…), da spuntare e ricominciare */
+const CHK_MODELLI = [
+  { nome: "Chiusura invernale del bungalow", casa: "seconda", voci: ["Svuota il frigorifero e lascialo aperto", "Butta la spazzatura", "Chiudi il rubinetto generale dell'acqua", "Sale grosso nei sifoni: lavabo del bagno 100 g, lavello 100 g, doccia 100 g", "WC: 300 g di sale grosso più un bicchiere d'acqua", "Termostato al minimo (antigelo)", "Stacca dalla presa TV, Fire TV e microonde", "Chiudi finestre e persiane", "Chiudi la porta a chiave"] },
+  { nome: "Apertura del bungalow", casa: "seconda", voci: ["Apri il rubinetto generale dell'acqua", "Fai scorrere l'acqua in tutti i rubinetti e tira lo sciacquone", "Accendi la stufa e il termostato", "Riattacca TV, Fire TV e microonde", "Apri le finestre per cambiare l'aria"] },
+  { nome: "Prima di partire per le vacanze", casa: "principale", voci: ["Butta la spazzatura e i cibi freschi", "Chiudi l'acqua", "Stacca le prese che non servono", "Chiudi finestre, persiane e porte", "Inserisci l'antifurto", "Avvisa il vicino con le chiavi"] }
+];
+const chkFatte = l => (l.voci || []).filter(x => x.ok).length;
+V.checklist = sub => {
+  const l = sub && CHECKLIST.find(x => x.id === sub);
+  if (l) {
+    onSave("chk-" + l.id, "le liste di controllo", v => { l.nome = v.nome; l.casa = v.casa; });
+    const n = chkFatte(l), t = (l.voci || []).length;
+    return head(esc(l.nome), "Spunta ogni cosa man mano che la fai. Quando hai finito, «Ricomincia» toglie tutte le spunte per la prossima volta.") + `<a class="btn ghost sm" href="#/checklist" style="margin-bottom:12px">← Tutte le liste</a>
+    <div class="panel"><div class="row between"><h2>${n} di ${t} fatte</h2>${l.fatta ? `<span class="small muted">Ultima volta completata il ${fd(new Date(l.fatta))}</span>` : ""}</div><div class="bar" style="margin:8px 0 12px"><i style="width:${t ? n / t * 100 : 0}%"></i></div>
+      <div class="list">${(l.voci || []).map(x => `<div class="item" style="align-items:center"><label class="grow" style="display:flex;gap:10px;align-items:center;cursor:pointer"><input type="checkbox" data-chkv="${esc(x.id)}" ${x.ok ? "checked" : ""} style="width:22px;height:22px;flex:none"><span style="${x.ok ? "text-decoration:line-through;color:var(--muted)" : ""}">${esc(x.t)}</span></label>${rmBtn("chkv:" + l.id + ":" + x.id, "✕")}</div>`).join("") || `<p class="muted small">La lista è vuota: aggiungi la prima cosa da fare qui sotto.</p>`}</div>
+      <div class="row" style="margin-top:10px;gap:6px;flex-wrap:nowrap"><input type="text" id="chkT" placeholder="Aggiungi una cosa da fare"><button class="btn sm" id="chkAdd">Aggiungi</button></div>
+      <div class="row" style="margin-top:12px;gap:6px"><button class="btn ghost sm" id="chkReset"${n ? "" : " disabled"}>Ricomincia (togli tutte le spunte)</button></div></div>
+    <details class="panel" style="margin-top:14px"><summary>Modifica il nome o elimina la lista</summary><div class="body">${formHtml("chk-" + l.id, "", [{ k: "nome", l: "Nome", req: 1, v: l.nome }, casaSel(l.casa)], "Salva")}<div style="margin-top:8px">${rmBtn("chk:" + l.id, "Elimina la lista")}</div></div></details>`;
+  }
+  const base = CHECKLIST.filter(x => casaVa(x.casa)), liberi = CHK_MODELLI.filter(m => !CHECKLIST.some(x => x.nome === m.nome));
+  return head("Liste di controllo", "Le cose da fare ogni volta, nello stesso ordine: chiudere il bungalow per l'inverno, partire per le vacanze, aprire casa. Si spuntano e si ricominciano.") + casaChips() + `
+  <div class="grid g2">${base.map(x => { const n = chkFatte(x), t = (x.voci || []).length; return `<div class="panel"><h3>${esc(x.nome)}</h3><p class="small muted" style="margin:2px 0 8px">${n} di ${t} fatte${x.fatta ? `, completata l'ultima volta il ${fd(new Date(x.fatta))}` : ""}</p><div class="bar"><i style="width:${t ? n / t * 100 : 0}%"></i></div><p style="margin:10px 0 0"><a href="#/checklist/${esc(x.id)}">Apri la lista</a></p></div>`; }).join("") || `<div class="panel"><p class="muted">Nessuna lista: creane una qui sotto.</p></div>`}</div>
+  <div class="panel" style="margin-top:14px"><h2>Nuova lista</h2><div class="row" style="gap:6px;flex-wrap:nowrap"><input type="text" id="chkN" placeholder="Es. Cambio degli armadi"><button class="btn" id="chkNew">Crea</button></div><span class="small muted" id="chkErr"></span>
+    ${liberi.length ? `<p class="small" style="margin:12px 0 6px">Oppure parti da una lista già pronta (poi la cambi come vuoi):</p><div class="row" style="gap:6px">${liberi.map(m => `<button class="btn ghost sm" data-chkmod="${esc(m.nome)}">${esc(m.nome)}</button>`).join("")}</div>` : ""}</div>`;
+};
+function bindChecklist() {
+  const l = CHECKLIST.find(x => x.id === location.hash.split("/")[2]);
+  document.querySelectorAll("[data-chkv]").forEach(c => c.onchange = () => { const x = l && (l.voci || []).find(y => y.id === c.dataset.chkv); if (!x) return; x.ok = c.checked; if (l.voci.length && l.voci.every(y => y.ok)) l.fatta = new Date(); route(); });
+  const add = () => { const t = $("#chkT").value.trim(); if (!t || !l) return; (l.voci || (l.voci = [])).push({ id: uid(), t, ok: false }); route(); const n = $("#chkT"); if (n) n.focus(); };
+  if ($("#chkAdd")) { $("#chkAdd").onclick = add; $("#chkT").onkeydown = e => { if (e.key === "Enter") add(); }; }
+  if ($("#chkReset")) $("#chkReset").onclick = () => { if (l) { l.voci.forEach(y => { y.ok = false; }); route(); } };
+  const crea = (nome, casa, voci) => { const id = uid(); CHECKLIST.push({ id, nome, casa: casa || "tutte", voci: (voci || []).map(t => ({ id: uid(), t, ok: false })) }); location.hash = "#/checklist/" + id; };
+  if ($("#chkNew")) { const go = () => { const n = $("#chkN").value.trim(); if (!n) { $("#chkErr").textContent = "Scrivi il nome della lista."; return; } crea(n, state.casa === "seconda" || state.casa === "principale" ? state.casa : "tutte", []); }; $("#chkNew").onclick = go; $("#chkN").onkeydown = e => { if (e.key === "Enter") go(); }; }
+  document.querySelectorAll("[data-chkmod]").forEach(b => b.onclick = () => { const m = CHK_MODELLI.find(x => x.nome === b.dataset.chkmod); if (m) crea(m.nome, META.seconda || m.casa === "principale" ? m.casa : "tutte", m.voci); });
+}
+Object.assign(RM, {
+  cont: id => dropId(CONTATTI, id), abb: id => dropId(ABBONAMENTI, id), cnt: id => dropId(CONTATORI, id),
+  cnlet: (cid, lid) => { const c = CONTATORI.find(x => x.id === cid); if (c) dropId(c.letture || [], lid); },
+  chk: id => { dropId(CHECKLIST, id); location.hash = "#/checklist"; },
+  chkv: (lid, vid) => { const l = CHECKLIST.find(x => x.id === lid); if (l) dropId(l.voci || [], vid); }
+});
+
+/* Velocità di apertura: ogni apertura salva quanto tempo è servito per vedere i dati (ultime 10, in questo dispositivo) */
+function fmTempoAperto() {
+  if (fmTempoAperto.ok) return; fmTempoAperto.ok = true;
+  const r = { at: Date.now(), ms: Math.round(performance.now()), dove: window.FM_APP ? "telefono" : "PC", copia: !!PERS.veloce || !!window.FM_APP, ist: window.FM_IST_MS != null ? Math.round(window.FM_IST_MS) : null };
+  let L = []; try { L = JSON.parse(localStorage.getItem("fm-tempi") || "[]"); } catch (e) {}
+  L.unshift(r); L = L.slice(0, 10); try { localStorage.setItem("fm-tempi", JSON.stringify(L)); } catch (e) {}
+  // una copia anche nell'archivio comune, per capire da lontano dove l'apertura è lenta
+  setTimeout(() => { try {
+    const data = { L, ua: navigator.userAgent.slice(0, 160) };
+    if (window.FM_APP && window.FM_SB) window.FM_SB.auth.getSession().then(({ data: s }) => { if (s && s.session) window.FM_SB.from("docs").upsert({ path: "sys/avvio-telefono-" + s.session.user.id.slice(0, 8), data, updated_by: s.session.user.id, updated_at: new Date().toISOString() }).then(() => {}, () => {}); });
+    else if (PERS.supa && SUPA.mcp) supaUpsert([{ path: "sys/avvio-pc-" + String(PERS.myId || "x").slice(0, 8), data }]).catch(() => {});
+  } catch (e) {} }, 30000);
+}
+/* Apertura istantanea: la pagina iniziale viene ricordata e mostrata subito alla prossima apertura, mentre l'app carica */
+function fmIstantanea() {
+  document.body.classList.remove("ist");
+  clearTimeout(fmIstantanea.t);
+  if (!PERS.ready || !META.started || PERS.mode === "errore") return;
+  fmTempoAperto();
+  fmIstantanea.t = setTimeout(() => { try {
+    if (location.hash !== startHash() || document.body.classList.contains("menu")) return;
+    localStorage.setItem("fm-istantanea", JSON.stringify({ v: $("#view").innerHTML, t: $("#tabbar").innerHTML, s: $("#side").innerHTML, h: location.hash, at: Date.now() }));
+  } catch (e) {} }, 1500);
+}
+const fmVImp = V.impostazioni;
+V.impostazioni = () => {
+  let L = []; try { L = JSON.parse(localStorage.getItem("fm-tempi") || "[]"); } catch (e) {}
+  const s = ms => (ms / 1000).toLocaleString("it-IT", { maximumFractionDigits: 1 }) + " s";
+  return fmVImp() + `<div class="panel" style="margin-top:16px"><h2>Velocità di apertura</h2><p class="small">Quanto tempo è servito, su questo ${window.FM_APP ? "telefono" : "computer"}, per vedere i dati dopo aver aperto l'app.${L.some(x => x.ist != null) ? " La pagina iniziale compare subito dalla volta prima, poi si aggiorna." : ""}</p>
+    <div class="list small">${L.slice(0, 5).map(x => `<div class="item"><span class="grow">${new Date(x.at).toLocaleString("it-IT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span>${x.ist != null ? `<span class="muted">subito: ${s(x.ist)}</span>` : ""}<b>dati: ${s(x.ms)}</b></div>`).join("") || `<p class="muted">Ancora nessuna misura: chiudi e riapri l'app.</p>`}</div></div>`;
+};
+
 /* ---------- salvataggio e condivisione ---------- */
 const PLAN = {};
 const SCONTRINI = {};
@@ -4263,7 +4462,7 @@ const LOCAL_KEY = "familymanager-dati", LOCAL_IO = "familymanager-io";
 const ISO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
 const ser = v => JSON.stringify(v, (k, x) => k === "timer" ? undefined : x);
 const des = str => JSON.parse(str, (k, x) => typeof x === "string" && ISO_RE.test(x) ? new Date(x) : x);
-const STORE_ARR = { rooms: ROOMS, impianti: IMPIANTI, pins: PINS, bonus: BONUS, polizze: POLIZZE, coperture: COPERTURE, previdenza: PREVIDENZA, garanzie: GARANZIE, spese: SPESE, invest: INVEST, storico: STORICO, fisse: FISSE, devices: DEVICES, album: ALBUM, membri: MEMBRI, attivita: ATTIVITA, viaggi: VIAGGI, docv: DOCV, eventi: EVENTI, liste: LISTE, salute: SALUTE, armadietto: ARMADIETTO, dispensa: DISPENSA, prodotti: PRODOTTI, dspregole: DSP_REG, dspstorico: DSP_STORICO, codici: CODICI, veicoli: VEICOLI, scadCustom: SCAD_CUSTOM, accensioni: ACCENSIONI, manut: MANUT };
+const STORE_ARR = { rooms: ROOMS, impianti: IMPIANTI, pins: PINS, bonus: BONUS, polizze: POLIZZE, coperture: COPERTURE, previdenza: PREVIDENZA, garanzie: GARANZIE, spese: SPESE, invest: INVEST, storico: STORICO, fisse: FISSE, devices: DEVICES, album: ALBUM, membri: MEMBRI, attivita: ATTIVITA, viaggi: VIAGGI, docv: DOCV, eventi: EVENTI, liste: LISTE, salute: SALUTE, armadietto: ARMADIETTO, dispensa: DISPENSA, prodotti: PRODOTTI, dspregole: DSP_REG, dspstorico: DSP_STORICO, codici: CODICI, veicoli: VEICOLI, scadCustom: SCAD_CUSTOM, accensioni: ACCENSIONI, manut: MANUT, contatti: CONTATTI, abbonamenti: ABBONAMENTI, contatori: CONTATORI, checklist: CHECKLIST };
 const STORE_OBJ = { meta: META, mutuo: MUTUO, itin: ITIN, valigia: VALIGIA, drive: state.drive, plan: PLAN };
 const STORE_KEYS = () => Object.keys(STORE_ARR).concat(Object.keys(STORE_OBJ), ["doctree"], Object.keys(SCONTRINI).map(x => "sc_" + x));
 const storeGet = k => k.startsWith("sc_") ? { img: SCONTRINI[k.slice(3)] } : k === "doctree" ? docTree() : (STORE_ARR[k] || STORE_OBJ[k]);
@@ -4636,7 +4835,7 @@ function avvioVeloce() {
   if (!ok) return false;
   supaMcp();   // si chiede subito, in parallelo
   const db = supaDb();
-  PERS.supa = true; PERS.db = db; PERS.mode = "condiviso"; PERS.canWrite = true;
+  PERS.supa = true; PERS.veloce = true; PERS.db = db; PERS.mode = "condiviso"; PERS.canWrite = true;
   if (io) PERS.myId = io; else PERS.attesaId = true;
   ascoltaFm(db);
   Promise.resolve(window.claude.use("user")).then(async u => { if (!u) return; const id = await u.id(); try { localStorage.setItem(FM_MIO_ID, id); } catch (e) {} if (id !== PERS.myId) { PERS.myId = id; PERS.profileAsked = false; } PERS.attesaId = false; loadProfile(); }).catch(() => { PERS.attesaId = false; loadProfile(); });
@@ -4837,7 +5036,7 @@ function bindInizia() {
 onSave("inizia", "", v => { resetAll(v); location.hash = "#/"; saveNow(); return false; });
 
 /* ---------- router ---------- */
-const BIND = { stanze: bindStanze, stanza: bindStanza, mappa: bindMappa, polizze: bindPolizze, garanzie: bindGaranzie, spese: bindSpese, mutuo: bindMutuo, investimenti: bindInvestimenti, pareggio: bindPareggio, domotica: bindAssistente, assistente: bindAssistente, guida: bindGuida, foto: bindFoto, membri: bindMembri, drive: bindDrive, viaggi: bindViaggi, cerca: bindCerca, documenti: bindDocumenti, scadenze: bindScadenze, accensioni: bindAccensioni, manutenzioni: bindManutenzioni, home: bindHome, area: bindHome, dati: bindTransfer, personalizza: bindImpostazioni, impostazioni: bindImpostazioni, calendario: bindCalendario, inizia: bindInizia, spesa: bindSpesa, dispensa: bindDispensa, salute: bindSalute, veicoli: bindVeicoli };
+const BIND = { contatti: bindContatti, abbonamenti: bindAbbonamenti, contatori: bindContatori, checklist: bindChecklist, stanze: bindStanze, stanza: bindStanza, mappa: bindMappa, polizze: bindPolizze, garanzie: bindGaranzie, spese: bindSpese, mutuo: bindMutuo, investimenti: bindInvestimenti, pareggio: bindPareggio, domotica: bindAssistente, assistente: bindAssistente, guida: bindGuida, foto: bindFoto, membri: bindMembri, drive: bindDrive, viaggi: bindViaggi, cerca: bindCerca, documenti: bindDocumenti, scadenze: bindScadenze, accensioni: bindAccensioni, manutenzioni: bindManutenzioni, home: bindHome, area: bindHome, dati: bindTransfer, personalizza: bindImpostazioni, impostazioni: bindImpostazioni, calendario: bindCalendario, inizia: bindInizia, spesa: bindSpesa, dispensa: bindDispensa, salute: bindSalute, veicoli: bindVeicoli };
 let lastRoute = "";
 /* il pulsante appena toccato (−, +, data…) resta sotto il dito anche quando la pagina si ridisegna */
 let ULTIMO_TOCCO = null;
@@ -4858,7 +5057,7 @@ function ancoraDopo(a) {
 }
 function route() {
   if (!location.hash || location.hash === "#" || location.hash === "#/") { location.replace(startHash()); return; }
-  if (!PERS.ready) { $("#view").innerHTML = `<div class="panel" style="margin-top:24px"><p class="muted">Carico i dati della famiglia…</p></div>`; return; }
+  if (!PERS.ready) { if (!document.body.classList.contains("ist")) $("#view").innerHTML = `<div class="panel" style="margin-top:24px"><p class="muted">Carico i dati della famiglia…</p></div>`; return; }
   ensureIds();
   const yPrima = window.scrollY, stessa = location.hash === lastRoute;   // ridisegno della stessa pagina: resta dov'eri
   const anc = stessa ? ancoraPrima() : null;
@@ -4874,7 +5073,7 @@ function route() {
   const key = location.hash;
   if (key !== lastRoute) { window.scrollTo(0, 0); lastRoute = key; }
   else if (stessa) { const fix = () => { if (!ancoraDopo(anc) && yPrima > 0 && Math.abs(window.scrollY - yPrima) > 2) window.scrollTo(0, yPrima); }; if (!ancoraDopo(anc) && yPrima > 0) window.scrollTo(0, yPrima); requestAnimationFrame(fix); }
-  saveSoon();
+  saveSoon(); fmIstantanea();
 }
 window.addEventListener("hashchange", route);
 $("#scrim").onclick = closeDrawer;
@@ -4887,7 +5086,7 @@ refreshDerived();
 route();
 initPersistence();
 </script>
-<script>(function(){const B="d98c765da30a";let t=0;async function c(){if(document.hidden||Date.now()-t<10000)return;t=Date.now();try{const r=await fetch("versione.txt?"+Date.now(),{cache:"no-store"});if(r.ok){const v=(await r.text()).trim();if(v&&v!==B){try{const n=await fetch("index.html?fresco="+Date.now(),{cache:"no-store"});if(n.ok&&window.caches){const k=await caches.open("fm-v3");await k.put(new URL("index.html",location.href).href,n);}}catch(e){}let s="";try{s=sessionStorage.getItem("fm-agg")||"";sessionStorage.setItem("fm-agg",v);}catch(e){}if(s!==v)location.reload();}}}catch(e){}}document.addEventListener("visibilitychange",c);addEventListener("focus",c);setTimeout(c,3000);})();</script>
+<script>(function(){const B="ca3221b22b0b";let t=0;async function c(){if(document.hidden||Date.now()-t<10000)return;t=Date.now();try{const r=await fetch("versione.txt?"+Date.now(),{cache:"no-store"});if(r.ok){const v=(await r.text()).trim();if(v&&v!==B){try{const n=await fetch("index.html?fresco="+Date.now(),{cache:"no-store"});if(n.ok&&window.caches){const k=await caches.open("fm-v3");await k.put(new URL("index.html",location.href).href,n);}}catch(e){}let s="";try{s=sessionStorage.getItem("fm-agg")||"";sessionStorage.setItem("fm-agg",v);}catch(e){}if(s!==v)location.reload();}}}catch(e){}}document.addEventListener("visibilitychange",c);addEventListener("focus",c);setTimeout(c,3000);})();</script>
 <script>if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));</script>
 </body>
 </html>
