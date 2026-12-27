@@ -306,6 +306,16 @@ prova('Grafica nuova: «Adesso» sotto Composizione corporea, «Mangiato così»
   ok(await T('$("nowCard").hidden'),'con la grafica di prima il riquadro Adesso resta');
   ok(await T('!document.body.classList.contains("hf-new")'),'con la grafica di prima resta lo stile nuovo');
 });
+prova('Grafica nuova: «In breve» in cima a Corpo, Allenamento e Dieta e testi lunghi dietro «Perché?»', async ({T})=>{
+  for(const v of ["corpo","allenamento","dieta"]){ await T(`go("${v}")`); await new Promise(r=>setTimeout(r,700));
+    ok(await T(`!!$("brief-${v}")&&!$("brief-${v}").hidden&&$("brief-${v}").innerText.length>20`),'«In breve» manca in '+v);
+    ok(await T(`$("view-${v}").querySelector("header.top").nextElementSibling===$("brief-${v}")`),'«In breve» non è in cima a '+v); }
+  ok(/76,2 kg/.test(await T('$("brief-corpo").innerText')),'In breve di Corpo senza il peso giusto');
+  await T('go("cibo")'); await new Promise(r=>setTimeout(r,900));
+  ok(await T('document.querySelectorAll("#view-cibo .why-b").length')>=1,'la spiegazione lunga di Cibo non è dietro «Perché?»');
+  await T('localStorage.setItem("hf:look","old"); lookApply(); renderBrief("corpo"); 1');
+  ok(await T('$("brief-corpo").hidden'),'con la grafica di prima «In breve» resta');
+});
 function verOf(html){ const m=/id="verLine">HealthFit · versione (\d+)\.(\d+)/.exec(html); return m? +m[1]*1000+ +m[2] : null; }
 function cacheOf(sw){ const m=/const CACHE="hf-v(\d+)"/.exec(sw); return m? +m[1] : null; }
 function provaVersione(base){
