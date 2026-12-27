@@ -179,13 +179,18 @@ prova('Serie per muscolo e record della palestra', async ({T})=>{
   await T('go("allenamento"); setW("programma"); renderProgram(); 0');
   ok(await T('!document.getElementById("muscCard").hidden&&document.getElementById("gymPRCard").innerText.includes("Panca")'),'le schede muscoli e record non compaiono');
 });
-prova('Fabbisogno vero: conti giusti, calorie uguali finché non lo scegli', async ({T})=>{
+prova('Fabbisogno vero: conti giusti e calorie regolate da sole a piccoli passi', async ({T})=>{
   const r=await T(`(()=>{ body.entries=body.entries.filter(x=>x.date<shiftDate(todayISO(),-28)); for(let i=0;i<8;i++) body.entries.push({id:"rw"+i,date:shiftDate(todayISO(),-(i*3+1)),source:"manuale",weight:76,fat:18,bmr:1700}); for(let i=1;i<=20;i++){ const d=shiftDate(todayISO(),-i); const g=dayGoalRaw(d); const old=dayDoc(d)||{}; localStorage.setItem("diario:day-"+d,JSON.stringify({...old,meals:{pranzo:[{id:"m"+i,name:"Pasto",grams:500,kcal:Math.round(g+300),p:120,c:300,f:80}]}})); }
     return realTdee(); })()`);
   ok(r&&r.ok,'non calcola il fabbisogno vero: '+JSON.stringify(r)); ok(await T('tdeeFixOf(state.profile)')===0,'correzione attiva senza averla scelta'); const k0=await T('targets(state.profile).kcal'); const tg=await T('targets(state.profile)'); vicino(r.diff,300+tg.kcal-tg.tdee,40,'differenza dal fabbisogno stimato (mangiato 300 sopra l\'obiettivo, peso fermo)');
   vicino(await T('targets(state.profile).kcal'),k0,1,'le calorie sono cambiate senza scegliere');
   await T('state.profile.tdeeFix={k:300,date:todayISO()}; 0'); vicino(await T('targets(state.profile).kcal')-k0,300*await T('Math.min(1,Math.max(0.9,goalOf(state.profile).mult))'),40,'correzione non applicata');
   await T('state.profile.tdeeFix={k:2000,date:todayISO()}; 0'); ok(await T('targets(state.profile).kcal')-k0<=450,'correzione oltre il limite di 400 kcal');
+  const au=await T(`(()=>{ delete state.profile.tdeeFix; localStorage.removeItem("hf:tdeeAt"); const r=realTdee(); tdeeAuto(); const k1=tdeeFixOf(state.profile); tdeeAuto(); return {diff:r.diff,k1,k2:tdeeFixOf(state.profile),auto:(state.profile.tdeeFix||{}).auto}; })()`);
+  ok(Math.abs(au.diff)<120? au.k1===0 : (au.auto===1&&au.k1!==0&&au.k1>=-150&&au.k1<=100&&Math.sign(au.k1)===Math.sign(au.diff)),'regolazione automatica delle calorie sbagliata: '+JSON.stringify(au));
+  ok(au.k2===au.k1,'regola le calorie due volte di fila: '+JSON.stringify(au));
+  const tl=await T('(()=>{ const b=document.createElement("div"); tdeeLine(b); return b.textContent+"|"+b.querySelectorAll("button").length; })()');
+  ok(!/stima dell'app|Usa il fabbisogno/.test(tl)&&tl.endsWith("|0")&&/segui solo i pasti/.test(tl),'testo del fabbisogno poco chiaro: '+tl);
 });
 prova('Proteine divise nei pasti e domande del mattino', async ({T})=>{
   const r=await T('protSplit([{id:"colazione",name:"Colazione",foods:[{name:"Fette",p:6,kcal:200}]},{id:"pranzo",name:"Pranzo",foods:[{name:"Pollo",p:40,kcal:400}]}])');
@@ -235,6 +240,15 @@ prova('Esercizi fermi, muscolo verso l\'obiettivo, esami del sangue', async ({T,
   const M=await T(`(()=>{ body.entries.push(...[0,5,10,30,35,40,45,50].map((k,i)=>({id:"mu"+i,date:shiftDate(todayISO(),-(50-k)),source:"bilancia",weight:76,muscle:33+i*0.1}))); return muscleProgress(); })()`);
   ok(M&&M.gain>0,'muscolo guadagnato non calcolato'); await T('go("corpo"); renderBody(); 0'); await new Promise(r=>setTimeout(r,400));
   ok(await T('!document.getElementById("muscGainCard").hidden'),'la scheda del muscolo non compare');
+  ok(!errori.length,'errori: '+errori.join(' | '));
+});
+prova('Muscolo: mezzo chilo in meno è oscillazione, non perdita (caso 27/12)', async ({T,errori})=>{
+  const r=await T(`(()=>{ body.entries=body.entries.filter(e=>!(+e.muscle>0)); [[1,33.5],[3,33.2],[6,33.4],[9,33.0],[12,33.1],[15,32.9],[18,33.0]].forEach(([k,m],i)=>body.entries.push({id:"mq"+i,date:shiftDate(MUSC_GOAL.from,k),source:"bilancia",weight:70,muscle:m}));
+    const M=muscleProgress(); return {M, line:muscLine(M)}; })()`);
+  ok(r.M&&r.M.stable,'mezzo chilo segnato come perdita: '+JSON.stringify(r.M));
+  ok(/stabile/.test(r.line)&&!/al mese/.test(r.line),'riga sbagliata: '+r.line);
+  const q=await T(`(()=>{ body.entries=body.entries.filter(e=>!(+e.muscle>0)); for(let k=0;k<=35;k+=3) body.entries.push({id:"mr"+k,date:shiftDate(MUSC_GOAL.from,k),source:"bilancia",weight:70,muscle:33-k*0.04}); return muscleProgress(); })()`);
+  ok(q&&!q.stable&&q.gain<0&&q.perM!=null&&q.perM<0,'variazione e ritmo al mese non vanno d\'accordo: '+JSON.stringify(q));
   ok(!errori.length,'errori: '+errori.join(' | '));
 });
 prova('Orologio: il giorno della gara riceve km e tempo obiettivo', async ({T})=>{

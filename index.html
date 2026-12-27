@@ -2582,7 +2582,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.84 (apertura più veloce: le calorie compaiono subito)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.85 (testi più chiari; le calorie della dieta le regola l'app da sola)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -6595,7 +6595,7 @@ function raceFreshness(){ const G=nfGoal(); if(!G) return null; const days=Math.
   for(let i=1;i<=days;i++){ const left=days-i, L= left<=0? 0 : left<=7? avg*0.45 : left<=14? avg*0.7 : avg*1.05; ctl+=(L-ctl)/42; atl+=(L-atl)/7; }
   return {days,ctl,atl,tsb:ctl-atl,name:G.name}; }
 function freshLine(){ const r=raceFreshness(); if(!r) return ""; const t=Math.round(r.tsb);
-  return ` Il giorno della gara (${r.name}, tra ${r.days} giorni), con il carico di adesso e lo scarico delle ultime 2 settimane, arriveresti con forma ${Math.round(r.ctl)} e freschezza ${t>=0?"+":""}${t}: `+(t<5? "freschezza bassa, nelle ultime 2 settimane servono meno km." : t>25? "freschezza alta: puoi permetterti un po' più di allenamento prima dello scarico." : "freschezza giusta (tra +5 e +25).")+" Per avere più forma alla gara, la forma deve salire adesso, non nelle ultime settimane."; }
+  return ` Il giorno della gara (${r.name}, tra ${r.days} giorni), con il carico di adesso e lo scarico delle ultime 2 settimane, arriveresti `+(t<5? "ancora stanco: nelle ultime 2 settimane bisogna correre meno." : t>25? "molto riposato: adesso puoi allenarti un po' di più." : "riposato al punto giusto.")+" La forma per la gara si costruisce adesso, non nelle ultime settimane."; }
 /* ---- 7. serie dure per muscolo ---- */
 const MUSC_SHOW=[["petto",10,20],["spalle",10,20],["dorso",10,20],["bicipiti",8,16],["tricipiti",8,16],["quadricipiti",6,12],["femorali",6,12],["glutei",6,12],["polpacci",4,10],["addome",4,12]];
 function muscleSets(days=7){ const from=shiftDate(todayISO(),-(days-1)), S={};
@@ -6631,15 +6631,22 @@ function realTdee(){ const tg=targets(state.profile); if(!tg) return null; const
   return {n,E:Math.round(E),M:Math.round(M),real:Math.round(real),diff:Math.round(diff),kgWeek:Math.round(slope*7*100)/100,ok:true}; }
 function tdeeFixOf(p){ const f=p&&p.tdeeFix; return f&&f.date&&f.date>=shiftDate(todayISO(),-90)? nfClamp(+f.k||0,-400,400) : 0; }
 function tdeeLine(box){ const r=realTdee(); if(!r) return; const line=(ic,t)=>{ const d=el("div","pline"); d.append(el("span","ic",ic), el("span",null,t)); box.appendChild(d); return d; };
-  if(!r.ok){ line("🔥",`Il tuo fabbisogno vero: lo calcolo quando avrai ${r.need? `almeno 14 giorni completi di cibo segnato nelle ultime 4 settimane (ora ${r.n})` : `almeno 6 pesate in 2 settimane (ora ${r.w})`}.`); return; }
+  if(!r.ok){ line("🔥",`Le calorie giuste per te le regolo io dai tuoi dati veri. Mi servono ancora ${r.need? `${14-r.n} giorni con tutto il cibo segnato` : `${Math.max(1,6-r.w)} pesate al mattino`}. Tu segui i pasti del giorno e segna quello che mangi.`); return; }
   const fx=tdeeFixOf(state.profile), K=v=>Math.round(v).toLocaleString("it-IT");
-  const d=line("🔥",`Il tuo fabbisogno vero (ultimi ${r.n} giorni segnati): hai mangiato in media ${K(r.E)} kcal e il peso ${r.kgWeek>0.05?"è salito":r.kgWeek<-0.05?"è sceso":"è rimasto stabile"}${Math.abs(r.kgWeek)>0.05? ` di ${fmt(Math.abs(r.kgWeek))} kg a settimana` : ""}: quindi consumi circa ${K(r.real)} kcal al giorno, la stima dell'app era ${K(r.M)} (${r.diff>0?"+":""}${K(r.diff)}).`);
-  if(Math.abs(r.diff)>=120){ const nk=nfClamp(Math.round((fx+r.diff)/10)*10,-400,400); if(Math.abs(nk-fx)>=60){ const b=el("button","btn ghost",`Usa il fabbisogno vero (${nk>0?"+":""}${nk} kcal al giorno)`); b.type="button"; b.style.marginTop="6px";
-      b.onclick=()=>{ const p=state.profile; p.tdeeFix={k:nk,date:todayISO()}; save("profile",p); feastMemo=null; toast(`Fabbisogno aggiornato: ${nk>0?"+":""}${nk} kcal al giorno ✓`); try{ renderAll(); }catch{} };
-      d.after(b); } }
-  if(fx) line("✅",`Già in uso una correzione di ${fx>0?"+":""}${fx} kcal al giorno (dal ${dateLong(state.profile.tdeeFix.date)}). Il controllo del grasso resta sempre attivo.`); }
+  line("🔥",tdeePlain(r,fx)); }
+/* v5.85: Daniele non vuole scegliere lui le calorie («sei tu il mio coach»): l'app le regola da sola, a piccoli passi */
+function tdeePlain(r,fx){ const K=v=>Math.round(v).toLocaleString("it-IT"), gap=Math.round(r.real-r.M+0);
+  const how= Math.abs(r.diff)<120? "Le calorie della dieta sono già giuste." : r.diff<0? "Per non prendere grasso ho abbassato un po' le calorie della dieta." : "Per aiutarti a mettere muscolo ho alzato un po' le calorie della dieta, sempre senza prendere grasso.";
+  return `Dai tuoi pesi e da quello che hai mangiato vedo che il tuo corpo consuma circa ${K(r.real)} kcal al giorno. ${how}${fx? ` Correzione in uso: ${fx>0?"+":""}${fx} kcal al giorno.` : ""} Le ricontrollo io ogni 2 settimane: tu segui solo i pasti del giorno.`; }
+function tdeeAuto(){ try{ const p=state.profile; if(!p) return; const r=realTdee(); if(!r||!r.ok) return; const fx=tdeeFixOf(p), t=todayISO();
+  let nk=nfClamp(Math.round((fx+r.diff)/10)*10,-400,400); if(Math.abs(r.diff)<120) nk=fx;
+  const last=localStorage.getItem("hf:tdeeAt")||""; if(last&&last>shiftDate(t,-14)) return;
+  if(nk>fx){ let fw=null; try{ fw=fatWatch(); }catch{} if(fw&&fw.st==="alarm") return; nk=Math.min(nk,fx+100); } else nk=Math.max(nk,fx-150);
+  if(Math.abs(nk-fx)<60){ if(fx&&p.tdeeFix){ p.tdeeFix.date=t; save("profile",p); } return; }
+  p.tdeeFix={k:nk,date:t,auto:1}; save("profile",p); localStorage.setItem("hf:tdeeAt",t); feastMemo=null;
+  toast(nk<fx? `Dieta regolata: ${fx-nk} kcal in meno al giorno, così non prendi grasso.` : `Dieta regolata: ${nk-fx} kcal in più al giorno per i muscoli.`,7000); try{ renderAll(); }catch{} }catch(e){ console.warn("fabbisogno",e); } }
 function tdeeText(){ try{ const r=realTdee(), fx=tdeeFixOf(state.profile); if(!r||!r.ok) return fx? `Fabbisogno corretto di ${fx} kcal/giorno dai dati veri.` : "";
-  return `FABBISOGNO VERO (ultimi ${r.n} giorni con cibo segnato e peso): consuma circa ${r.real} kcal/giorno contro la stima ${r.M} (peso ${r.kgWeek} kg/settimana)${fx? `; correzione già applicata ${fx} kcal` : ""}.`; }catch{ return ""; } }
+  return `FABBISOGNO VERO (ultimi ${r.n} giorni con cibo segnato e peso): consuma circa ${r.real} kcal/giorno contro la stima ${r.M} (peso ${r.kgWeek} kg/settimana)${fx? `; correzione già applicata ${fx} kcal` : ""}. Le calorie le regola l'app da sola ogni 2 settimane: NON chiedere a Daniele di cambiarle o di scegliere numeri, digli solo cosa mangiare.`; }catch{ return ""; } }
 /* ---- 10. proteine divise nei pasti ---- */
 function protSplit(meals){ const w=+(state.profile&&state.profile.weight)||75, min=Math.max(20,Math.round(w*0.3/5)*5), main=/colaz|pranz|cena/i;
   const L=(meals||[]).filter(m=>main.test((m.name||"")+" "+(m.id||""))).map(m=>({name:((mealList().find(x=>x.id===m.id)||{}).name||m.name||"pasto"),p:sumFoods(m.foods||[]).p})).filter(x=>(x.p||0)>=0);
@@ -6753,17 +6760,25 @@ function gymStalls(){ const by={}; (tlog.sessions||[]).filter(s=>s.date>=shiftDa
 function stallText(){ const S=gymStalls(); if(!S.length) return ""; return "ESERCIZI FERMI (4 sedute di fila senza migliorare, ultime 8 settimane): "+S.map(s=>`${s.name} (massimale stimato ${s.b} kg dal ${s.since})`).join(", ")+". Per sbloccarli cambia per 3-4 settimane lo schema (es. da 3x8 a 4x5 più pesante o 3x12 più leggero) o una variante simile, senza aggiungere serie né tempo."; }
 function stallHTML(){ const S=gymStalls(); if(!S.length) return ""; return `<div class="pline"><span class="ic">⏸</span><span>Fermi da 4 sedute: ${S.map(s=>s.name.replace(/</g,"")).join(", ")}. Succede a tutti: chiedi al coach di cambiare per qualche settimana ripetute o variante (lo sa già).</span></div>`; }
 /* ---- muscolo guadagnato verso l'obiettivo (+4-5 kg dal 8/12/2026) ---- */
-const MUSC_GOAL={from:"2026-12-08",kg:[4,5]};
+const MUSC_GOAL={from:"2026-12-08",kg:[4,5]}, MUSC_NOISE=0.6; /* sotto 0,6 kg la bilancia oscilla: non è guadagno né perdita */
+function muscLine(M){ const d=new Date(M.from+"T12:00:00").toLocaleDateString("it-IT",{day:"numeric",month:"short"});
+  if(M.stable) return `Muscolo: stabile dal ${d} (${M.gain>0?"+":""}${fmt(M.gain)} kg, dentro l'oscillazione normale della bilancia di circa ±0,5 kg). Obiettivo +4-5 kg.`;
+  return `Muscolo: ${M.gain>0?"+":""}${fmt(M.gain)} kg dal ${d}${M.perM!=null? `, ${M.perM>0?"+":""}${fmt(M.perM)} kg al mese` : ""} (obiettivo +4-5 kg).`; }
 function muscleProgress(){ const E=sortedEntries().filter(e=>+e.muscle>10&&+e.muscle<80); if(E.length<3) return null; const med=a=>{ const s=a.slice().sort((x,y)=>x-y); return s[Math.floor(s.length/2)]; };
   const base0=E.filter(e=>e.date>=MUSC_GOAL.from).slice(0,3), base= base0.length>=2? base0 : E.filter(e=>e.date<MUSC_GOAL.from).slice(-3); if(base.length<2) return null;
   const now=E.filter(e=>e.date>=base[0].date).slice(-3), b=med(base.map(e=>+e.muscle)), c=med(now.map(e=>+e.muscle)), tr=bodyTrend("muscle",60);
-  const days=Math.max(1,(new Date(now[now.length-1].date)-new Date(base[0].date))/864e5), perM= tr&&tr.span>=21? tr.perWeek*4.35 : null;
-  return {b,c,gain:Math.round((c-b)*10)/10,perM: perM==null? null : Math.round(perM*100)/100, from:base[0].date, days:Math.round(days), fat: (()=>{ const f=bodyTrend("fat",60); return f? Math.round(f.perWeek*4.35*10)/10 : null; })()}; }
+  const days=Math.max(1,(new Date(now[now.length-1].date)-new Date(base[0].date))/864e5);
+  /* v5.85: ritmo e variazione dalla stessa retta, solo con le pesate dall'inizio (prima il ritmo usava 60 giorni e poteva contraddire la variazione) */
+  const S=E.filter(e=>e.date>=base[0].date), t0=new Date(base[0].date).getTime(), X=S.map(e=>(new Date(e.date).getTime()-t0)/864e5), Y=S.map(e=>+e.muscle), n=S.length;
+  let slope=null; if(n>=5){ const mx=X.reduce((a,b)=>a+b,0)/n, my=Y.reduce((a,b)=>a+b,0)/n; let num=0,den=0; X.forEach((x,i)=>{ num+=(x-mx)*(Y[i]-my); den+=(x-mx)*(x-mx); }); if(den>0) slope=num/den; }
+  const span=n? X[n-1] : 0, gain= slope!=null&&span>=7? slope*span : c-b, perM= slope!=null&&span>=21? slope*30.4 : null;
+  const g1=Math.round(gain*10)/10, stable=Math.abs(gain)<MUSC_NOISE;
+  return {b,c,gain:g1,stable,perM: perM==null? null : Math.round(perM*100)/100, from:base[0].date, days:Math.round(days), fat: (()=>{ const f=bodyTrend("fat",60); return f? Math.round(f.perWeek*4.35*10)/10 : null; })()}; }
 function renderMuscGainCard(){ const card=$("muscGainCard"); if(!card) return; const M=muscleProgress(); card.hidden=!M; if(!M) return;
   const left=Math.max(0,MUSC_GOAL.kg[0]-M.gain), mo= M.perM>0.05? Math.ceil(left/M.perM) : null;
-  card.innerHTML=`<h2>💪 Muscolo verso l'obiettivo</h2><div class="cs-mini"><div><b>${M.gain>0?"+":""}${fmt(M.gain)} kg</b><span>dal ${new Date(M.from+"T12:00:00").toLocaleDateString("it-IT",{day:"numeric",month:"short"})}</span></div><div><b>${M.perM==null? "–" : (M.perM>0?"+":"")+fmt(M.perM)+" kg"}</b><span>al mese</span></div><div><b>${fmt(MUSC_GOAL.kg[0])}-${fmt(MUSC_GOAL.kg[1])} kg</b><span>obiettivo</span></div></div><p class="note"></p>`;
-  card.querySelector(".note").textContent=(M.perM==null? "Il ritmo al mese lo calcolo dopo 3 settimane di pesate. " : mo? `Con questo ritmo l'obiettivo arriva tra circa ${mo} mesi. ` : M.perM<=0.05? "Ora il muscolo è fermo: normale mentre prepari la mezza; deve almeno restare stabile. " : "")+(M.fat!=null? `Grasso: ${M.fat>0?"+":""}${fmt(M.fat)}% al mese. ` : "")+"La bilancia sbaglia di qualche etto da un giorno all'altro: conta l'andamento di mesi, insieme a vita e foto. Per crescere: proteine circa 2 g/kg, serie dure per petto, spalle e braccia, sonno."; }
-function muscGainText(){ try{ const M=muscleProgress(); if(!M) return ""; return `MUSCOLO (bilancia, muscolo scheletrico): ${M.gain>0?"+":""}${M.gain} kg dal ${M.from}${M.perM!=null? `, ritmo ${M.perM} kg/mese` : ""}; obiettivo +4-5 kg. Non deve scendere durante la preparazione delle gare.`; }catch{ return ""; } }
+  card.innerHTML=`<h2>💪 Muscolo verso l'obiettivo</h2><div class="cs-mini"><div><b>${M.stable? "stabile" : (M.gain>0?"+":"")+fmt(M.gain)+" kg"}</b><span>dal ${new Date(M.from+"T12:00:00").toLocaleDateString("it-IT",{day:"numeric",month:"short"})}</span></div><div><b>${M.perM==null? "–" : (M.perM>0?"+":"")+fmt(M.perM)+" kg"}</b><span>al mese</span></div><div><b>${fmt(MUSC_GOAL.kg[0])}-${fmt(MUSC_GOAL.kg[1])} kg</b><span>obiettivo</span></div></div><p class="note"></p>`;
+  card.querySelector(".note").textContent=(M.stable? `Per ora la differenza (${M.gain>0?"+":""}${fmt(M.gain)} kg) è dentro l'oscillazione normale della bilancia: il muscolo è stabile, non lo stai perdendo. ` : "")+(M.perM==null? "Il ritmo al mese lo calcolo dopo 3 settimane di pesate. " : mo? `Con questo ritmo l'obiettivo arriva tra circa ${mo} mesi. ` : M.perM<=0.05? "Ora il muscolo è fermo: normale mentre prepari la mezza; deve almeno restare stabile. " : "")+(M.fat!=null? `Grasso: ${M.fat>0?"+":""}${fmt(M.fat)}% al mese. ` : "")+"La bilancia sbaglia di qualche etto da un giorno all'altro: conta l'andamento di mesi, insieme a vita e foto. Per crescere: proteine circa 2 g/kg, serie dure per petto, spalle e braccia, sonno."; }
+function muscGainText(){ try{ const M=muscleProgress(); if(!M) return ""; return `MUSCOLO (bilancia, muscolo scheletrico): ${M.gain>0?"+":""}${M.gain} kg dal ${M.from}${M.stable? " (STABILE: dentro l'oscillazione della bilancia ±0,5 kg, NON è una perdita: non allarmare Daniele)" : ""}${M.perM!=null? `, ritmo ${M.perM} kg/mese` : ""}; obiettivo +4-5 kg. Non deve scendere durante la preparazione delle gare.`; }catch{ return ""; } }
 /* ---- esami del sangue per chi corre (dal medico) ---- */
 function renderBloodCard(){ const card=$("bloodCard"); if(!card) return; let done="", snooze=""; try{ done=localStorage.getItem("hf:bloodDone")||""; snooze=localStorage.getItem("hf:bloodSnooze")||""; }catch{}
   const t=todayISO(), due= !done||done<shiftDate(t,-182), show= view==="diario"&&state.date===t&&t>="2027-01-07"&&due&&!(snooze&&snooze>t)&&!!race&&!!(race.goal||(state.profile||{}).halfGoal); card.hidden=!show; if(!show) return;
@@ -13054,10 +13069,10 @@ function goalBoard(box,line){ const L=[];
       if(V){ const t=predictSec(V.v,+g.km); L.push(["🏁",`${g.name||raceLabel(+g.km)} tra ${days} giorni: oggi la chiuderesti in ${hms2(t)}`+(tg? ` · obiettivo ${hms2(tg)}: ${t<=tg? "ci sei" : "mancano "+hms2(t-tg)}` : "")+"."]); }
       else L.push(["🏁",`${g.name||raceLabel(+g.km)} tra ${days} giorni: il tempo previsto arriva con le prime corse da 5 km o il test di soglia.`]); } }catch{}
   try{ const G=goalPace(); if(G){ const from=rpBlockFrom(G.g), wk=rpWeek(mondayOf(todayISO())); L.push(["🎯",`Km a ritmo gara (${nfPace(G.p)}/km): ${fmt(wk)} questa settimana`+(todayISO()>=from? `, ${fmt(rpWeek(from))} dall'inizio del blocco (ne servono ${+G.g.km<30? "40-60" : "60-90"}).` : `; il blocco per la gara parte il ${dateLong(from)}.`)]); } }catch{}
-  try{ const r0=raceFreshness(); if(r0){ const t=Math.round(r0.tsb); L.push([t>=5&&t<=25?"✅":"⚠️",`Freschezza prevista il giorno della gara: ${t>=0?"+":""}${t} (giusta tra +5 e +25).`]); } }catch{}
-  try{ const M=muscleProgress(); if(M) L.push([M.gain>=0?"💪":"⚠️",`Muscolo: ${M.gain>0?"+":""}${fmt(M.gain)} kg dal ${new Date(M.from+"T12:00:00").toLocaleDateString("it-IT",{day:"numeric",month:"short"})}${M.perM!=null? `, ${M.perM>0?"+":""}${fmt(M.perM)} kg al mese` : ""} (obiettivo +4-5 kg).`]); }catch{}
+  try{ const r0=raceFreshness(); if(r0){ const t=Math.round(r0.tsb); L.push([t>=5&&t<=25?"✅":"⚠️",t<5? "Il giorno della gara, con il piano di adesso, arriveresti ancora stanco: nelle ultime 2 settimane bisogna correre meno." : t>25? "Il giorno della gara arriveresti molto riposato: adesso puoi allenarti un po' di più." : "Il giorno della gara arriverai riposato al punto giusto."]); } }catch{}
+  try{ const M=muscleProgress(); if(M) L.push([M.stable||M.gain>0?"💪":"⚠️",muscLine(M)]); }catch{}
   try{ const S=gymStalls(); if(S.length) L.push(["⏸",`Palestra: ${S.length===1? "1 esercizio fermo" : S.length+" esercizi fermi"} da 4 sedute (${S.map(x=>x.name).slice(0,3).join(", ")}).`]); }catch{}
-  try{ const R=realTdee(), fx=tdeeFixOf(state.profile); if(R&&R.ok&&Math.abs(R.real-R.M)>=120&&Math.abs(Math.round((fx+R.diff)/10)*10-fx)>=60) L.push(["🔥",`Il tuo fabbisogno vero è circa ${Math.round(R.real).toLocaleString("it-IT")} kcal (stima ${Math.round(R.M).toLocaleString("it-IT")}): puoi aggiornarlo in Dieta → Fase della dieta.`]); }catch{}
+  try{ const fx=tdeeFixOf(state.profile), f=(state.profile||{}).tdeeFix; if(fx&&f&&f.auto) L.push(["🔥",`Dieta: le calorie le regolo io sul tuo consumo vero (${fx>0?"+":""}${fx} kcal al giorno). Tu segui solo i pasti del giorno.`]); }catch{}
   try{ const t=tandaPred(), g=race&&race.goal; if(t&&!(g&&+g.km>=40&&g.date>=todayISO())&&(state.profile||{}).marGoal) L.push(["🛣️",`Maratona con i km di adesso: ${hms2(t.sec)} (media ${Math.round(t.K)} km a settimana).`]); }catch{}
   if(!L.length) return; const h=el("div","pline"); h.style.marginTop="8px"; h.append(el("span","ic","🏁"), el("b",null,"Gare e fisico")); box.appendChild(h); L.forEach(([ic,t])=>line(ic,t)); }
 function progTips(wSt,kSt,pLow,tLow,pg,rg){ const T=[], gain=rg[0]>0, loss=rg[1]<0, kt=r(pg.avgT||0), runHeavy=!!(race&&race.plan);
@@ -13081,7 +13096,7 @@ function renderProgress(){ try{ renderPhaseCard(); }catch(e){} try{ renderMornCa
   const g=state.profile.goal, rg=RANGE[g]||[-0.3,0.3]; let warn=0, known=0, wSt=0, kSt=0, pLow=0, tLow=0;
   const line=(ic,t)=>{ const d=el("div","pline"); d.append(el("span","ic",ic), el("span",null,t)); box.appendChild(d); };
   if(pg.weight){ known++; const pct=pg.weight.perWeek/pg.weight.last*100, ok=pct>=rg[0]&&pct<=rg[1]; if(!ok) warn++; wSt= ok? 0 : pct>rg[1]? 1 : -1;
-    line(ok?"✅":"⚠️",`Peso: ${pg.weight.perWeek>0?"+":""}${fmt(pg.weight.perWeek)} kg a settimana (${fmt(pct)}%). `+(ok?"Ritmo giusto per il tuo obiettivo.": pct<rg[0]? (rg[0]<0? "Stai calando più in fretta del previsto." : pct<0? "Il peso scende invece di salire." : "Stai salendo più piano del previsto.") : (rg[1]>0? "Stai salendo più in fretta del previsto." : pct>0? "Il peso sale invece di scendere." : "Stai calando più piano del previsto."))); }
+    line(ok?"✅":"⚠️",(Math.abs(pg.weight.perWeek)<0.05? "Peso: stabile. " : `Peso: ${pg.weight.perWeek>0?"+":""}${fmt(pg.weight.perWeek)} kg a settimana. `)+(ok?"Ritmo giusto per il tuo obiettivo.": pct<rg[0]? (rg[0]<0? "Stai calando più in fretta del previsto." : pct<0? "Il peso scende invece di salire." : "Stai salendo più piano del previsto.") : (rg[1]>0? "Stai salendo più in fretta del previsto." : pct>0? "Il peso sale invece di scendere." : "Stai calando più piano del previsto."))); }
   else line("📏","Peso: servono almeno due pesate a distanza di una settimana per vedere l'andamento.");
   if(pg.last7>=3&&pg.avgT){ known++; const d=(pg.avgK-pg.avgT)/pg.avgT*100, ok=Math.abs(d)<=10; if(!ok) warn++; kSt= ok? 0 : d>0? 1 : -1;
     line(ok?"✅":"⚠️",`Calorie: media ${r(pg.avgK)} kcal contro ${r(pg.avgT)} di obiettivo negli ultimi ${pg.last7} giorni registrati (${d>0?"+":""}${r(d)}%).`);
@@ -15120,6 +15135,7 @@ async function loadAll(){
   if(!p||!goalOf(p)) go("profilo"); else { renderAll(); if(view==="profilo") fillProfile(); }
   refreshProgress().catch(()=>{});
   onceT("fw",()=>fatWatchApply(),6000);
+  onceT("tdee",()=>tdeeAuto(),9000);
 }
 (async()=>{
   try{ history.replaceState({v:"diario"},""); }catch{}
