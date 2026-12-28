@@ -434,6 +434,10 @@ prova('Attrezzi comprati: tavoletta e kettlebell dentro le routine guidate, stes
   ok(r.prima,'senza attrezzi le routine devono restare quelle di prima'); ok(r.ng&&r.avvio,'la tavoletta non è nella routine Ginocchia forti'); ok(r.nsc,'la tavoletta non è nella preparazione allo sci');
   ok(r.ns&&r.inch,'il kettlebell non è in Schiena forte'); ok(r.tempo,'la routine si è allungata'); ok(r.fig,'mancano le figure delle versioni con attrezzo');
 });
+prova('Rifai la scheda: la richiesta al coach chiede per forza gli attrezzi comprati', async ({T})=>{
+  const r=await T(`(()=>{ const e=state.profile.equipment=state.profile.equipment||{}; e.items=["Manubri","Kettlebell","TRX / anelli"]; e.other="Cinghie da sospensione"; csGet(); const g=cs.sports.includes("palestra")? cs.sp.palestra : {days:[1],place:"casa"}; let t=""; try{ t=csPrompt(g,null,false,false); }catch(err){ t="ERR "+err.message; } return t; })()`);
+  ok(/ATTREZZI COMPRATI DA USARE PER FORZA/.test(r)&&/Kettlebell/.test(r)&&/Cinghie da sospensione/.test(r),'la richiesta al coach non obbliga a usare gli attrezzi comprati: '+r.slice(0,200));
+});
 function verOf(html){ const m=/id="verLine">HealthFit · versione (\d+)\.(\d+)/.exec(html); return m? +m[1]*1000+ +m[2] : null; }
 function cacheOf(sw){ const m=/const CACHE="hf-v(\d+)"/.exec(sw); return m? +m[1] : null; }
 function provaVersione(base){
