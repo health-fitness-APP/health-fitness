@@ -405,6 +405,35 @@ prova('Corda comprata: nel riscaldamento della palestra si salta la corda al pos
     return out; })()`);
   for(const k in r){ const x=r[k]; ok(x.senza,k+': senza corda deve restare il cardio leggero'); ok(x.corda&&!x.cardio&&x.avvio,k+': con la corda il riscaldamento resta quello solito '+JSON.stringify(x)); ok(x.m1<=x.m0,k+': la corda allunga il riscaldamento ('+x.m0+' → '+x.m1+' min)'); ok(x.fig,'manca la figura della corda'); }
 });
+prova('Attrezzi comprati: kettlebell e cinghie entrano nella scheda salvata al posto di un esercizio, senza serie in più', async ({T})=>{
+  const r=await T(`(()=>{ const e=state.profile.equipment=state.profile.equipment||{}; e.items=["Manubri","Panca regolabile"]; e.other="";
+    const mk=()=>({name:"Prova",days:[{title:"Lunedì – Gambe",exercises:[{name:"Squat con bilanciere",sets:4,reps:"6-8",rest:"120 s"},{name:"Leg curl con manubrio",sets:3,reps:"10-12",rest:"60 s"},{name:"Affondi con manubri",sets:3,reps:"10",rest:"60 s"}]},{title:"Giovedì – Tirata",exercises:[{name:"Trazioni alla sbarra",sets:4,reps:"6-8",rest:"120 s"},{name:"Rematore con manubrio",sets:3,reps:"10",rest:"90 s"}]},{title:"Sabato – Corsa",kind:"run",exercises:[]}],weekMap:{0:null,1:0,2:null,3:null,4:1,5:null,6:2},startDate:mondayOf(todayISO()),fromCoach:true});
+    state.program=mk(); const senza=eqProgFix({quiet:true}).length;
+    e.items.push("Kettlebell","TRX / anelli"); e.other="Kettlebell regolabile 12-24 kg, Cinghie da sospensione, Tavoletta propriocettiva";
+    const sets0=state.program.days.flatMap(d=>d.exercises).reduce((a,x)=>a+x.sets,0), n0=state.program.days.flatMap(d=>d.exercises).length;
+    const fatti=eqProgFix({quiet:true}); const ex=state.program.days.flatMap(d=>d.exercises), nomi=ex.map(x=>x.name);
+    const ancora=eqProgFix({quiet:true}).length, manca=eqProgMissing();
+    state.program=mk(); state.program.eqNo={kb:1,trx:1}; const no=eqProgFix({quiet:true}).length;
+    return {senza,fatti:fatti.map(o=>o.to),nomi,sets:ex.reduce((a,x)=>a+x.sets,0),sets0,n:ex.length,n0,ancora,manca,no,affondi:nomi.includes("Affondi con manubri")}; })()`);
+  ok(r.senza===0,'senza attrezzi nuovi la scheda non va toccata');
+  ok(r.nomi.includes('Swing con il kettlebell')&&!r.nomi.includes('Leg curl con manubrio'),'il kettlebell non è entrato al posto del leg curl: '+r.nomi.join(', '));
+  ok(r.nomi.includes('Rematore inverso alle cinghie')&&!r.nomi.includes('Rematore con manubrio'),'le cinghie non sono entrate al posto del rematore: '+r.nomi.join(', '));
+  ok(r.sets===r.sets0&&r.n===r.n0,'serie o esercizi in più: '+r.sets0+' → '+r.sets);
+  ok(r.ancora===0&&!r.manca.length,'rifà il cambio o dice che manca ancora qualcosa: '+r.manca.join(','));
+  ok(r.no===0,'dopo «Annulla» non deve rifarlo da solo'); ok(r.affondi,'lo step non è arrivato: gli affondi non vanno cambiati');
+});
+prova('Attrezzi comprati: tavoletta e kettlebell dentro le routine guidate, stesso tempo', async ({T})=>{
+  const r=await T(`(()=>{ const e=state.profile.equipment=state.profile.equipment||{}; e.items=["Manubri"]; e.other=""; const out={};
+    const n0g=strEx("ginocchia").map(x=>x[0]), m0g=stretchMin("ginocchia"), n0s=strEx("schienaforte").map(x=>x[0]), m0s=stretchMin("schienaforte");
+    e.other="Tavoletta propriocettiva, Kettlebell regolabile 12-24 kg"; e.items.push("Kettlebell");
+    const ng=strEx("ginocchia").map(x=>x[0]), ns=strEx("schienaforte").map(x=>x[0]), nsc=strEx("sciprep").map(x=>x[0]);
+    startStretch("ginocchia"); const st=STR.steps.map(x=>x.n); STR.run=false; clearInterval(strDraw.t); $("strOv").hidden=true;
+    return {prima:n0g.includes("Equilibrio su una gamba")&&n0s.includes("Camminata con un manubrio"), ng:ng.includes("Equilibrio sulla tavoletta")&&!ng.includes("Equilibrio su una gamba"), nsc:nsc.includes("Equilibrio sulla tavoletta"),
+      ns:ns.includes("Camminata con il kettlebell"), inch:/kettlebell/.test(strEx("schienaforte").find(x=>x[0]==="Inchino dall'anca")[1]), avvio:st.includes("Equilibrio sulla tavoletta"),
+      tempo:stretchMin("ginocchia")===m0g&&stretchMin("schienaforte")===m0s, fig:!!STR_FIG["Equilibrio sulla tavoletta"]&&!!STR_FIG["Camminata con il kettlebell"]&&figSVG("Equilibrio sulla tavoletta").length>50}; })()`);
+  ok(r.prima,'senza attrezzi le routine devono restare quelle di prima'); ok(r.ng&&r.avvio,'la tavoletta non è nella routine Ginocchia forti'); ok(r.nsc,'la tavoletta non è nella preparazione allo sci');
+  ok(r.ns&&r.inch,'il kettlebell non è in Schiena forte'); ok(r.tempo,'la routine si è allungata'); ok(r.fig,'mancano le figure delle versioni con attrezzo');
+});
 function verOf(html){ const m=/id="verLine">HealthFit · versione (\d+)\.(\d+)/.exec(html); return m? +m[1]*1000+ +m[2] : null; }
 function cacheOf(sw){ const m=/const CACHE="hf-v(\d+)"/.exec(sw); return m? +m[1] : null; }
 function provaVersione(base){

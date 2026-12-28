@@ -2588,7 +2588,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.93 (la corda per saltare ora c'è nel riscaldamento della palestra, al posto del cardio leggero)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.94 (kettlebell, cinghie da sospensione e tavoletta ora sono davvero nella scheda e negli esercizi guidati)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -5881,9 +5881,9 @@ function lastText(name){ const l=lastFor(name); if(!l) return "";
   return "Ultima volta ("+new Date(l.date+"T12:00:00").toLocaleDateString("it-IT",{day:"numeric",month:"short"})+"): "+sets; }
 /* ----- recupero consigliato e progressione dei carichi ----- */
 function repRange(r){ const m=String(r||"").match(/(\d+)\s*[-–/a]\s*(\d+)/); if(m) return [+m[1],+m[2]]; const n=+firstNum(r); return n? [n,n] : null; }
-const BW_RE=/trazion|pull.?up|chin.?up|push.?up|piegament|dip|parallele|squat a corpo|air squat|affond|lunge|sit.?up|crunch|plank|burpee|pistol|step.?up|mountain|jump|muscle.?up|ponte|glute bridge|hollow|leg raise|australian|inverted row|corpo libero|bodyweight|calisthenics/i;
+const BW_RE=/trazion|pull.?up|chin.?up|push.?up|piegament|dip|parallele|squat a corpo|air squat|affond|lunge|sit.?up|crunch|plank|burpee|pistol|step.?up|mountain|jump|muscle.?up|ponte|glute bridge|hollow|leg raise|australian|inverted row|rematore inverso|ginocchia al petto|cinghie|sospension|trx|corpo libero|bodyweight|calisthenics/i;
 /* v4.67: «Tappetino», «Sbarra», «Panca»… non sono pesi: decide il nome. Solo bilanciere, manubri, macchine, cavi, elastici… tolgono il corpo libero */
-const W_EQ=/bilanciere|manubr|kettlebell|macchin|machine|cav[oi]|carrucol|pulley|smith|elastic|band|disch|palla medica|medicine|sacca|landmine|pressa|leg press|trx/;
+const W_EQ=/bilanciere|manubr|kettlebell|macchin|machine|cav[oi]|carrucol|pulley|smith|elastic|band|disch|palla medica|medicine|sacca|landmine|pressa|leg press/;   // v5.94: cinghie da sospensione (TRX) = corpo libero, niente kg
 function isBodyweight(x){ const eq=(x.equip||"").toLowerCase(), nm=x.name||"", wName=/bilanciere|manubr|kettlebell|macchina|machine|cav|pulley|smith|press/i.test(nm);
   if(/corpo libero|bodyweight|tappetin|nessun|a terra/.test(eq)&&!W_EQ.test(eq)) return !wName; if(eq&&W_EQ.test(eq)&&!/gilet/.test(eq)) return false; return BW_RE.test(nm)&&!wName; }
 /* allenamento già aperto: se il consiglio dice di aumentare il gilet e non hai ancora fatto serie, gilet e serie prendono il peso consigliato */
@@ -9319,8 +9319,15 @@ function warmK(){ try{ return bfOn()? "riscaldamentoS" : "riscaldamento"; }catch
 const STRETCH_TIPS=["Prima di allenarti fai mobilità dinamica (movimenti ampi e controllati), non allungamenti fermi: quelli vanno DOPO.","Tieni ogni posizione 30-60 secondi, senza molleggiare.","Deve tirare, non fare male: se senti dolore torna indietro.","Respira lento ed espira mentre ti allunghi: il muscolo si rilassa di più.","Meglio 10 minuti tutti i giorni che un'ora una volta a settimana.","Dopo una corsa lunga o una giornata sugli sci fai la routine con calma: aiuta a sentirti meno rigido il giorno dopo."];
 /* v5.93: corda per saltare comprata → nel riscaldamento della palestra prende il posto del cardio leggero (2 giri con 15 s per riprendere fiato, stessi minuti, niente volume in più) */
 function hasRope(){ try{ return eqHas(/corda per saltare|salto della corda|jump ?rope/i); }catch{ return false; } }
-function strEx(k){ const R=STRETCH[k]; if(!R) return []; if(!/^riscaldamento/.test(k)||!hasRope()) return R.ex;
-  return R.ex.flatMap(x=>{ if(x[0]!=="Cardio leggero") return [x]; const t=x[2]>=110? 45 : 30, c=["Salto della corda","Salti piccoli sull'avampiede, ginocchia morbide, gomiti vicini al corpo: girano i polsi, non le braccia. Ritmo tranquillo, devi solo scaldarti",t,0];
+/* v5.94: anche tavoletta e kettlebell DENTRO le routine guidate (stesso posto e stesso tempo dell'esercizio che sostituiscono) */
+function hasBoard(){ try{ return eqHas(/tavoletta|balance board/i); }catch{ return false; } }
+function hasKb(){ try{ return eqHas(/kettlebell/i); }catch{ return false; } }
+const STR_SWAP={"Equilibrio su una gamba":()=>hasBoard()&&["Equilibrio sulla tavoletta","1. Tavoletta vicino a un muro o a una sedia, per sicurezza.\n2. Sali con un piede al centro, ginocchio appena piegato: tieni la tavoletta in piano, senza che i bordi tocchino terra.\n3. Guarda avanti. Quando è facile, chiudi gli occhi per pochi secondi. È l'esercizio che protegge caviglie e ginocchia nella corsa."],
+ "Camminata con un manubrio":()=>hasKb()&&["Camminata con il kettlebell","1. Kettlebell da 12-16 kg in una mano sola, braccio lungo il fianco.\n2. Cammina piano, busto dritto: non piegarti verso il peso e non alzare la spalla.\n3. A metà tempo cambia mano. Allena il core come quando porti tua figlia in braccio."],
+ "Inchino dall'anca":()=>hasKb()&&["Inchino dall'anca","1. In piedi, piedi larghi come il bacino, ginocchia appena piegate, il kettlebell da 12 kg tenuto per la maniglia con due mani.\n2. Spingi il sedere indietro e porta il busto in avanti con la schiena DRITTA, finché senti tirare dietro le cosce.\n3. Torna su spingendo il bacino in avanti. È lo stesso movimento dello swing, fatto piano: il modo giusto per chinarti a prendere tua figlia."]};
+function strEx(k){ const R=STRETCH[k]; if(!R) return []; const sw=x=>{ const f=STR_SWAP[x[0]], r=f&&f(); return r? [r[0],r[1],x[2],x[3]] : x; };
+  if(!/^riscaldamento/.test(k)||!hasRope()) return R.ex.map(sw);
+  return R.ex.map(sw).flatMap(x=>{ if(x[0]!=="Cardio leggero") return [x]; const t=x[2]>=110? 45 : 30, c=["Salto della corda","Salti piccoli sull'avampiede, ginocchia morbide, gomiti vicini al corpo: girano i polsi, non le braccia. Ritmo tranquillo, devi solo scaldarti",t,0];
     return [c,["Riprendi fiato","Cammina sul posto e scuoti le braccia",15,0],c]; }); }
 function stretchMin(k){ const R={ex:strEx(k)}; return Math.round(R.ex.reduce((a,x)=>a+x[2]*(x[3]?2:1)+5,0)/60); }
 function renderStretchCard(){ const host=$("stretchBox"); if(!host) return; host.innerHTML="";
@@ -9336,7 +9343,6 @@ function eqStrTip(k,n){ try{ const mb=eqHas(/miniband|mini band/), fr=eqHas(/foa
     if(/^Squat al muro|^Squat a corpo libero/.test(n)) return "\nCon la miniband sopra le ginocchia: spingi le ginocchia verso fuori.";
     if(/^Ponte/.test(n)) return "\nCon la miniband sopra le ginocchia: tienile aperte mentre sali.";
     if(/^Passi laterali/.test(n)) return "\nCon la miniband attorno alle caviglie o sopra le ginocchia."; }
-  if(eqHas(/tavoletta/)&&/^Equilibrio su una gamba/.test(n)) return "\nFallo sulla tavoletta propriocettiva, vicino a un muro: piede al centro, ginocchio morbido.";
   if(k==="corsa"||k==="riposo"||k==="palestra"||k==="palestraOggi"||k==="sci"){
     if(fr&&/^Polpacci/.test(n)) return "\nPrima 1 minuto di foam roller sui polpacci, poi l'allungamento.";
     if(fr&&/^Quadricipiti/.test(n)) return "\nPrima 1 minuto di foam roller sulle cosce, poi l'allungamento.";
@@ -9487,6 +9493,8 @@ Object.assign(STR_FIG,{
  "Superman":{props:FIG_GROUND,hold:1,poses:[{H:[148,130],N:[134,134],P:[86,134],E1:[156,136],W1:[176,136],E2:[156,136],W2:[176,136],K1:[60,136],A1:[34,136],T1:[30,140],K2:[60,136],A2:[34,136],T2:[30,140]},
    {H:[146,120],N:[132,128],P:[86,134],E1:[154,124],W1:[174,118],E2:[154,124],W2:[174,118],K1:[60,130],A1:[36,124],T1:[30,128],K2:[60,130],A2:[36,124],T2:[30,128]}]}
 });
+/* v5.94: figure delle versioni con l'attrezzo */
+STR_FIG["Camminata con il kettlebell"]=Object.assign({},STR_FIG["Camminata con un manubrio"],{props:'<path d="M71 86 Q76 78 81 86" stroke="#5b544e" stroke-width="3" fill="none"/><circle cx="76" cy="94" r="8" fill="#5b544e"/>'+FIG_GROUND}); STR_FIG["Equilibrio sulla tavoletta"]=Object.assign({},STR_FIG["Equilibrio su una gamba"],{props:'<rect x="86" y="138" width="44" height="5" rx="2" fill="#b98a5e"/><path d="M101 143 Q108 150 115 143" fill="#8a6a48"/>'+FIG_GROUND});
 function figSVG(name){ const F=STR_FIG[name]; if(!F) return ""; const base=F.front? FIG_FRONT : FIG_SIDE;
   let P=F.poses.map(p=>({...base,...p})); let kt;
   if(F.hold){ P=[P[0],P[1],P[1],P[0]]; kt="0;0.3;0.75;1"; } else kt=P.map((_,i)=>(i/(P.length-1)).toFixed(3)).join(";");
@@ -9503,6 +9511,7 @@ function figSVG(name){ const F=STR_FIG[name]; if(!F) return ""; const base=F.fro
 const STR_IMG={"Inchino dall'anca":"Good_Morning","Camminata con un manubrio":"Farmers_Walk","Polpacci al muro":"Calf_Stretch_Hands_Against_Wall","Flessori dell'anca":"Kneeling_Hip_Flexor","Femorali seduto":"Seated_Floor_Hamstring_Stretch","Glutei a figura 4":"Ankle_On_The_Knee","Adduttori a farfalla":"Groin_and_Back_Stretch","Dorsali in ginocchio":"Childs_Pose","Spalle a braccio incrociato":"Shoulder_Stretch","Tricipiti dietro la testa":"Triceps_Stretch","Ginocchia al petto":"Hug_Knees_To_Chest","Collo":"Side_Neck_Stretch","Cerchi con le braccia":"Arm_Circles","Gatto e mucca":"Cat_Stretch","Squat a corpo libero":"Bodyweight_Squat","Affondi alternati":"Bodyweight_Walking_Lunge","Ponte per i glutei":"Butt_Lift_Bridge","Piegamenti facili":"Incline_Push-Up","Affondo con rotazione":"Worlds_Greatest_Stretch","Caviglie":"Standing_Soleus_And_Achilles_Stretch","Femorali sdraiato":"Hamstring_Stretch","Piriforme seduto":"Dancers_Stretch"};
 const STR_NOVID=/^(recupero|respirazione|riprendi fiato|torna camminando|cardio leggero|allungo \d)$/i;
 const STR_VQ={"Plank con tocchi alle spalle":"plank shoulder tap tocchi alle spalle esecuzione corretta","Abduzioni in piedi":"abduzione anca in piedi esercizio","Ponte su una gamba":"ponte glutei su una gamba esercizio","Squat al muro":"wall sit squat al muro esercizio","Affondo indietro":"affondo indietro corpo libero esecuzione","Discesa dal gradino":"step down eccentrico ginocchio esercizio","Polpacci su una gamba":"calf raise una gamba sul gradino","Equilibrio su una gamba":"equilibrio su una gamba esercizio propriocettivo","Passi laterali":"passi laterali con elastico esercizio glutei","Plank laterale":"plank laterale esecuzione corretta"};
+STR_VQ["Equilibrio sulla tavoletta"]="tavoletta propriocettiva equilibrio una gamba esercizio caviglia"; STR_VQ["Camminata con il kettlebell"]="suitcase carry kettlebell camminata un lato core";
 function strVidQ(n){ if(STR_VQ[n]) return "https://www.youtube.com/results?search_query="+encodeURIComponent(STR_VQ[n]); return "https://www.youtube.com/results?search_query="+encodeURIComponent(n+" "+(STRETCH[STR.k]&&STRETCH[STR.k].warm? "riscaldamento palestra esercizio" : STR.k==="tecnica"? "andature corsa esercizio" : STR.k==="ginocchia"? "esercizio rinforzo ginocchia corsa" : "stretching come si fa")); }
 function strDraw(){ const ov=$("strOv"); if(!ov||!STR) return; const s=STR.steps[STR.i], R=STRETCH[STR.k], nx=STR.steps[STR.i+1];
   const upd=()=>{ const t=ov.querySelector(".str-t"); t.textContent= STR.prep>0? `Pronto… ${STR.prep}` : `${STR.left}`; t.classList.toggle("prep",STR.prep>0); ov.querySelector('[data-a="pause"]').textContent= STR.run? "Pausa" : "Riprendi"; };
@@ -9581,7 +9590,8 @@ function csApplyProgram(res,gym,run){
   const past0=pastKeep();
   state.program={name:res.name||"Il mio programma",summary:res.summary||"",progression:res.progression||"",days:out,weekMap:map,extraMap:xmap,startDate:mondayOf(todayISO()),pastDays:past0,
     settings:{days:String(out.length),place:(gym&&gym.place)||"",level:(gym&&gym.level)||"",notes:(gym&&gym.notes)||"",spec:cs.spec||""},fromCoach:true};
-  save("program",state.program); if(imported&&imported.active){ imported.active=false; save("programImported",imported); } }
+  save("program",state.program); if(imported&&imported.active){ imported.active=false; save("programImported",imported); }
+  setTimeout(()=>eqProgFix(),1500); }
 $("csGen").onclick=async()=>{ csGet();
   if(!sample){ setStatus("csStatus","Il coach non è disponibile: serve l'AI attiva (Profilo → Impostazioni AI e dati).",true); return; }
   const p=state.profile, g=goalOf(p); if(!p){ toast("Completa prima il profilo"); return; }
@@ -9787,6 +9797,7 @@ const IT_EN=[[/panca piana|distension[ei] su panca|bench/,"bench press"],[/panca
 const EQ_IT=[[/manubr/,"d"],[/bilanciere ez|\bez\b/,"e"],[/bilanciere/,"b"],[/macchina|machine|smith/,"m"],[/cav[io]|carrucol|pulley/,"c"],[/kettlebell/,"k"],[/elastic/,"n"],[/corpo libero/,"w"]];
 /* abbinamenti verificati nome italiano → esercizio del Free Exercise DB (il primo che corrisponde vince; per attrezzo: d manubri, b bilanciere, m macchina, s smith, c cavi, k kettlebell, w corpo libero, e EZ, n elastici, _ altrimenti; null = nessuna foto adatta) */
 const EXRULES=[
+ [/camminata con il kettlebell|suitcase/,{_:"Farmers_Walk"}],
  [/passi laterali|camminata laterale|lateral (band )?walk|monster walk|side.?step/,{_:"Monster_Walk"}],   // v4.98: non le alzate laterali delle spalle
  [/affond\w* saltat|jump(ing)? lunge|split jump/,{_:"Split_Jump"}],
  [/donkey kick|calci\w* dell.?asino/,{_:"Glute_Kickback"}],
@@ -10834,7 +10845,7 @@ function tmStretchKey(x){ const n=((x.name||"")+" "+(x.note||"")+" "+(x.tip||"")
   if(/\bsci\b/.test(n)) return "sci"; if(!/panca|chest|pett|spalle|shoulder|lat|pulldown|rematore|row|curl|tricip|bicip|military|pull/.test(all)&&/squat|leg|affond|lunge|stacco|polpacc|femoral|quadric/.test(all)) return "corsa";
   return "palestra"; }
 function strFit(k,T){ const mk=ex=>{ const o=[]; ex.forEach(([n,tip,sec,sides])=>{ if(sides){ o.push({n,tip,sec,side:"lato destro"}); o.push({n,tip,sec,side:"lato sinistro"}); } else o.push({n,tip,sec,side:""}); }); return o; };
-  const tot=a=>a.reduce((t,s)=>t+s.sec+5,0), base=STRETCH[k].ex.slice(), have=new Set(base.map(e=>e[0]));
+  const tot=a=>a.reduce((t,s)=>t+s.sec+5,0), base=strEx(k).slice(), have=new Set(base.map(e=>e[0]));
   if(/^(corsa|palestra|sci|riposo)$/.test(k)) for(const kk of ["palestra","corsa","riposo","sci"]) for(const e of STRETCH[kk].ex){ if(tot(mk(base))>=T*0.9) break; if(!have.has(e[0])&&!/collo|respiraz/i.test(e[0])){ have.add(e[0]); base.push(e); } }
   let st=mk(base); while(st.length>3&&tot(st)>T*1.25){ base.pop(); st=mk(base); }
   const hold=st.reduce((t,s)=>t+s.sec,0), f=Math.max(0.5,Math.min(1.6,(T-5*st.length)/Math.max(1,hold)));
@@ -13764,7 +13775,7 @@ function eqUseHints(e){ const h=[];
   if(eqHas(/foam roller|pallina/,e)) h.push("foam roller e pallina per massaggio nel recupero dopo palestra e corsa (1-2 min per muscolo)");
   if(eqHas(/rack/,e)&&eqHas(/^bilanciere$/,e)) h.push("bilanciere sul rack per squat, panca e military press");
   Object.keys(EQ_INFO).forEach(k=>{ const I=EQ_INFO[k]; if(I.hint&&eqHas(new RegExp(k.toLowerCase().split(" ")[0]),e)) h.push(I.hint); });
-  if(h.length) h.push("usa questi attrezzi per SOSTITUIRE esercizi, mai per aggiungere esercizi, serie o sedute: il carico settimanale palestra più corsa resta quello");
+  if(h.length) h.push("ogni attrezzo comprato (kettlebell, cinghie da sospensione, step…) deve comparire DAVVERO in almeno un esercizio della scheda, scritto nel nome (es. «Swing con il kettlebell», «Rematore inverso alle cinghie»); usa questi attrezzi per SOSTITUIRE esercizi, mai per aggiungere esercizi, serie o sedute: il carico settimanale palestra più corsa resta quello");
   return h.join("; "); }
 function persistEquip(){ if(state.profile){ const o=state.profile.equipment||{}; state.profile.equipment={items:[...draft.equipment.items],other:draft.equipment.other,max:Object.assign({},o.max),buy:Object.assign({},o.buy)}; if(Array.isArray(o.wish)) state.profile.equipment.wish=o.wish; save("profile",state.profile); } }
 const EQ_FREQ=["Manubri","Bilanciere","Panca piana","Rack / gabbia squat","Lat machine","Cavi / pulley","Smith machine","Leg press","Tapis roulant","Cyclette","Kettlebell","Elastici"];
@@ -13846,7 +13857,7 @@ const EQ_INFO={
  "Torcia frontale":{why:"Ti serve per correre la mattina presto, quando è ancora buio: vedi dove metti i piedi (meno storte) e le auto ti vedono.",use:"Corsa col buio",how:["Fascia sulla fronte, ben stretta ma comoda: non deve ballare mentre corri.","Inclina la luce verso il basso, 3-5 metri davanti ai piedi, così non abbagli chi incontri.","Caricala con il cavo USB-C la sera prima delle corse col buio."],vq:"come usare torcia frontale per correre",hint:"torcia frontale: corre la mattina presto al buio, quindi le corse del mattino si possono fare anche d'inverno prima dell'alba"},
  "Step regolabile":{why:"Ti serve per gambe e ginocchia della corsa: step-up e discesa dal gradino al posto di affondi o della discesa dalla sedia, e come appoggio per la panca.",use:"Step-up",how:["Un piede intero sullo step, busto dritto.","Sali spingendo con il tallone del piede sopra, senza aiutarti con l'altro.","Scendi lento in 2-3 secondi. 8-10 per gamba."],vq:"step up esercizio corretto ginocchio",hint:"step regolabile: step-up e discesa dal gradino al posto di affondi (gambe e ginocchia per la corsa)"},
  "Landmine":{why:"Utile ma non indispensabile: con il bilanciere che hai permette spinte e rotazioni più amiche delle spalle e della schiena (landmine press, rotazioni). Sostituisce la military press o un esercizio di core, non aggiunge niente.",use:"Landmine press",how:["Un'estremità del bilanciere nel supporto, l'altra in mano davanti alla spalla.","In piedi o in mezzo affondo, pancia tirata in dentro.","Spingi in alto e in avanti, scendi lento. 8-10 per braccio."],vq:"landmine press come si fa",hint:"landmine: landmine press al posto della military press, rotazioni landmine al posto di un esercizio di core"},
- "Tavoletta propriocettiva":{why:"Ti serve per caviglie e ginocchia della corsa: va nella routine «Ginocchia forti» e nel riscaldamento al posto dell'equilibrio su una gamba a terra, stesso tempo.",use:"Equilibrio sulla tavoletta",how:["Tavoletta vicino a un muro o a una sedia per sicurezza.","Sali con un piede al centro, ginocchio appena piegato.","Tieni la tavoletta in piano 30-40 secondi, poi cambia piede. Quando è facile, chiudi gli occhi per pochi secondi."],vq:"tavoletta propriocettiva esercizi caviglia corsa",hint:"tavoletta propriocettiva: equilibrio sulla tavoletta al posto dell'equilibrio su una gamba a terra"},
+ "Tavoletta propriocettiva":{why:"Ti serve per caviglie e ginocchia della corsa: nella routine «Ginocchia forti» e nella preparazione allo sci l'equilibrio su una gamba si fa sulla tavoletta, stesso tempo.",use:"Equilibrio sulla tavoletta",how:["Tavoletta vicino a un muro o a una sedia per sicurezza.","Sali con un piede al centro, ginocchio appena piegato.","Tieni la tavoletta in piano 30-40 secondi, poi cambia piede. Quando è facile, chiudi gli occhi per pochi secondi."],vq:"tavoletta propriocettiva esercizi caviglia corsa",hint:"tavoletta propriocettiva: equilibrio sulla tavoletta al posto dell'equilibrio su una gamba a terra"},
  "Anelli":{why:"Non indispensabile per i tuoi obiettivi: utili per rematore inverso e dip più completi, ma con sbarra, parallele e manubri hai già tutto. Compralo solo se vuoi variare: sostituirebbe il rematore con manubrio.",use:"Rematore inverso agli anelli",how:["Anelli alla sbarra all'altezza della vita.","Corpo dritto inclinato all'indietro, talloni a terra.","Tira il petto verso gli anelli stringendo le scapole, scendi lento. 8-12 ripetizioni."],vq:"rematore inverso anelli come si fa",hint:"anelli: rematore inverso agli anelli al posto del rematore con manubrio"},
  "Fermadischi":{why:"Ti servono per la sicurezza: tengono fermi i dischi sul bilanciere e sul bilanciere EZ. Non sono un esercizio, ma senza i dischi possono scivolare.",use:"",how:["Infila i dischi fino in fondo.","Chiudi il fermadischi subito dopo l'ultimo disco, su entrambi i lati.","Controlla che siano chiusi prima di ogni serie."],vq:"fermadischi bilanciere come si usano",hint:""},
  "Power band":{why:"Ti serve per le trazioni: se non ne fai ancora 8 pulite, la banda alla sbarra ti aiuta a farle complete al posto delle trazioni parziali. Quando ne fai 8 da solo non serve più.",use:"Trazioni assistite con la banda",how:["Aggancia la banda alla sbarra e infila un piede o un ginocchio nell'anello.","Parti a braccia tese, scapole giù.","Tira il petto verso la sbarra e scendi lento. Usa la banda più sottile possibile."],vq:"trazioni assistite power band come si fa",hint:"power band: trazioni assistite al posto di trazioni parziali o negative, finché non ne fa 8 complete"},
@@ -13875,11 +13886,41 @@ function renderEqWish(){ const box=$("eqWish"); if(!box) return; const p=state.p
     const bt=el("button","btn",x.ord? "Arrivato" : "Comprato"); bt.type="button"; bt.style.cssText="flex:0 0 auto;width:auto;padding:8px 14px;font-size:14px";
     bt.onclick=()=>eqWishBought(i); r.append(t,bt);
     box.appendChild(makeSwipe(r,()=>{ const q=state.profile, ww=q.equipment.wish, it=ww[i]; delUndo("Tolto da comprare: "+it.n,()=>{ ww.splice(i,1); save("profile",q); renderEqWish(); },()=>{ ww.splice(i,0,it); save("profile",q); renderEqWish(); }); },x.n)); }); }
+/* v5.94: ogni attrezzo comprato va DAVVERO nella scheda salvata (non solo nei testi del coach): se la scheda non lo usa, lo metto io AL POSTO di un esercizio (stesse serie, niente volume in più). Vale per la scheda già salvata, per quella nuova del coach e quando tocchi «Comprato»/«Arrivato» */
+const EQ_SWAP=[
+ {k:"kb",n:"Kettlebell",has:()=>eqHas(/kettlebell/),used:/kettlebell|\bkb\b|swing/,
+  to:[{re:/leg curl|curl (per i |dei )?femorali|femorali|good morning|hip extension|iperestension|stacco a gambe tese con manubri/,x:{name:"Swing con il kettlebell",equip:"Kettlebell",reps:"12-15",muscles:["glutei","femorali","lombari"],tip:"Parti da 12 kg. Piegati dalle anche (sedere indietro, schiena dritta), spingi il bacino in avanti: il kettlebell sale per lo slancio, non lo alzi con le braccia."}},
+      {re:/goblet/,x:{name:"Goblet squat con il kettlebell",equip:"Kettlebell",muscles:["quadricipiti","glutei","addome"],tip:"Kettlebell stretto al petto con due mani, scendi tra le ginocchia con il busto dritto."}},
+      {re:/farmer|contadino|suitcase|camminata con (un |il |i )?manubri/,x:{name:"Camminata con il kettlebell da un lato",equip:"Kettlebell",muscles:["addome","avambracci","trapezi"],tip:"Kettlebell pesante in una mano sola, cammina dritto senza piegarti dall'altra parte, poi cambia mano."}}]},
+ {k:"trx",n:"Cinghie da sospensione",has:()=>eqHas(/cinghie|sospension|trx/),used:/cinghie|sospension|trx/,
+  to:[{re:/rematore (con (il |un )?)?manubri|rematore a un braccio|rematore manubrio|one.?arm.*row|dumbbell row|rematore inverso/,x:{name:"Rematore inverso alle cinghie",equip:"Cinghie da sospensione",reps:"8-12",muscles:["dorso","bicipiti","trapezi"],tip:"Maniglie all'altezza della vita, corpo dritto inclinato indietro: tira il petto alle maniglie stringendo le scapole. Più sei inclinato, più è difficile."}},
+      {re:/(crunch inverso|ginocchia al petto|knee (raise|tuck)|mountain climber)/,x:{name:"Ginocchia al petto alle cinghie",equip:"Cinghie da sospensione",reps:"8-12",muscles:["addome"],tip:"Piedi nelle cinghie, in posizione di piegamento: porta le ginocchia al petto senza alzare troppo il sedere, torna lento."}},
+      {re:/^(piegamenti|flessioni|push.?up)(?! facili)/,x:{name:"Piegamenti alle cinghie",equip:"Cinghie da sospensione",reps:"8-12",muscles:["petto","tricipiti","spalle"],tip:"Maniglie basse, corpo dritto inclinato in avanti: scendi tra le maniglie con i gomiti a 45 gradi e risali."}}]},
+ {k:"step",n:"Step regolabile",has:()=>eqHas(/^step/),used:/\bstep\b|gradino/,
+  to:[{re:/affond|lunge|discesa dalla sedia|salita sulla (sedia|panca)|step.?up/,x:{name:"Step-up sullo step",equip:"Step regolabile",reps:"8-10 per gamba",muscles:["quadricipiti","glutei"],tip:"Step a 20 cm: piede intero sopra, sali spingendo con il tallone senza aiutarti con l'altra gamba, scendi lento in 2-3 secondi."}}]}];
+function eqProgFix(opt){ try{ const ap=activeProg(); if(!ap||ap.kind!=="ai") return []; const pr=ap.pr; if(!Array.isArray(pr.days)||!pr.days.length) return [];
+  if(logCtx&&logCtx.live) return []; pr.eqNo=pr.eqNo||{};
+  const txt=x=>((x&&x.name||"")+" "+(x&&x.equip||"")).toLowerCase(), gymDays=pr.days.filter(d=>d&&d.kind!=="run"&&Array.isArray(d.exercises)&&d.exercises.length);
+  if(!gymDays.length) return [];
+  const before=JSON.stringify(pr.days), done=[];
+  EQ_SWAP.forEach(S=>{ if(pr.eqNo[S.k]||!S.has()) return; if(gymDays.some(d=>d.exercises.some(x=>S.used.test(txt(x))))) return;
+    for(const T of S.to){ let from=null; gymDays.forEach(d=>d.exercises.forEach(x=>{ if(!from&&!x.cmb&&T.re.test(String(x.name||"").toLowerCase())&&!done.some(o=>o.to===x.name)) from=x.name; }));
+      if(!from) continue; const where=[];
+      gymDays.forEach(d=>d.exercises.forEach((x,i)=>{ if(x.name!==from) return; d.exercises[i]={...x,...T.x,sets:x.sets,rest:x.rest,eqFrom:from}; where.push(String(d.title||"").split(/\s[–-]\s/)[0]); }));
+      done.push({k:S.k,n:S.n,from,to:T.x.name,where}); break; } });
+  if(!done.length) return [];
+  pr.eqSwaps=[...(pr.eqSwaps||[]),...done.map(o=>({...o,d:todayISO()}))].slice(-12); save("program",pr); try{ renderProgram(); }catch{}
+  if(!(opt&&opt.quiet)){ const t="Ho messo nella scheda i tuoi attrezzi nuovi: "+done.map(o=>`${o.to} al posto di ${o.from} (${o.where.join(", ")})`).join("; ")+". Stesse serie, niente in più.";
+    actionToast(t,"Annulla",()=>{ try{ pr.days=JSON.parse(before); done.forEach(o=>pr.eqNo[o.k]=1); pr.eqSwaps=(pr.eqSwaps||[]).slice(0,-done.length); save("program",pr); renderProgram(); toast("Ok, scheda come prima. Non lo rifaccio da solo."); }catch(e){ console.warn("annulla",e); } },20000); }
+  return done; }catch(e){ console.warn("attrezzi nella scheda",e); return []; } }
+/* attrezzi comprati che non hanno un posto nella scheda: per dirlo chiaramente invece di far finta */
+function eqProgMissing(){ const ap=activeProg(); if(!ap) return []; const txt=((ap.pr.days||[]).flatMap(d=>d.exercises||[]).map(x=>(x.name||"")+" "+(x.equip||"")).join(" ")).toLowerCase();
+  return EQ_SWAP.filter(S=>S.has()&&!S.used.test(txt)).map(S=>S.n); }
 function eqWishBought(i){ const p=state.profile; if(!p||!p.equipment||!Array.isArray(p.equipment.wish)) return; const x=p.equipment.wish[i]; if(!x) return;
   p.equipment.wish.splice(i,1);
   if(x.it&&ALL_EQ.includes(x.it)){ if(!draft.equipment.items.includes(x.it)) draft.equipment.items=[...draft.equipment.items,x.it]; }
   else { const cur=draft.equipment.other? draft.equipment.other.split(/,\s*/).filter(Boolean):[]; if(!cur.some(c=>c.toLowerCase()===x.n.toLowerCase())) cur.push(x.n); draft.equipment.other=cur.join(", "); }
-  persistEquip(); renderEquip(); if(eqInfo(x.n)) eqHowSheet(x.n,true); else toast(x.n+": aggiunto ai tuoi attrezzi, il coach ora può usarlo"); }
+  persistEquip(); renderEquip(); setTimeout(()=>eqProgFix(),400); if(eqInfo(x.n)) eqHowSheet(x.n,true); else toast(x.n+": aggiunto ai tuoi attrezzi, il coach ora può usarlo"); }
 $("eqOpen").onclick=()=>{ renderEquip(); go("attrezzatura"); };
 $("eqBack").onclick=$("eqDone").onclick=()=>{ if(history.state&&history.state.v==="attrezzatura") history.back(); else go("profilo"); };
 let eqT; $("eqOther").addEventListener("input",()=>{ draft.equipment.other=$("eqOther").value.trim(); clearTimeout(eqT); eqT=setTimeout(()=>{ persistEquip(); renderEquip(); },700); });
@@ -15266,7 +15307,7 @@ async function loadAll(){
   setTimeout(()=>{ try{ spiderPresetOffer(); }catch{} },1500);
   setTimeout(()=>{ raceCheckAsk(); const o=$("strOv"); if(o&&!o.hidden) return;
     let L=[]; try{ L=(localStorage.getItem("hf:eqShowNew")||"").split("|").filter(Boolean); localStorage.removeItem("hf:eqShowNew"); }catch{}
-    const step=()=>{ const n=L.shift(); if(n) eqHowSheet(n,true,step); else eqRedoAsk(); }; step(); },9000);
+    const step=()=>{ const n=L.shift(); if(n) eqHowSheet(n,true,step); else eqRedoAsk(); }; step(); setTimeout(()=>eqProgFix(),1200); },9000);
   if(NAT()){ document.body.classList.add("native"); $("hcCard").hidden=false; $("devHcWeb").hidden=true; renderDevices();
     [["W","hcW"],["A","hcA"],["S","hcS"],["B","hcB"]].forEach(([k,id])=>{ $(id).checked=hcOpt(k); $(id).onchange=()=>{ localStorage.setItem("hf:hc"+k,$(id).checked?"1":"0"); }; });
     hcRenderState();
