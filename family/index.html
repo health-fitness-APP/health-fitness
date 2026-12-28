@@ -397,9 +397,9 @@ details.banner.avvisi summary{cursor:pointer;display:flex;gap:8px;align-items:ba
 .tabbar a.on{color:var(--area,var(--accent))}
 @media (max-width:860px){.pagehead p{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.pagehead p.corta{cursor:pointer}.pagehead p.corta:not(.tutta)::after{content:""}.pagehead p.tutta{display:block;-webkit-line-clamp:unset}}
 .nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin:6px 0 18px}
-.num{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-left:5px solid var(--area,var(--accent));border-radius:16px;padding:14px 16px;color:var(--ink);text-decoration:none;box-shadow:0 1px 2px rgba(16,40,44,.04),0 4px 16px rgba(16,40,44,.05)}
-.num:hover{border-color:var(--area,var(--accent))}
-.num>div{min-width:0}.num p{margin:0}.num-l{font-size:.85rem;color:var(--muted)}.num-v{font-family:var(--head);font-size:1.9rem;font-weight:750;line-height:1.15;white-space:nowrap}.num-v span{font-size:.9rem;font-weight:600;color:var(--muted)}.num-s{font-size:.85rem;margin-top:2px}
+.numc{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-left:5px solid var(--area,var(--accent));border-radius:16px;padding:14px 16px;color:var(--ink);text-decoration:none;box-shadow:0 1px 2px rgba(16,40,44,.04),0 4px 16px rgba(16,40,44,.05)}
+.numc:hover{border-color:var(--area,var(--accent))}
+.numc>div{min-width:0}.numc p{margin:0}.num-l{font-size:.85rem;color:var(--muted)}.num-v{font-family:var(--head);font-size:1.9rem;font-weight:750;line-height:1.15;white-space:nowrap}.num-v span{font-size:.9rem;font-weight:600;color:var(--muted)}.num-s{font-size:.85rem;margin-top:2px}
 .anello{width:64px;height:64px;flex:none}.linea{width:120px;height:44px;flex:none}
 </style>
 <style id="fm-v60">/* v60 (28/12/2026): grafica ancora più curata in tutta l'app */
@@ -444,7 +444,7 @@ input:focus,select.f:focus,textarea:focus{outline:none;border-color:var(--area,v
   .pagehead h1{font-size:1.75rem}
   .tile{padding:10px}.tile .ic{flex-basis:36px;height:36px}
 }
-@media (prefers-color-scheme:dark){.panel,.area,.num{box-shadow:none}}
+@media (prefers-color-scheme:dark){.panel,.area,.numc{box-shadow:none}}
 .mode.on.m-normale{background:var(--accent);color:var(--accent-ink)}.modes{box-shadow:0 1px 2px rgba(16,40,44,.05)}
 </style>
 <style id="fm-v61">/* v61 (28/12/2026): aspetto moderno */
@@ -472,13 +472,13 @@ h1{font-size:clamp(1.75rem,4.2vw,2.3rem);font-weight:800}
 .ph-ic{display:inline-grid;place-items:center;width:44px;height:44px;border-radius:14px;margin-bottom:10px;color:var(--area,var(--accent));background:color-mix(in srgb,var(--area,var(--accent)) 14%,var(--surface));font-size:22px}
 .pagehead p{color:var(--muted)}
 /* riquadri */
-.panel,.area,.num{border:0;box-shadow:var(--sh);border-radius:20px}
+.panel,.area,.numc{border:0;box-shadow:var(--sh);border-radius:20px}
 :root[data-theme="dark"] .panel,:root[data-theme="dark"] .area{border:1px solid var(--line)}
-@media (prefers-color-scheme:dark){.panel,.area,.num{border:1px solid var(--line)}}
+@media (prefers-color-scheme:dark){.panel,.area,.numc{border:1px solid var(--line)}}
 .panel{padding:18px}
 .panel h2{font-size:1.08rem;font-weight:700}
 .big{font-weight:800;letter-spacing:-.03em}
-.num{border-left:0}.num-v{font-weight:800;letter-spacing:-.03em}
+.numc{border-left:0}.num-v{font-weight:800;letter-spacing:-.03em}
 .banner{background:var(--surface);border:0;box-shadow:var(--sh);border-radius:16px;padding:12px 14px;position:relative;padding-left:18px}
 .banner::before{content:"";position:absolute;left:0;top:12px;bottom:12px;width:4px;border-radius:0 4px 4px 0;background:var(--warn)}
 details.banner.avvisi.urg::before{background:var(--bad)}
@@ -535,6 +535,15 @@ input:focus,select.f:focus,textarea:focus{background:var(--surface)}
 .oggi-bi{display:inline-grid;font-size:16px}
 .oggi-n{margin:4px 0 0;opacity:.85;font-size:.92rem}
 .oggi-ok{border-color:transparent;background:var(--accent);color:var(--accent-ink)}
+</style>
+<style id="fm-v63">
+/* v63: i moduli «Aggiungi…» chiusi in un pulsante, si aprono toccandoli */
+details.addf>summary{list-style:none;display:flex;align-items:center;gap:10px;cursor:pointer;font-weight:600;font-size:1rem;color:var(--ink)}
+details.addf>summary::-webkit-details-marker{display:none}details.addf>summary::after{display:none}details.addf>summary{padding:0;justify-content:flex-start}
+.addf-p{display:inline-grid;place-items:center;width:32px;height:32px;border-radius:10px;background:var(--accent-soft);color:var(--accent);font-size:1.3rem;font-weight:500;transition:transform .15s}
+details.addf[open] .addf-p{transform:rotate(45deg)}
+details.addf[open]>summary{margin-bottom:12px}
+details.addf:not([open]){padding:12px 16px}
 </style>
 <style>[hidden]{display:none!important}</style>
 <link rel="manifest" href="manifest.webmanifest">
@@ -1375,6 +1384,8 @@ function formHtml(id, title, fields, btn) {
     const val = f.v instanceof Date ? iso(f.v) : (f.v == null ? "" : f.v);
     return `<input type="${f.t || "text"}" ${a} value="${esc(val)}" placeholder="${esc(f.ph || "")}"${f.t === "number" ? ' step="any" min="0" inputmode="decimal"' : ""}>`;
   };
+  const chiuso = title && /^(aggiungi|nuov|crea|carica)/i.test(String(title).replace(/<[^>]+>/g, "").trim());
+  if (chiuso) return `<details class="panel addf"><summary><span class="addf-p" aria-hidden="true">+</span>${title}</summary><div class="addf-b"><div class="fgrid">${fields.map(f => `<div${f.full ? ' class="full"' : ""}><label class="f" for="ff-${id}-${f.k}">${f.l}${f.req ? " *" : ""}</label>${inp(f)}</div>`).join("")}</div><div class="row" style="margin-top:10px"><button class="btn" data-form="${id}">${btn || "Salva"}</button><span class="small" id="ff-${id}-err" style="color:var(--bad)"></span></div></div></details>`;
   return `<div class="panel">${title ? `<h2>${title}</h2>` : ""}<div class="fgrid">${fields.map(f => `<div${f.full ? ' class="full"' : ""}><label class="f" for="ff-${id}-${f.k}">${f.l}${f.req ? " *" : ""}</label>${inp(f)}</div>`).join("")}</div><div class="row" style="margin-top:10px"><button class="btn" data-form="${id}">${btn || "Salva"}</button><span class="small" id="ff-${id}-err" style="color:var(--bad)"></span></div></div>`;
 }
 function readForm(id) {
@@ -5203,11 +5214,11 @@ function linea(vals, col) {
 function contiNumeri() {
   const k = meseKey(today), sp = can("spese") ? spesoNelMese(k) : null, B = budgetMese() + (budgetConMutuo() ? 0 : mutuoNelMese(k));
   const C = [];
-  if (sp != null) { const pc = B ? sp / B * 100 : 0; C.push(`<a class="num" href="#/spese"><div><p class="num-l">Speso a ${esc(meseNome(k))}</p><p class="num-v">${eur.format(sp)}</p><p class="num-s">${pc > 100 ? `<b style="color:var(--bad)">${eur.format(sp - B)} sopra</b> il budget` : `restano ${eur.format(B - sp)} su ${eur.format(B)}`}</p></div>${anello(pc, pc > 100 ? "var(--bad)" : pc > 90 ? "var(--warn)" : "var(--good)")}</a>`); }
+  if (sp != null) { const pc = B ? sp / B * 100 : 0; C.push(`<a class="numc" href="#/spese"><div><p class="num-l">Speso a ${esc(meseNome(k))}</p><p class="num-v">${eur.format(sp)}</p><p class="num-s">${pc > 100 ? `<b style="color:var(--bad)">${eur.format(sp - B)} sopra</b> il budget` : `restano ${eur.format(B - sp)} su ${eur.format(B)}`}</p></div>${anello(pc, pc > 100 ? "var(--bad)" : pc > 90 ? "var(--warn)" : "var(--good)")}</a>`); }
   if (can("investimenti") && INVEST.length) { const p = patrimonioOra().tutti || [0, 0], S = STORICO.slice(-60).map(x => (x.t && x.t.tutti ? x.t.tutti[0] : null)).filter(v => v != null), d = S.length > 1 ? p[0] - S[0] : null;
-    C.push(`<a class="num" href="#/investimenti"><div><p class="num-l">Patrimonio investito</p><p class="num-v">${eur.format(p[0])}</p><p class="num-s">${d != null ? `<b style="color:var(${d >= 0 ? "--good" : "--bad"})">${d >= 0 ? "+" : "−"}${eur.format(Math.abs(d))}</b> dal ${fd(new Date(STORICO.slice(-60)[0].d))}` : `versati ${eur.format(p[1])}`}</p></div>${linea(S.length > 1 ? S : [], "var(--accent)")}</a>`); }
+    C.push(`<a class="numc" href="#/investimenti"><div><p class="num-l">Patrimonio investito</p><p class="num-v">${eur.format(p[0])}</p><p class="num-s">${d != null ? `<b style="color:var(${d >= 0 ? "--good" : "--bad"})">${d >= 0 ? "+" : "−"}${eur.format(Math.abs(d))}</b> dal ${fd(new Date(STORICO.slice(-60)[0].d))}` : `versati ${eur.format(p[1])}`}</p></div>${linea(S.length > 1 ? S : [], "var(--accent)")}</a>`); }
   if (can("pareggio")) { const net = investCalc().reduce((a, i) => a + i.netto, 0) / 12, sp2 = speseParMese(true), pc = sp2 ? net / sp2 * 100 : 0;
-    C.push(`<a class="num" href="#/pareggio"><div><p class="num-l">Punto di pareggio</p><p class="num-v">${eur.format(net)}<span> al mese</span></p><p class="num-s">le rendite coprono il ${Math.round(pc)}% di ${eur.format(sp2)}</p></div>${anello(pc, "var(--accent)")}</a>`); }
+    C.push(`<a class="numc" href="#/pareggio"><div><p class="num-l">Punto di pareggio</p><p class="num-v">${eur.format(net)}<span> al mese</span></p><p class="num-s">le rendite coprono il ${Math.round(pc)}% di ${eur.format(sp2)}</p></div>${anello(pc, "var(--accent)")}</a>`); }
   return C.length ? `<div class="nums">${C.join("")}</div>` : "";
 }
 
@@ -5216,7 +5227,22 @@ const LUC = {"riepilogo": "<rect width=\"8\" height=\"4\" x=\"8\" y=\"2\" rx=\"1
 const icoSvg = k => LUC[k] ? `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${LUC[k]}</svg>` : "";
 function icoDaHref(h) { const m = String(h || "").match(/^#\/(area\/)?([\w-]+)(?:\/([\w-]+))?/); if (!m) return ""; if (m[1]) return "a-" + m[2]; if (m[2] === "impostazioni" && m[3]) return LUC[m[3]] ? m[3] : "impostazioni"; return m[2]; }
 function icoMetti(el, k) { if (el && LUC[k] && el.dataset.svg !== k) { el.innerHTML = icoSvg(k); el.dataset.svg = k; } }
+/* v63: i riquadri «Nuovo…/Aggiungi…» restano chiusi finché non li tocchi; se li apri restano aperti anche quando la pagina si ridisegna */
+const ADDF_APERTI = new Set();
+function moduliChiusi() {
+  document.querySelectorAll("#view .panel").forEach(p => {
+    if (p.tagName === "DETAILS" || p.closest("details") || p.dataset.addf) return;
+    const h = p.firstElementChild; if (!h || h.tagName !== "H2") return;
+    const t = h.textContent.trim(); if (!/^(aggiungi|nuov|crea)/i.test(t) || !p.querySelector("input,select,textarea")) return;
+    const d = document.createElement("details"); d.className = p.className + " addf"; if (p.id) d.id = p.id; p.getAttribute("style") && d.setAttribute("style", p.getAttribute("style"));
+    const sm = document.createElement("summary"); sm.innerHTML = `<span class="addf-p" aria-hidden="true">+</span>`; sm.appendChild(document.createTextNode(t));
+    const b = document.createElement("div"); b.className = "addf-b"; h.remove(); while (p.firstChild) b.appendChild(p.firstChild);
+    d.appendChild(sm); d.appendChild(b); p.replaceWith(d);
+  });
+  document.querySelectorAll("#view details.addf").forEach(d => { const k = location.hash.split("/")[1] + ":" + (d.querySelector("summary") || {}).textContent; if (ADDF_APERTI.has(k)) d.open = true; d.ontoggle = () => { if (d.open) ADDF_APERTI.add(k); else ADDF_APERTI.delete(k); }; });
+}
 function iconeMod(sid, ar) {
+  try { moduliChiusi(); } catch (e) {}
   document.querySelectorAll(".tile").forEach(a => icoMetti(a.querySelector(".ic"), icoDaHref(a.getAttribute("href"))));
   document.querySelectorAll("#tabbar a").forEach(a => icoMetti(a.querySelector("span"), "a-" + a.dataset.area));
   document.querySelectorAll("#side .grp").forEach(b => { const g = (b.dataset.fold || "").replace("side:", ""), x = AREE.find(y => y.g === g); icoMetti(b.querySelector("span"), x ? "a-" + x.id : "impostazioni"); });
@@ -5251,7 +5277,7 @@ function fmIstantanea() {
 }
 const fmVImp = V.impostazioni;
 /* Versione dell'app e pulsante «Cerca aggiornamenti» (27/12/2026, come in HealthFit) */
-const FM_VER = "62", FM_VER_DATA = "28/12/2026";
+const FM_VER = "63", FM_VER_DATA = "28/12/2026";
 function versionePanel() {
   const tel = !!window.FM_APP;
   return `<div class="panel" id="verPanel"><h2>Versione dell'app</h2>
@@ -5916,7 +5942,7 @@ refreshDerived();
 route();
 initPersistence();
 </script>
-<script>(function(){const B="0494584750bb";window.FM_BUILD=B;
+<script>(function(){const B="a5513f5e25ed";window.FM_BUILD=B;
 async function prendi(){const n=await fetch("index.html?fresco="+Date.now(),{cache:"no-store"});if(!n.ok)throw new Error("pagina "+n.status);const t=await n.text();const m=t.match(/const B="([0-9a-f]+)"/);if(window.caches){const k=await caches.open("fm-v3");await k.put(new URL("index.html",location.href).href,new Response(t,{headers:{"Content-Type":"text/html; charset=utf-8"}}));}return m?m[1]:"";}
 async function ultima(){const r=await fetch("versione.txt?"+Date.now(),{cache:"no-store"});if(!r.ok)throw new Error("versione "+r.status);return (await r.text()).trim();}
 window.fmAggiornaOra=async function(forza){const v=await ultima();if(!forza&&(!v||v===B))return{nuova:false,v:B};const p=await prendi();if(p&&p!==v&&!forza)return{nuova:false,v:B,attendi:true};try{sessionStorage.setItem("fm-agg",v);}catch(e){}setTimeout(()=>location.reload(),300);return{nuova:true,v:v};};
