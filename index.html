@@ -2588,7 +2588,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.95 (quando il coach rifà la scheda deve usare per forza kettlebell, cinghie e gli altri attrezzi comprati)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.96 (i cibi segnati non spariscono più all'apertura: il giorno non viene più risalvato con una copia vecchia)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -3367,8 +3367,12 @@ let currentMeal="colazione", currentMealName="", photoItems=[], pickedItems=[], 
 /* ---------- archivio: db per utente, altrimenti localStorage ---------- */
 const local = {
   async getDoc(k){ try{ const v=localStorage.getItem("diario:"+k); return v?JSON.parse(v):null; }catch{ return null; } },
-  async setDoc(k,v){ try{ localStorage.setItem("diario:"+k, JSON.stringify(v)); }catch{} }
+  async setDoc(k,v){ try{ const sv=JSON.stringify(v); localStorage.setItem("diario:"+k, sv); if(k==="day-"+state.date) daySeen=sv; }catch{} }
 };
+/* v5.96 (Daniele 28/12: «entro e mi perde le cola frizz della cena, poi tornano»): il giorno aperto si salva solo se è stato
+   davvero caricato per quella data (dayLoadedFor) e daySeen è l'ultima copia sul telefono che questa pagina conosce: se la copia
+   salvata cambia da un'altra parte (sincronizzazione, un'altra finestra dell'app) la ricarico prima di toccarla */
+let dayLoadedFor=null, daySeen=null, dayEdits=0;
 /* ---------- sincronizzazione con Supabase ---------- */
 const SY={client:null,user:null,timer:null,busy:false,last:null};
 const jget=(k,d)=>{ try{ const v=localStorage.getItem("hf:"+k); return v?JSON.parse(v):d; }catch{ return d; } };
@@ -3393,22 +3397,23 @@ async function pushDirty(){
 }
 async function pull(){
   if(!SY.user) return 0;
-  const m=jget("mtimes",{}); let changed=0, from=0; const remote=new Set();
+  let changed=0, from=0; const remote=new Set();
   while(true){
     const {data,error}=await SY.client.from("kv").select("key,value,updated_at").order("key").range(from,from+999);
     if(error) throw error;
+    const m=jget("mtimes",{}), dirty0=new Set(jget("dirty",[]));   // letti adesso, dopo lo scaricamento: non riscrivo le ore dei salvataggi fatti nel frattempo
     for(const r of data){ remote.add(r.key);
       if(r.key==="voiceInbox") continue;   // casella del Voice di casa: la legge solo voiceImport()
       const lt=Date.parse(m[r.key]||"")||0, rt=Date.parse(r.updated_at)||0;
       if(r.key==="aiSettings"){ if(r.value&&r.value.orKey&&!localStorage.getItem("hf:orKey")){ localStorage.setItem("hf:orKey",r.value.orKey); changed++; }
         if(r.value&&r.value.groqKey&&!localStorage.getItem("hf:groqKey")){ ["groqKey","groqVision","groqText"].forEach(x=>r.value[x]&&localStorage.setItem("hf:"+x,r.value[x])); changed++; }
         if(!localStorage.getItem("hf:apiKey")&&r.value&&r.value.apiKey){ ["apiKey","mMain","mQuick"].forEach(x=>r.value[x]&&localStorage.setItem("hf:"+x,r.value[x])); m[r.key]=new Date(rt).toISOString(); changed++; } continue; }
-      if(rt>lt+1){ localStorage.setItem("diario:"+r.key,JSON.stringify(r.value)); m[r.key]=new Date(rt).toISOString(); changed++; }
+      if(rt>lt+1&&!dirty0.has(r.key)){ localStorage.setItem("diario:"+r.key,JSON.stringify(r.value)); m[r.key]=new Date(rt).toISOString(); changed++; }
       else if(lt>rt+1){ const d=jget("dirty",[]); if(!d.includes(r.key)){ d.push(r.key); jset("dirty",d); } }
     }
+    jset("mtimes",m);
     if(data.length<1000) break; from+=1000;
   }
-  jset("mtimes",m);
   // dati presenti solo su questo dispositivo → da caricare
   const d=jget("dirty",[]);
   for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(k.startsWith("diario:")){ const kk=k.slice(7); if(!remote.has(kk)&&!d.includes(kk)) d.push(kk); } }
@@ -3472,7 +3477,7 @@ async function initStore(){
 const chains = {};
 function save(k, v){ if(k==="body"&&(!bodyLoaded||!(v&&v.entries&&v.entries.length))&&!window.__bodyEmptyOk){ console.warn("salvataggio misurazioni vuote bloccato"); return; }
   const copy=JSON.parse(JSON.stringify(v)); chains[k]=(chains[k]||Promise.resolve()).then(()=>store.setDoc(k,copy)); }
-const saveDay = () => save("day-"+state.date, state.day);
+const saveDay = () => { if(dayLoadedFor!==state.date){ console.warn("giorno non ancora caricato: salvataggio rimandato"); return; } dayEdits++; save("day-"+state.date, state.day); };
 
 /* ---------- calcoli ---------- */
 function goalOf(p){ return GOALS.find(g=>g.id===(p&&p.goal)) || null; }
@@ -4347,11 +4352,21 @@ function renderMealPage(){
   const done=el("button","mp-done","Fatto"); done.type="button"; done.onclick=()=>$("mpBack").click(); box.appendChild(done);
 }
 async function loadDay(){
-  const d=await store.getDoc("day-"+state.date);
-  state.day = d&&d.meals? {workouts:[],...d} : {meals:{},workouts:[]};
+  const iso=state.date, k="day-"+iso, e0=dayEdits, same=dayLoadedFor===iso; if(!same) dayLoadedFor=null;
+  try{ await chains[k]; }catch{}
+  const d=await store.getDoc(k);
+  if(state.date!==iso) return;   // nel frattempo è stato aperto un altro giorno
+  if(!(same&&dayEdits!==e0)){   // se nel frattempo hai segnato qualcosa nello stesso giorno, tengo quello (è già salvato)
+    state.day = d&&d.meals? {workouts:[],...d} : {meals:{},workouts:[]}; }
+  dayLoadedFor=iso; try{ daySeen=localStorage.getItem("diario:"+k); }catch{}
   const y=await store.getDoc("day-"+shiftDate(state.date,-1)).catch(()=>null); state.yday=y&&y.meals? y : null;
   renderAll();
 }
+/* v5.96: se la copia del giorno aperto salvata sul telefono è cambiata da un'altra parte, la riprendo subito (senza aspettare il cloud) */
+function dayFresh(){ try{ if(dayLoadedFor!==state.date) return false; const cur=localStorage.getItem("diario:day-"+state.date); if(cur==null||cur===daySeen) return false;
+  const d=JSON.parse(cur); if(!d||!d.meals) return false; state.day={workouts:[],...d}; daySeen=cur; return true; }catch{ return false; } }
+document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible"&&dayFresh()) try{ renderAll(); }catch{} });
+window.addEventListener("storage",e=>{ if(e.key==="diario:day-"+state.date&&dayFresh()) try{ renderAll(); }catch{} });
 let evT; ["eventTime","eventNote"].forEach(id=>$(id).addEventListener("input",()=>{ state.day.event={...(state.day.event||{}),time:$("eventTime").value,note:$("eventNote").value.trim()}; clearTimeout(evT); evT=setTimeout(saveDay,700); }));
 /* calendario */
 let calYM=null;
@@ -6972,7 +6987,7 @@ function fmtHMS(sec){ sec=Math.round(sec); const h=Math.floor(sec/3600),m=Math.f
 /* v5.44: con la lettura Samsung spenta, Samsung Health resta solo come RISERVA automatica dei passi (e del sonno)
    quando l'orologio non manda le Misure 24 ore da più di 3 ore; mai per abbassare un numero già contato da telefono o orologio */
 function hcBackup(){ if(localStorage.getItem("hf:hcOff")!=="1") return false; const t=+localStorage.getItem("hf:pvAt")||0; return !t||Date.now()-t>3*3600e3; }
-async function hcSync(manual){ const H=HCP(); if(!H||hcBusy||localStorage.getItem("hf:hcOn")!=="1") return; const off=localStorage.getItem("hf:hcOff")==="1"; if(off&&!hcBackup()) return; hcBusy=true; const msgs=[];
+async function hcSync(manual){ const H=HCP(); if(!H||hcBusy||localStorage.getItem("hf:hcOn")!=="1") return; const off=localStorage.getItem("hf:hcOff")==="1"; if(off&&!hcBackup()) return; if(dayLoadedFor!==state.date){ setTimeout(()=>hcSync(manual),2000); return; } dayFresh(); hcBusy=true; const msgs=[];
   try{ const now=new Date(), last=localStorage.getItem("hf:hcLast"), from=new Date(Date.now()-(last? 10 : 30)*864e5);
     const diag={workouts:0,weight:0,bodyFat:0,sleep:0,steps:0};
     const iso=d=>d.toISOString(), dISO=d=>{ const x=new Date(d); return x.getFullYear()+"-"+String(x.getMonth()+1).padStart(2,"0")+"-"+String(x.getDate()).padStart(2,"0"); };
@@ -9148,7 +9163,7 @@ function aaLoser(ws,x){ if(!x||!x.auto) return false; if(aaOverlap(ws,x)) return
   return ws.some((y,j)=>{ if(y===x||!y.auto||!wOvl(x,y)) return false; const d=((+y.distance>0)-(+x.distance>0))||((+y.minutes||0)-(+x.minutes||0))||((y.src==="watch-auto")-(x.src==="watch-auto")); return d>0||d===0&&j<i; }); }
 function wSpan(w){ const m=/^(\d{1,2}):(\d{2})/.exec(w.start||""); if(!m) return null; const a=+m[1]*60+ +m[2]; return [a,a+Math.max(1,+w.minutes||0)]; }
 function aaOverlap(list,w){ const s=wSpan(w); if(!s) return false; return list.some(x=>{ if(x.id===w.id||x.auto) return false; const t=wSpan(x); return t&&t[0]<s[1]&&s[0]<t[1]; }); }
-async function aaDayDo(iso,fn){ if(iso===state.date){ const ch=fn(state.day); if(ch){ saveDay(); } return ch; }
+async function aaDayDo(iso,fn){ if(iso===state.date&&dayLoadedFor===iso){ dayFresh(); const ch=fn(state.day); if(ch){ saveDay(); } return ch; }
   const doc=(await store.getDoc("day-"+iso).catch(()=>null))||{meals:{},workouts:[]}; const ch=fn(doc); if(ch) save("day-"+iso,doc); return ch; }
 async function aaImport(acts){ const w=+(state.profile&&state.profile.weight)||75; let n=0;
   for(const a of acts){ const T=AA_T[a.type]; if(!T) continue; const min=Math.round((a.end-a.start)/60000); if(min<10) continue; const iso=romeISO(a.start);

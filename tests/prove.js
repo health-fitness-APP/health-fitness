@@ -438,6 +438,31 @@ prova('Rifai la scheda: la richiesta al coach chiede per forza gli attrezzi comp
   const r=await T(`(()=>{ const e=state.profile.equipment=state.profile.equipment||{}; e.items=["Manubri","Kettlebell","TRX / anelli"]; e.other="Cinghie da sospensione"; csGet(); const g=cs.sports.includes("palestra")? cs.sp.palestra : {days:[1],place:"casa"}; let t=""; try{ t=csPrompt(g,null,false,false); }catch(err){ t="ERR "+err.message; } return t; })()`);
   ok(/ATTREZZI COMPRATI DA USARE PER FORZA/.test(r)&&/Kettlebell/.test(r)&&/Cinghie da sospensione/.test(r),'la richiesta al coach non obbliga a usare gli attrezzi comprati: '+r.slice(0,200));
 });
+prova('Cena segnata: all\'apertura non sparisce (copia vecchia, sincronizzazione e passi del telefono, caso 28/12)', async ({T,pg})=>{
+  // 1) un'altra parte dell'app (sincronizzazione o un'altra finestra) scrive sul telefono il giorno con la cena; poi arrivano i passi del telefono
+  await T(`(()=>{ const d=JSON.parse(localStorage.getItem("diario:day-"+state.date)); d.meals.cena=[{id:"cola1",name:"Caramelle gommose alla cola",grams:100,kcal:348,p:3.5,c:82,f:0.5}]; localStorage.setItem("diario:day-"+state.date,JSON.stringify(d)); return 0; })()`);
+  await T(`aaDayDo(state.date,d=>{ d.activity={...(d.activity||{}),steps:1375,src:"phone",via:"Telefono"}; return true; })`); await new Promise(r=>setTimeout(r,300));
+  const st=await pg.evaluate(()=>JSON.parse(localStorage.getItem('diario:day-'+window.__T('state.date'))));
+  ok(st.meals.cena&&st.meals.cena.length===1,'i passi del telefono hanno risalvato il giorno senza la cena');
+  ok(st.activity&&st.activity.steps===1375,'passi non salvati');
+  ok(await T('dayEatenKcal(state.day)')===160+348,'la cena non si vede nel Diario: '+await T('dayEatenKcal(state.day)'));
+  // 2) prima che il giorno sia caricato nessuno può salvarlo (prima si salvava un giorno vuoto o quello vecchio)
+  await T(`(()=>{ dayLoadedFor=null; state.day={meals:{},workouts:[]}; saveDay(); dayLoadedFor=state.date; return 0; })()`); await new Promise(r=>setTimeout(r,300));
+  const st2=await pg.evaluate(()=>JSON.parse(localStorage.getItem('diario:day-'+window.__T('state.date'))));
+  ok(st2.meals.cena&&st2.meals.colazione,'un giorno non ancora caricato ha cancellato i pasti');
+  await T('loadDay()'); await new Promise(r=>setTimeout(r,200));
+  ok(await T('dayEatenKcal(state.day)')===160+348,'dopo la ricarica la cena manca');
+  // 3) sincronizzazione: un pasto segnato mentre si scaricano i dati dal cloud non perde la sua ora e non viene coperto dalla copia del cloud
+  const r=await T(`(async()=>{ const k="day-"+state.date, old=new Date(Date.now()-3600e3).toISOString(); const m=jget("mtimes",{}); m[k]=old; jset("mtimes",m); jset("dirty",[]);
+    const remote={...JSON.parse(localStorage.getItem("diario:"+k))}; remote.meals={...remote.meals}; delete remote.meals.cena;
+    const up=[]; SY.user={id:"u"}; SY.client={from:()=>({select:()=>({order:()=>({range:async()=>{ state.day.meals.cena=[...(state.day.meals.cena||[]),{id:"x2",name:"Acqua",grams:200,kcal:0,p:0,c:0,f:0}]; saveDay(); await new Promise(z=>setTimeout(z,50));
+        return {data:[{key:k,value:remote,updated_at:new Date(Date.now()-60e3).toISOString()}],error:null}; }})}), upsert:async rows=>{ up.push(...rows); return {error:null}; }})};
+    await pull(); const loc=JSON.parse(localStorage.getItem("diario:"+k)); SY.user=null; SY.client=null;
+    return {cena:(loc.meals.cena||[]).length, mt:jget("mtimes",{})[k], old, sent:up.filter(x=>x.key===k).map(x=>(x.value.meals.cena||[]).length)}; })()`);
+  ok(r.cena===2,'la copia del cloud ha coperto la cena segnata durante lo scaricamento: '+JSON.stringify(r));
+  ok(r.mt!==r.old,'l\'ora del salvataggio è stata riscritta con quella vecchia');
+  ok(r.sent.length&&r.sent.every(n=>n===2),'al cloud è andata una copia senza la cena: '+JSON.stringify(r.sent));
+});
 function verOf(html){ const m=/id="verLine">HealthFit · versione (\d+)\.(\d+)/.exec(html); return m? +m[1]*1000+ +m[2] : null; }
 function cacheOf(sw){ const m=/const CACHE="hf-v(\d+)"/.exec(sw); return m? +m[1] : null; }
 function provaVersione(base){
