@@ -2588,7 +2588,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.96 (i cibi segnati non spariscono più all'apertura: il giorno non viene più risalvato con una copia vecchia)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.97 (i cibi segnati non spariscono più all'apertura: il giorno non viene più risalvato con una copia vecchia)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -3401,14 +3401,14 @@ async function pull(){
   while(true){
     const {data,error}=await SY.client.from("kv").select("key,value,updated_at").order("key").range(from,from+999);
     if(error) throw error;
-    const m=jget("mtimes",{}), dirty0=new Set(jget("dirty",[]));   // letti adesso, dopo lo scaricamento: non riscrivo le ore dei salvataggi fatti nel frattempo
+    const m=jget("mtimes",{});   // letti adesso, dopo lo scaricamento: non riscrivo le ore dei salvataggi fatti nel frattempo
     for(const r of data){ remote.add(r.key);
       if(r.key==="voiceInbox") continue;   // casella del Voice di casa: la legge solo voiceImport()
       const lt=Date.parse(m[r.key]||"")||0, rt=Date.parse(r.updated_at)||0;
       if(r.key==="aiSettings"){ if(r.value&&r.value.orKey&&!localStorage.getItem("hf:orKey")){ localStorage.setItem("hf:orKey",r.value.orKey); changed++; }
         if(r.value&&r.value.groqKey&&!localStorage.getItem("hf:groqKey")){ ["groqKey","groqVision","groqText"].forEach(x=>r.value[x]&&localStorage.setItem("hf:"+x,r.value[x])); changed++; }
         if(!localStorage.getItem("hf:apiKey")&&r.value&&r.value.apiKey){ ["apiKey","mMain","mQuick"].forEach(x=>r.value[x]&&localStorage.setItem("hf:"+x,r.value[x])); m[r.key]=new Date(rt).toISOString(); changed++; } continue; }
-      if(rt>lt+1&&!dirty0.has(r.key)){ localStorage.setItem("diario:"+r.key,JSON.stringify(r.value)); m[r.key]=new Date(rt).toISOString(); changed++; }
+      if(rt>lt+1){ localStorage.setItem("diario:"+r.key,JSON.stringify(r.value)); m[r.key]=new Date(rt).toISOString(); changed++; }
       else if(lt>rt+1){ const d=jget("dirty",[]); if(!d.includes(r.key)){ d.push(r.key); jset("dirty",d); } }
     }
     jset("mtimes",m);
