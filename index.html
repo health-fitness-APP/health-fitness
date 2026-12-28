@@ -2588,7 +2588,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.94 (kettlebell, cinghie da sospensione e tavoletta ora sono davvero nella scheda e negli esercizi guidati)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.95 (quando il coach rifà la scheda deve usare per forza kettlebell, cinghie e gli altri attrezzi comprati)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -8647,6 +8647,7 @@ function csPrompt(gym,run,runInProg,useRace){ const p=state.profile, g=goalOf(p)
 Persona: ${profileSummary()}.
 OBIETTIVO DEL FISICO: ${g.t} (${g.d}).${cs.spec? " Obiettivo specifico: "+cs.spec+"." : ""}
 ${equipText(p)? "ATTREZZATURA DISPONIBILE: "+equipText(p)+". Usa SOLO esercizi eseguibili con questa attrezzatura o a corpo libero." : "Attrezzatura non indicata: usa esercizi comuni per il luogo scelto."}
+${(()=>{ try{ const L=EQ_SWAP.filter(S=>S.has()).map(S=>S.n+" (es. «"+S.to[0].x.name+"» al posto di un esercizio simile)"); return L.length? "ATTREZZI COMPRATI DA USARE PER FORZA: "+L.join("; ")+". Ognuno deve comparire in almeno un esercizio, con il nome dell'attrezzo scritto nel nome dell'esercizio, SOSTITUENDO un esercizio (stesse serie): non ripetere per abitudine gli esercizi dello storico se un attrezzo comprato fa meglio lo stesso lavoro." : ""; }catch{ return ""; } })()}
 Storico recente dei carichi (per calibrare i pesi): ${tlog.sessions.slice(-4).map(s=>s.title+": "+s.exercises.map(x=>x.name+" "+x.sets.map(z=>z.text? z.text : (z.kg!=null? z.kg+"kg×":"")+(z.reps||"")).join("/")).join("; ")).join(" || ")||"nessuno"}.
 Corse recenti: ${runsRecent()}.
 ${memText()}
