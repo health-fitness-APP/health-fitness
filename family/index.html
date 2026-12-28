@@ -402,6 +402,51 @@ details.banner.avvisi summary{cursor:pointer;display:flex;gap:8px;align-items:ba
 .num>div{min-width:0}.num p{margin:0}.num-l{font-size:.85rem;color:var(--muted)}.num-v{font-family:var(--head);font-size:1.9rem;font-weight:750;line-height:1.15;white-space:nowrap}.num-v span{font-size:.9rem;font-weight:600;color:var(--muted)}.num-s{font-size:.85rem;margin-top:2px}
 .anello{width:64px;height:64px;flex:none}.linea{width:120px;height:44px;flex:none}
 </style>
+<style id="fm-v60">/* v60 (28/12/2026): grafica ancora più curata in tutta l'app */
+body{-webkit-font-smoothing:antialiased}
+.pagehead{border-left:0;padding:18px 18px 16px;border-radius:20px;background:linear-gradient(135deg,color-mix(in srgb,var(--area,var(--accent)) 16%,var(--surface)) 0%,color-mix(in srgb,var(--area,var(--accent)) 5%,var(--surface)) 100%);border:1px solid color-mix(in srgb,var(--area,var(--accent)) 22%,var(--line));position:relative;overflow:hidden}
+.pagehead::after{content:"";position:absolute;right:-40px;top:-40px;width:140px;height:140px;border-radius:50%;background:color-mix(in srgb,var(--area,var(--accent)) 14%,transparent);pointer-events:none}
+.pagehead h1{position:relative;z-index:1}.pagehead p{position:relative;z-index:1;margin-top:6px}
+.banner{border:1px solid color-mix(in srgb,var(--warn) 25%,transparent);border-radius:14px;padding:10px 14px}
+.panel{border-color:color-mix(in srgb,var(--line) 70%,transparent)}
+.panel h2{font-size:1.15rem}
+.chip{border-radius:999px;padding:6px 13px;transition:background .15s,color .15s,border-color .15s}
+.chip.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.item{border-bottom-color:color-mix(in srgb,var(--line) 60%,transparent)}
+input[type=text],input[type=number],input[type=date],input[type=tel],input[type=email],input[type=search],select.f,textarea{border-radius:12px;padding:10px 12px;transition:border-color .15s,box-shadow .15s}
+input:focus,select.f:focus,textarea:focus{outline:none;border-color:var(--area,var(--accent));box-shadow:0 0 0 3px color-mix(in srgb,var(--area,var(--accent)) 22%,transparent)}
+.btn{padding:9px 16px}.btn.sm{padding:6px 12px}
+.btn.ghost{border-color:color-mix(in srgb,var(--accent) 45%,var(--line));background:var(--surface)}
+.iconbtn{border-radius:12px}
+.pill{padding:3px 10px}
+/* sezioni e riquadri delle sezioni */
+.area{border:1px solid color-mix(in srgb,var(--line) 70%,transparent);border-top:0;border-radius:20px;padding:16px;box-shadow:0 1px 2px rgba(16,40,44,.04),0 4px 16px rgba(16,40,44,.05)}
+.area h3{font-size:1.05rem}
+.tiles{gap:10px}
+.tile{background:var(--surface);border:1px solid color-mix(in srgb,var(--line) 75%,transparent);border-radius:14px;padding:12px;align-items:center}
+.tile:hover{border-color:var(--c);box-shadow:0 4px 14px color-mix(in srgb,var(--c) 18%,transparent)}
+.tile .ic{flex:0 0 40px;height:40px;border-radius:12px;border:0;font-size:1.2rem;background:color-mix(in srgb,var(--c,var(--accent)) 15%,var(--surface))}
+.tile b{font-size:.95rem}
+/* menu laterale del PC */
+#side a{border-radius:10px}
+#side a.on{background:color-mix(in srgb,var(--area,var(--accent)) 14%,var(--surface));color:var(--ink)}
+#side a.on .dot{background:var(--area,var(--accent))}
+.grp{border-radius:10px}
+/* barra in basso del telefono: galleggiante, con la voce attiva evidenziata */
+@media (max-width:860px){
+  .tabbar{left:10px;right:10px;bottom:calc(8px + env(safe-area-inset-bottom,0px));padding:6px;border:1px solid color-mix(in srgb,var(--line) 70%,transparent);border-radius:22px;background:color-mix(in srgb,var(--surface) 88%,transparent);-webkit-backdrop-filter:saturate(1.5) blur(14px);backdrop-filter:saturate(1.5) blur(14px);box-shadow:0 8px 28px rgba(16,40,44,.16)}
+  .tabbar a{border-radius:16px;padding:6px 1px;transition:background .15s,color .15s}
+  .tabbar a.on{background:color-mix(in srgb,var(--area,var(--accent)) 16%,transparent);color:var(--area,var(--accent))}
+  .tabbar a span{font-size:1.25rem}
+  .qa-fab{bottom:calc(92px + env(safe-area-inset-bottom,0px))}
+  #view{padding-bottom:110px}
+  .pagehead{padding:16px 16px 14px}
+  .pagehead h1{font-size:1.75rem}
+  .tile{padding:10px}.tile .ic{flex-basis:36px;height:36px}
+}
+@media (prefers-color-scheme:dark){.panel,.area,.num{box-shadow:none}}
+.mode.on.m-normale{background:var(--accent);color:var(--accent-ink)}.modes{box-shadow:0 1px 2px rgba(16,40,44,.05)}
+</style>
 <style>[hidden]{display:none!important}</style>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0F5C63">
@@ -5092,7 +5137,7 @@ function fmIstantanea() {
 }
 const fmVImp = V.impostazioni;
 /* Versione dell'app e pulsante «Cerca aggiornamenti» (27/12/2026, come in HealthFit) */
-const FM_VER = "59", FM_VER_DATA = "27/12/2026";
+const FM_VER = "60", FM_VER_DATA = "28/12/2026";
 function versionePanel() {
   const tel = !!window.FM_APP;
   return `<div class="panel" id="verPanel"><h2>Versione dell'app</h2>
@@ -5757,7 +5802,7 @@ refreshDerived();
 route();
 initPersistence();
 </script>
-<script>(function(){const B="fe5abc8ad481";window.FM_BUILD=B;
+<script>(function(){const B="d29efc34c249";window.FM_BUILD=B;
 async function prendi(){const n=await fetch("index.html?fresco="+Date.now(),{cache:"no-store"});if(!n.ok)throw new Error("pagina "+n.status);const t=await n.text();const m=t.match(/const B="([0-9a-f]+)"/);if(window.caches){const k=await caches.open("fm-v3");await k.put(new URL("index.html",location.href).href,new Response(t,{headers:{"Content-Type":"text/html; charset=utf-8"}}));}return m?m[1]:"";}
 async function ultima(){const r=await fetch("versione.txt?"+Date.now(),{cache:"no-store"});if(!r.ok)throw new Error("versione "+r.status);return (await r.text()).trim();}
 window.fmAggiornaOra=async function(forza){const v=await ultima();if(!forza&&(!v||v===B))return{nuova:false,v:B};const p=await prendi();if(p&&p!==v&&!forza)return{nuova:false,v:B,attendi:true};try{sessionStorage.setItem("fm-agg",v);}catch(e){}setTimeout(()=>location.reload(),300);return{nuova:true,v:v};};
