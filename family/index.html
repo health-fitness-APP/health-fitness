@@ -2226,7 +2226,22 @@ function prevCard(f) {
   <p class="small muted">Il valore cambia in modo diverso per ogni parte: la gestione separata cresce piano ogni anno e non scende; i comparti azionari salgono e scendono con le borse.</p>` : ""}
   ${k ? `<p class="small">Costi: <b>${pct1(k.caricamento)}</b> su ogni versamento, circa <b>${pct1(k.annuo)}</b> l'anno sul capitale${k.fisso ? ` e ${eur.format(k.fisso)} l'anno` : ""}. ISC a 10 anni ${esc(k.isc10 || "")}.</p>` : ""}
   ${f.note ? `<p class="small muted">${esc(f.note)}</p>` : ""}
+  ${prevAnni(f)}
   <div class="bar" style="margin:10px 0"><i style="width:${Math.min(100, f.versato / DEDUC * 100)}%"></i></div><p class="small">Ancora deducibili quest'anno fino a <b>${eur.format(Math.max(0, DEDUC - f.versato))}</b>, versando entro il 31 dicembre. Avviso a novembre.</p>${rmBtn("prev:" + f.id, "Elimina")}</div>`;
+}
+// andamento anno per anno: anni passati esatti da f.storico [{a, versato, valore}], anni futuri stimati (6% lordo, costi del fondo, 20% di tasse sui rendimenti)
+function prevAnni(f) {
+  if (!f.andamento) return "";
+  const k = f.costi || {}, costo = +k.annuo || 0, carico = +k.caricamento || 0, fisso = +k.fisso || 0, rn = (0.06 - costo / 100) * 0.8;
+  const fine = f.pensione ? new Date(f.pensione).getFullYear() : today.getFullYear() + 30, S = (f.storico || []).slice().sort((a, b) => a.a - b.a), R = [];
+  let tot = 0, v = 0;
+  S.forEach(s => { tot += +s.versato || 0; v = +s.valore || 0; R.push({ a: s.a, ver: +s.versato || 0, tot, v, st: 0 }); });
+  if (!S.length) { v = +f.valore || 0; tot = +f.versatoTot || +f.versato || 0; }
+  const ann = +f.annuo || 0;
+  for (let a = S.length ? S[S.length - 1].a + 1 : today.getFullYear() + 1; a <= fine; a++) { v = (v + ann * (1 - carico / 100)) * (1 + rn) - fisso; tot += ann; R.push({ a, ver: ann, tot, v, st: 1 }); }
+  if (!R.length) return "";
+  const p = x => (x >= 0 ? "+" : "") + x.toFixed(1).replace(".", ",") + "%";
+  return `<details style="margin-top:10px"><summary class="small" style="font-weight:600;color:var(--accent)">Andamento anno per anno</summary><p class="small muted">Gli anni segnati "vero" sono calcolati da quote e valore quota; gli altri sono una stima con il 6% lordo l'anno, ${pct1(costo)} di costi e il 20% di tasse sui rendimenti, versando ${eur.format(ann)} l'anno. Inflazione non tolta.</p><div class="tablewrap"><table><tr><th>Anno</th><th class="num">Versato nell'anno</th><th class="num">Versato in tutto</th><th class="num">Guadagno</th><th class="num">Valore a fine anno</th></tr>${R.map(r => `<tr><td>${r.a} <span class="pill ${r.st ? "neu" : "ok"}">${r.st ? "stima" : "vero"}</span></td><td class="num">${eur.format(r.ver)}</td><td class="num">${eur.format(r.tot)}</td><td class="num">${eur.format(r.v - r.tot)}${r.tot ? ` <span class="small muted">${p((r.v - r.tot) / r.tot * 100)}</span>` : ""}</td><td class="num"><b>${eur.format(r.v)}</b></td></tr>`).join("")}</table></div></details>`;
 }
 function prevSim(f, costo, carico, fisso, r) {
   const fine = f.pensione ? new Date(f.pensione) : addMonths(today, 12 * 30), n = Math.max(1, Math.round((fine - today) / 3.15576e10));
@@ -5365,7 +5380,7 @@ function fmIstantanea() {
 }
 const fmVImp = V.impostazioni;
 /* Versione dell'app e pulsante «Cerca aggiornamenti» (27/12/2026, come in HealthFit) */
-const FM_VER = "65", FM_VER_DATA = "28/12/2026";
+const FM_VER = "66", FM_VER_DATA = "28/12/2026";
 function versionePanel() {
   const tel = !!window.FM_APP;
   return `<div class="panel" id="verPanel"><h2>Versione dell'app</h2>
@@ -6031,7 +6046,7 @@ refreshDerived();
 route();
 initPersistence();
 </script>
-<script>(function(){const B="69c0d8aab374";window.FM_BUILD=B;
+<script>(function(){const B="af92941c9a9b";window.FM_BUILD=B;
 async function prendi(){const n=await fetch("index.html?fresco="+Date.now(),{cache:"no-store"});if(!n.ok)throw new Error("pagina "+n.status);const t=await n.text();const m=t.match(/const B="([0-9a-f]+)"/);if(window.caches){const k=await caches.open("fm-v3");await k.put(new URL("index.html",location.href).href,new Response(t,{headers:{"Content-Type":"text/html; charset=utf-8"}}));}return m?m[1]:"";}
 async function ultima(){const r=await fetch("versione.txt?"+Date.now(),{cache:"no-store"});if(!r.ok)throw new Error("versione "+r.status);return (await r.text()).trim();}
 window.fmAggiornaOra=async function(forza){const v=await ultima();if(!forza&&(!v||v===B))return{nuova:false,v:B};const p=await prendi();if(p&&p!==v&&!forza)return{nuova:false,v:B,attendi:true};try{sessionStorage.setItem("fm-agg",v);}catch(e){}setTimeout(()=>location.reload(),300);return{nuova:true,v:v};};
