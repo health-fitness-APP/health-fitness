@@ -397,6 +397,14 @@ prova('Come stai stamattina: il pulsante toccato si colora e la risposta resta s
   const bg0=await pg.evaluate(()=>{ const b=document.querySelector('#mornCard .chip:not(.on)'); return b? getComputedStyle(b).backgroundColor : ''; });
   ok(bg&&bg!==bg0,'il pulsante toccato non cambia colore: sembra che non funzioni');
 });
+prova('Corda comprata: nel riscaldamento della palestra si salta la corda al posto del cardio leggero, senza minuti in più', async ({T})=>{
+  const r=await T(`(()=>{ const e=state.profile.equipment=state.profile.equipment||{}; e.items=Array.isArray(e.items)?e.items:[]; const out={};
+    ["riscaldamento","riscaldamentoS"].forEach(k=>{ e.items=e.items.filter(x=>x!=="Corda per saltare"); const m0=stretchMin(k), n0=strEx(k).map(x=>x[0]);
+      e.items.push("Corda per saltare"); const L=strEx(k), n=L.map(x=>x[0]); startStretch(k); const st=STR.steps.map(x=>x.n); STR.run=false; clearInterval(strDraw.t); $("strOv").hidden=true;
+      out[k]={senza:n0.includes("Cardio leggero"), corda:n.includes("Salto della corda"), cardio:n.includes("Cardio leggero"), avvio:st.includes("Salto della corda"), m0, m1:stretchMin(k), fig:!!STR_FIG["Salto della corda"]}; });
+    return out; })()`);
+  for(const k in r){ const x=r[k]; ok(x.senza,k+': senza corda deve restare il cardio leggero'); ok(x.corda&&!x.cardio&&x.avvio,k+': con la corda il riscaldamento resta quello solito '+JSON.stringify(x)); ok(x.m1<=x.m0,k+': la corda allunga il riscaldamento ('+x.m0+' → '+x.m1+' min)'); ok(x.fig,'manca la figura della corda'); }
+});
 function verOf(html){ const m=/id="verLine">HealthFit · versione (\d+)\.(\d+)/.exec(html); return m? +m[1]*1000+ +m[2] : null; }
 function cacheOf(sw){ const m=/const CACHE="hf-v(\d+)"/.exec(sw); return m? +m[1] : null; }
 function provaVersione(base){

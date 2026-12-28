@@ -2588,7 +2588,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.92 (le risposte a «Come stai stamattina?» ora si vedono colorate quando le tocchi)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.93 (la corda per saltare ora c'è nel riscaldamento della palestra, al posto del cardio leggero)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -9317,11 +9317,16 @@ const STRETCH={
 function warmK(){ try{ return bfOn()? "riscaldamentoS" : "riscaldamento"; }catch{ return "riscaldamento"; } }
 { const e=STRETCH.sciprep.ex; STRETCH.sciprep.ex=[...e,["Recupero","Bevi e respira: tra poco il secondo giro",60,0],...e]; }   // due giri, circa 15 minuti
 const STRETCH_TIPS=["Prima di allenarti fai mobilità dinamica (movimenti ampi e controllati), non allungamenti fermi: quelli vanno DOPO.","Tieni ogni posizione 30-60 secondi, senza molleggiare.","Deve tirare, non fare male: se senti dolore torna indietro.","Respira lento ed espira mentre ti allunghi: il muscolo si rilassa di più.","Meglio 10 minuti tutti i giorni che un'ora una volta a settimana.","Dopo una corsa lunga o una giornata sugli sci fai la routine con calma: aiuta a sentirti meno rigido il giorno dopo."];
-function stretchMin(k){ const R=STRETCH[k]; return Math.round(R.ex.reduce((a,x)=>a+x[2]*(x[3]?2:1)+5,0)/60); }
+/* v5.93: corda per saltare comprata → nel riscaldamento della palestra prende il posto del cardio leggero (2 giri con 15 s per riprendere fiato, stessi minuti, niente volume in più) */
+function hasRope(){ try{ return eqHas(/corda per saltare|salto della corda|jump ?rope/i); }catch{ return false; } }
+function strEx(k){ const R=STRETCH[k]; if(!R) return []; if(!/^riscaldamento/.test(k)||!hasRope()) return R.ex;
+  return R.ex.flatMap(x=>{ if(x[0]!=="Cardio leggero") return [x]; const t=x[2]>=110? 45 : 30, c=["Salto della corda","Salti piccoli sull'avampiede, ginocchia morbide, gomiti vicini al corpo: girano i polsi, non le braccia. Ritmo tranquillo, devi solo scaldarti",t,0];
+    return [c,["Riprendi fiato","Cammina sul posto e scuoti le braccia",15,0],c]; }); }
+function stretchMin(k){ const R={ex:strEx(k)}; return Math.round(R.ex.reduce((a,x)=>a+x[2]*(x[3]?2:1)+5,0)/60); }
 function renderStretchCard(){ const host=$("stretchBox"); if(!host) return; host.innerHTML="";
   const c=el("section","card"); c.appendChild(el("h2",null,"🧘 Stretching e mobilità")); c.appendChild(el("p","sub","Routine guidate con il timer: tocca e segui. Alla fine la puoi registrare."));
   Object.entries(STRETCH).filter(([k,R])=>!R.hidden).forEach(([k,R])=>{ const b=el("button","card raceRow"); b.type="button"; b.innerHTML=`<span class="mi"></span><span class="mt"><b></b><span class="ms"></span></span><span class="chev">›</span>`;
-    b.querySelector(".mi").textContent=R.ic; b.querySelector("b").textContent=R.t; b.querySelector(".ms").textContent=`${stretchMin(k)} min · ${R.ex.length} esercizi`; b.style.background="var(--surface2)"; b.onclick=()=>startStretch(k); c.appendChild(b); });
+    b.querySelector(".mi").textContent=R.ic; b.querySelector("b").textContent=R.t; b.querySelector(".ms").textContent=`${stretchMin(k)} min · ${strEx(k).length} esercizi`; b.style.background="var(--surface2)"; b.onclick=()=>startStretch(k); c.appendChild(b); });
   const d=el("details","cs-race"); d.appendChild(el("summary",null,"💡 Consigli sullo stretching ›")); STRETCH_TIPS.forEach(t=>{ const r0=el("div","pline"); r0.append(el("span","ic","•"),el("span",null,t)); d.appendChild(r0); }); c.appendChild(d);
   host.appendChild(c); }
 let STR=null;
@@ -9338,7 +9343,7 @@ function eqStrTip(k,n){ try{ const mb=eqHas(/miniband|mini band/), fr=eqHas(/foa
     if(pa&&/^Glutei a figura 4|^Piriforme/.test(n)) return "\nPrima 1 minuto con la pallina per massaggio sotto il gluteo, poi l'allungamento.";
     if(fr&&/^Dorsali in ginocchio/.test(n)) return "\nPrima 1 minuto di foam roller sulla schiena alta, poi l'allungamento."; }
   }catch{} return ""; }
-function startStretch(k,opt){ const R=STRETCH[k]; if(!R) return; const steps=[]; if(opt&&opt.steps) steps.push(...opt.steps); else R.ex.map(([n,tip,sec,sides])=>[n,tip+eqStrTip(k,n),sec,sides]).forEach(([n,tip,sec,sides])=>{ if(sides){ steps.push({n,tip,sec,side:"lato destro"}); steps.push({n,tip,sec,side:"lato sinistro"}); } else steps.push({n,tip,sec,side:""}); });
+function startStretch(k,opt){ const R=STRETCH[k]; if(!R) return; const steps=[]; if(opt&&opt.steps) steps.push(...opt.steps); else strEx(k).map(([n,tip,sec,sides])=>[n,tip+eqStrTip(k,n),sec,sides]).forEach(([n,tip,sec,sides])=>{ if(sides){ steps.push({n,tip,sec,side:"lato destro"}); steps.push({n,tip,sec,side:"lato sinistro"}); } else steps.push({n,tip,sec,side:""}); });
   let ov=$("strOv"); if(!ov){ ov=el("div","str-ov"); ov.id="strOv"; document.body.appendChild(ov); }
   STR={k,steps,i:0,left:steps[0].sec,run:true,t0:Date.now(),prep:5,...(opt||{})}; ov.hidden=false; try{ screenNative("str",true); audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)(); audioCtx.resume&&audioCtx.resume(); }catch{} strDraw(); clearInterval(strDraw.t); strDraw.t=setInterval(strTick,1000); try{ navigator.wakeLock&&navigator.wakeLock.request("screen").then(l=>STR.wl=l).catch(()=>{}); }catch{} }
 function strSay(m){ try{ if(!STRETCH[STR.k].voice||!m) return; speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance(m); u.lang="it-IT"; speechSynthesis.speak(u); }catch{} }
@@ -9441,7 +9446,7 @@ Object.assign(STR_FIG,{
    poses:[{H:[100,72],N:[100,86],S1:[88,90],S2:[112,90],E1:[80,110],W1:[74,128],E2:[120,110],W2:[126,128],P:[100,128],Q1:[94,130],Q2:[106,130],K1:[70,134],A1:[108,138],T1:[112,140],K2:[130,134],A2:[92,138],T2:[88,140]},
           {H:[100,66],N:[100,80],S1:[86,84],S2:[114,84],E1:[79,106],W1:[74,128],E2:[121,106],W2:[126,128],P:[100,128],Q1:[94,130],Q2:[106,130],K1:[70,134],A1:[108,138],T1:[112,140],K2:[130,134],A2:[92,138],T2:[88,140]}]}
 });
-STR_FIG["Recupero"]=STR_FIG["Torna camminando"];
+STR_FIG["Recupero"]=STR_FIG["Torna camminando"]; STR_FIG["Riprendi fiato"]=STR_FIG["Torna camminando"]; STR_FIG["Salto della corda"]=STR_FIG["Saltelli sulle caviglie"];
 /* v4.02: figure della routine «Ginocchia forti» */
 const FIG_SIDEL={H:[38,122],N:[52,128],P:[98,130],E1:[74,122],W1:[94,126],E2:[58,140],W2:[78,140]};
 const FIG_STEP='<rect x="64" y="127" width="48" height="14" rx="2" fill="#d9d4cf"/>'+FIG_GROUND;
@@ -9496,7 +9501,7 @@ function figSVG(name){ const F=STR_FIG[name]; if(!F) return ""; const base=F.fro
   return `<svg class="str-fig" viewBox="0 0 200 150" role="img" aria-label="Figura animata: ${name.replace(/"/g,"")}">${F.props||""}${limb("2")}${P[0].M? ln("N","M",8)+ln("M","P",8) : ln("N","P",8)}${fr? ln("S1","S2",7)+ln("Q1","Q2",7) : ""}${limb("1")}${head}</svg>`; }
 /* v3.86: foto degli esercizi di stretching e riscaldamento (Free Exercise DB, ospitate in ex/) + pulsante video per tutti */
 const STR_IMG={"Inchino dall'anca":"Good_Morning","Camminata con un manubrio":"Farmers_Walk","Polpacci al muro":"Calf_Stretch_Hands_Against_Wall","Flessori dell'anca":"Kneeling_Hip_Flexor","Femorali seduto":"Seated_Floor_Hamstring_Stretch","Glutei a figura 4":"Ankle_On_The_Knee","Adduttori a farfalla":"Groin_and_Back_Stretch","Dorsali in ginocchio":"Childs_Pose","Spalle a braccio incrociato":"Shoulder_Stretch","Tricipiti dietro la testa":"Triceps_Stretch","Ginocchia al petto":"Hug_Knees_To_Chest","Collo":"Side_Neck_Stretch","Cerchi con le braccia":"Arm_Circles","Gatto e mucca":"Cat_Stretch","Squat a corpo libero":"Bodyweight_Squat","Affondi alternati":"Bodyweight_Walking_Lunge","Ponte per i glutei":"Butt_Lift_Bridge","Piegamenti facili":"Incline_Push-Up","Affondo con rotazione":"Worlds_Greatest_Stretch","Caviglie":"Standing_Soleus_And_Achilles_Stretch","Femorali sdraiato":"Hamstring_Stretch","Piriforme seduto":"Dancers_Stretch"};
-const STR_NOVID=/^(recupero|respirazione|torna camminando|cardio leggero|allungo \d)$/i;
+const STR_NOVID=/^(recupero|respirazione|riprendi fiato|torna camminando|cardio leggero|allungo \d)$/i;
 const STR_VQ={"Plank con tocchi alle spalle":"plank shoulder tap tocchi alle spalle esecuzione corretta","Abduzioni in piedi":"abduzione anca in piedi esercizio","Ponte su una gamba":"ponte glutei su una gamba esercizio","Squat al muro":"wall sit squat al muro esercizio","Affondo indietro":"affondo indietro corpo libero esecuzione","Discesa dal gradino":"step down eccentrico ginocchio esercizio","Polpacci su una gamba":"calf raise una gamba sul gradino","Equilibrio su una gamba":"equilibrio su una gamba esercizio propriocettivo","Passi laterali":"passi laterali con elastico esercizio glutei","Plank laterale":"plank laterale esecuzione corretta"};
 function strVidQ(n){ if(STR_VQ[n]) return "https://www.youtube.com/results?search_query="+encodeURIComponent(STR_VQ[n]); return "https://www.youtube.com/results?search_query="+encodeURIComponent(n+" "+(STRETCH[STR.k]&&STRETCH[STR.k].warm? "riscaldamento palestra esercizio" : STR.k==="tecnica"? "andature corsa esercizio" : STR.k==="ginocchia"? "esercizio rinforzo ginocchia corsa" : "stretching come si fa")); }
 function strDraw(){ const ov=$("strOv"); if(!ov||!STR) return; const s=STR.steps[STR.i], R=STRETCH[STR.k], nx=STR.steps[STR.i+1];
@@ -9995,7 +10000,7 @@ function exRoutine(name){ const n=String(name||"").toLowerCase().normalize("NFD"
   if(/quadric|femoral|ischio|polpacc|pettoral|tricipit|bicipit|dorsal|collo|glute|adduttor|piriform|flessor|psoas|\bcat\b|gatto|cammello|spall\w* a braccio|braccio incrociato/.test(n)) return null; // stretching di un muscolo preciso: foto sua
   if(/riscaldament|warm.?up/.test(n)) return "riscaldamento"; if(/mobilita|mattin/.test(n)) return /schiena|lomb/.test(n)? "schiena" : "mattino";
   if(/corsa|run/.test(n)) return "corsa"; if(/sci\b/.test(n)) return "sci"; if(/schiena|lomb/.test(n)) return "schiena"; return "palestra"; }
-function routineBox(k){ const R=STRETCH[k], w=el("div","rt-box"); if(!R) return w; const tot=R.ex.reduce((a,[,,sec,sd])=>a+sec*(sd?2:1),0);
+function routineBox(k){ const R0=STRETCH[k], w=el("div","rt-box"); if(!R0) return w; const R={...R0,ex:strEx(k)}; const tot=R.ex.reduce((a,[,,sec,sd])=>a+sec*(sd?2:1),0);
   w.appendChild(el("p","tut-sum",`${R.ic||"🧘"} Non è un esercizio solo: è lo stretching guidato «${R.t}», ${R.ex.length} esercizi, circa ${Math.max(1,Math.round(tot/60))} minuti. L'app ti dice quando cambiare, con timer e bip.`));
   const go0=el("button","btn","▶ Avvia lo stretching guidato"); go0.type="button"; go0.onclick=()=>{ closeTopSheet(); setTimeout(()=>startStretch(k),250); }; w.appendChild(go0);
   R.ex.forEach(([n,tip,sec,sd],i)=>{ const r0=el("div","rt-ex"), id=STR_IMG[n]; const fig=el("div","rt-fig");
@@ -10593,7 +10598,7 @@ function gymStart(a,di){ const d=a&&a.pr&&a.pr.days[di]; let done="",off="";
   if(!d||live||off==="1"||done===todayISO()||runDay||!STRETCH.riscaldamento) return openLogger(a,di);
   let ov=$("strOv"); if(!ov){ ov=el("div","str-ov"); ov.id="strOv"; document.body.appendChild(ov); }
   ov.innerHTML=`<div class="str-in"><h2 class="str-n">Prima il riscaldamento? 🔥</h2><p class="str-tip"></p><div class="str-b" style="flex-wrap:wrap"><button type="button" class="btn ghost" data-a="no">Salta, inizio subito</button><button type="button" class="btn" data-a="si">Sì, riscaldamento</button></div><p class="note" style="text-align:center;margin-top:14px"><button type="button" class="gd-donelink" data-a="mai">Ho già un mio riscaldamento: non chiederlo più</button></p></div>`;
-  ov.querySelector(".str-tip").textContent=`${stretchMin(warmK())} minuti guidati (cardio leggero, mobilità${warmK()==="riscaldamentoS"?" e 5 minuti per la schiena":""}), poi 2 serie leggere del primo esercizio. Riduce il rischio di farti male e le prime serie vengono meglio.`;
+  ov.querySelector(".str-tip").textContent=`${stretchMin(warmK())} minuti guidati (${hasRope()? "salto della corda" : "cardio leggero"}, mobilità${warmK()==="riscaldamentoS"?" e 5 minuti per la schiena":""}), poi 2 serie leggere del primo esercizio. Riduce il rischio di farti male e le prime serie vengono meglio.`;
   ov.hidden=false;
   ov.querySelector('[data-a="si"]').onclick=()=>{ startStretch(warmK(),{first:warmFirst(d), after:()=>openLogger(a,di)}); };
   ov.querySelector('[data-a="no"]').onclick=()=>{ ov.hidden=true; try{ localStorage.setItem("hf:warmDone",todayISO()); }catch{} openLogger(a,di); };
