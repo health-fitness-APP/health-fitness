@@ -528,6 +528,14 @@ input:focus,select.f:focus,textarea:focus{background:var(--surface)}
   .ph-ic{width:40px;height:40px;font-size:20px}
 }
 </style>
+<style id="fm-v62">
+/* v62: Oggi con icone disegnate */
+.oggi-ic{display:grid;place-items:center;flex:0 0 34px;height:34px;border-radius:11px;background:var(--accent-soft);color:var(--accent);font-size:18px}
+.oggi-r.urg .oggi-ic{background:var(--bad-soft);color:var(--bad)}
+.oggi-bi{display:inline-grid;font-size:16px}
+.oggi-n{margin:4px 0 0;opacity:.85;font-size:.92rem}
+.oggi-ok{border-color:transparent;background:var(--accent);color:var(--accent-ink)}
+</style>
 <style>[hidden]{display:none!important}</style>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0F5C63">
@@ -5061,15 +5069,24 @@ function oggiPanel() {
   if (can("tasse") && INCASSI.length) { const fine = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate() - today.getDate(); if (fine <= 2) R.push([4, "🧮", "Fine mese: scrivi gli incassi per sapere quanto mettere da parte", "#/tasse"]); }
   if (can("contatori") && CONTATORI.length) { const u = CONTATORI.flatMap(c => c.letture || []).map(x => new Date(x.d)).sort((a, b) => b - a)[0]; if (!u || daysTo(u) < -45) R.push([5, "🔢", "È passato più di un mese e mezzo: leggi i contatori", "#/contatori"]); }
   if (today.getDay() === 0 && can("riepilogo")) R.push([1, "📋", "<b>È domenica:</b> guarda il riepilogo della settimana", "#/riepilogo"]);
+  // v62: impegni di oggi (dalla sera anche quelli di domani)
+  if (can("calendario")) { const dom = h >= 17; EVENTI.filter(e => e.d instanceof Date && (daysTo(e.d) === 0 || (dom && daysTo(e.d) === 1))).sort((a, b) => a.d - b.d || String(a.ora || "").localeCompare(String(b.ora || ""))).slice(0, 3).forEach(e => { const n = daysTo(e.d); R.push([n === 0 ? 2 : 3, "calendario", `${n === 0 ? "Oggi" : "Domani"}${e.ora ? ` alle ${esc(e.ora)}` : ""}: <b>${esc(e.t)}</b>`, "#/calendario"]); }); }
+  // v62: il ritmo delle spese del mese
+  if (can("spese") && today.getDate() >= 8) { const k = meseKey(today), sp = spesoNelMese(k), B = budgetMese() + (budgetConMutuo() ? 0 : mutuoNelMese(k)), gg = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate(), st = sp / today.getDate() * gg; if (sp <= B * .9 && st > B * 1.05) R.push([3, "investimenti", `A questo ritmo il mese finisce a <b>${eur.format(st)}</b>, sopra il budget di ${eur.format(B)}`, "#/spese"]); }
+  // v62: quello che sta per finire in casa, da mettere in lista con un tocco
+  if (can("dispensa") && can("spesa")) { const L = LISTE.find(l => l.id === "super") || LISTE[0]; dspGruppi().map(g => [g, dspCoperto(g)]).filter(([g, d]) => d && daysTo(d) <= 3 && !(L && L.items.some(i => !i.ok && sameName(i.t, g.nome)))).slice(0, 2).forEach(([g, d]) => R.push([3, "dispensa", `Sta per finire: <b>${esc(g.nome)}</b>${daysTo(d) <= 0 ? "" : `, basta fino a ${daysTo(d) === 1 ? "domani" : fd(d)}`}`, "#/dispensa", ["+ Lista", "lst:" + encodeURIComponent(g.nome)]])); }
+  // v62: abbonamenti che si rinnovano nei prossimi 3 giorni
+  if (can("abbonamenti")) abbAttivi().map(a => [a, abbProssimo(a)]).filter(([a, d]) => d && daysTo(d) >= 0 && daysTo(d) <= 3).slice(0, 2).forEach(([a, d]) => { const n = daysTo(d); R.push([4, "abbonamenti", `<b>${esc(a.nome)}</b> si rinnova ${n === 0 ? "oggi" : n === 1 ? "domani" : "tra " + n + " giorni"}: ${eur2.format(+a.costo || 0)}`, "#/abbonamenti"]); });
   const fis = BACHECA.filter(n => n.fissa && !n.fatta).slice(0, 3);
   R.sort((a, b) => a[0] - b[0]);
-  const azioni = [["spesa", "💶", "Spesa fatta"], ["lista", "🛒", "Alla lista"], ["nota", "📝", "Nota"]].filter(([k]) => k !== "lista" || can("spesa")).filter(([k]) => k !== "spesa" || can("spese"));
-  return `<section class="oggi" aria-label="Oggi"><div class="oggi-h"><div><p class="oggi-d">${today.toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" })}</p><h2>${saluto}${nome ? ", " + esc(nome) : ""}</h2></div>
-    <div class="oggi-az">${azioni.map(([k, ic, l]) => `<button class="oggi-b" data-qa="${k}"><span aria-hidden="true">${ic}</span>${l}</button>`).join("")}</div></div>
+  const azioni = [["spesa", "spese", "Spesa fatta"], ["lista", "spesa", "Alla lista"], ["nota", "bacheca", "Nota"]].filter(([k]) => k !== "lista" || can("spesa")).filter(([k]) => k !== "spesa" || can("spese"));
+  return `<section class="oggi" aria-label="Oggi"><div class="oggi-h"><div><p class="oggi-d">${today.toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" })}</p><h2>${saluto}${nome ? ", " + esc(nome) : ""}</h2><p class="oggi-n">${R.length ? (R.length === 1 ? "Una cosa da guardare oggi" : `${Math.min(R.length, 7)} cose da guardare oggi`) : "Oggi è tutto in ordine"}</p></div>
+    <div class="oggi-az">${azioni.map(([k, ic, l]) => `<button class="oggi-b" data-qa="${k}"><span aria-hidden="true" class="oggi-bi">${icoSvg(ic)}</span>${l}</button>`).join("")}</div></div>
     ${fis.length ? `<div class="oggi-note">${fis.map(n => `<a href="#/bacheca">📌 ${esc(n.t)}${n.da ? ` <span>· ${esc(nomeMembro(n.da))}</span>` : ""}</a>`).join("")}</div>` : ""}
-    <div class="oggi-l">${R.slice(0, 7).map(([p, ic, t, href, az]) => `<div class="oggi-r${p === 1 ? " urg" : ""}"><a class="oggi-a" href="${href}"><span class="oggi-ic" aria-hidden="true">${ic}</span><span class="oggi-t">${t}</span>${az ? "" : `<span class="oggi-fr" aria-hidden="true">›</span>`}</a>${az ? `<button class="oggi-ok" data-oggiok="${esc(az[1])}">${az[0]}</button>` : ""}</div>`).join("") || `<p class="oggi-vuoto">Niente di urgente oggi. 🌿</p>`}</div>${usateHtml()}</section>`;
+    <div class="oggi-l">${R.slice(0, 7).map(([p, ic, t, href, az]) => `<div class="oggi-r${p === 1 ? " urg" : ""}"><a class="oggi-a" href="${href}"><span class="oggi-ic" aria-hidden="true">${icoSvg(OGGI_IC[ic] || (LUC[ic] ? ic : "scadenze"))}</span><span class="oggi-t">${t}</span>${az ? "" : `<span class="oggi-fr" aria-hidden="true">›</span>`}</a>${az ? `<button class="oggi-ok" data-oggiok="${esc(az[1])}">${az[0]}</button>` : ""}</div>`).join("") || `<p class="oggi-vuoto">Niente di urgente oggi. 🌿</p>`}</div>${usateHtml()}</section>`;
 }
 
+const OGGI_IC = { "🥫": "dispensa", "🍽️": "menu", "🧹": "faccende", "💶": "spese", "💳": "spese", "🛒": "spesa", "🧮": "tasse", "🔢": "contatori", "📋": "riepilogo" };
 /* Aggiunta veloce: un pulsante + sempre a portata di mano (spesa fatta, lista, nota) */
 const QA = { tipo: "spesa", msg: "" };
 function qaApri(tipo) {
@@ -5140,6 +5157,7 @@ function bindOggi() {
     const [k, id] = b.dataset.oggiok.split(":");
     if (k === "pag") { const x = SPESE.find(s => s.id === id); if (x) { x.ok = true; if (!x.d) x.d = new Date(today); } }
     if (k === "fac") { const f = FACCENDE.find(x => x.id === id); if (f) { f.ultima = new Date(today); f.turno = (+f.turno || 0) + 1; } }
+    if (k === "lst") dspInLista(decodeURIComponent(id));
     route();
   });
 }
@@ -5233,7 +5251,7 @@ function fmIstantanea() {
 }
 const fmVImp = V.impostazioni;
 /* Versione dell'app e pulsante «Cerca aggiornamenti» (27/12/2026, come in HealthFit) */
-const FM_VER = "61", FM_VER_DATA = "28/12/2026";
+const FM_VER = "62", FM_VER_DATA = "28/12/2026";
 function versionePanel() {
   const tel = !!window.FM_APP;
   return `<div class="panel" id="verPanel"><h2>Versione dell'app</h2>
@@ -5898,7 +5916,7 @@ refreshDerived();
 route();
 initPersistence();
 </script>
-<script>(function(){const B="fc030c826a74";window.FM_BUILD=B;
+<script>(function(){const B="0494584750bb";window.FM_BUILD=B;
 async function prendi(){const n=await fetch("index.html?fresco="+Date.now(),{cache:"no-store"});if(!n.ok)throw new Error("pagina "+n.status);const t=await n.text();const m=t.match(/const B="([0-9a-f]+)"/);if(window.caches){const k=await caches.open("fm-v3");await k.put(new URL("index.html",location.href).href,new Response(t,{headers:{"Content-Type":"text/html; charset=utf-8"}}));}return m?m[1]:"";}
 async function ultima(){const r=await fetch("versione.txt?"+Date.now(),{cache:"no-store"});if(!r.ok)throw new Error("versione "+r.status);return (await r.text()).trim();}
 window.fmAggiornaOra=async function(forza){const v=await ultima();if(!forza&&(!v||v===B))return{nuova:false,v:B};const p=await prendi();if(p&&p!==v&&!forza)return{nuova:false,v:B,attendi:true};try{sessionStorage.setItem("fm-agg",v);}catch(e){}setTimeout(()=>location.reload(),300);return{nuova:true,v:v};};
