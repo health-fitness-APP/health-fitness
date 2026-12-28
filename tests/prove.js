@@ -388,6 +388,15 @@ prova('Grafica: calcolo delle calorie in una riga ed etichette di quanto è sicu
   const b=await T(`(()=>{ race={goal:{date:shiftDate(todayISO(),60),km:21.0975,target:"1:40:13",vdot:45,name:"Mezza"}}; const box=document.createElement("div"); goalBoard(box,(ic,t)=>{ const d=el("div","pline"); d.append(el("span","ic",ic),el("span",null,t)); box.appendChild(d); }); return box.querySelectorAll(".sure").length+"|"+box.textContent; })()`);
   ok(+b.split("|")[0]>=1&&/stima|sicuro/.test(b),'manca l\'etichetta di quanto è sicura la previsione: '+b.slice(0,200)); ok(!errori.length,'errori: '+errori.join(' | '));
 });
+prova('Come stai stamattina: il pulsante toccato si colora e la risposta resta salvata', async ({T,pg})=>{
+  await T('go("diario"); state.day.morn=null; renderMornCard(); 1');
+  if(await T('$("mornCard").hidden')) return; // fuori dall'orario 4-14 la scheda non c'è
+  await pg.locator('#mornCard .chip',{hasText:'Bene'}).first().click(); await new Promise(r=>setTimeout(r,300));
+  ok(await T('state.day.morn&&state.day.morn.sq')===4,'la risposta sul sonno non è stata salvata');
+  const bg=await pg.evaluate(()=>{ const b=document.querySelector('#mornCard .chip.on'); return b? getComputedStyle(b).backgroundColor : ''; });
+  const bg0=await pg.evaluate(()=>{ const b=document.querySelector('#mornCard .chip:not(.on)'); return b? getComputedStyle(b).backgroundColor : ''; });
+  ok(bg&&bg!==bg0,'il pulsante toccato non cambia colore: sembra che non funzioni');
+});
 function verOf(html){ const m=/id="verLine">HealthFit · versione (\d+)\.(\d+)/.exec(html); return m? +m[1]*1000+ +m[2] : null; }
 function cacheOf(sw){ const m=/const CACHE="hf-v(\d+)"/.exec(sw); return m? +m[1] : null; }
 function provaVersione(base){
