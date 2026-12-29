@@ -2588,7 +2588,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.98 (Dieta: aprendo l'app il giorno dopo si vede il piano di oggi, così il ＋ segna l'alimento come mangiato)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.99 (step arrivato: entra nella scheda al posto degli affondi)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -15282,6 +15282,12 @@ async function loadAll(){
     if(!has.includes("torcia")&&!e.wish.some(x=>x.n==="Torcia frontale")) e.wish.push({n:"Torcia frontale",it:"",d:"350 lumen, ricaricabile USB-C",ord:{on:"2026-12-26",eta:"il 4-5/01"}});
     e.wish.sort((a,b)=>(b.ord?1:0)-(a.ord?1:0));
     p.eqSeed9=1; save("profile",p); }catch(e){ console.warn("attrezzatura",e); } }
+  /* v5.99: lo step regolabile è arrivato il 29/12: entra negli attrezzi, il coach lo usa (step-up al posto degli affondi) e propone di rifare la scheda */
+  if(p&&!p.eqSeed10&&hfMine(p)){ try{ const e=p.equipment=p.equipment||{items:[],other:""}; e.items=Array.isArray(e.items)?e.items:[];
+    if(!e.items.includes("Step")) e.items.push("Step");
+    const oth=String(e.other||"").split(/,\s*/).filter(Boolean); if(!oth.some(x=>/^step/i.test(x))) oth.push("Step regolabile 10,5-15-20 cm"); e.other=oth.join(", ");
+    e.wish=(Array.isArray(e.wish)?e.wish:[]).filter(x=>x.n!=="Step regolabile");
+    p.eqSeed10=1; save("profile",p); try{ localStorage.setItem("hf:eqShowNew","Step regolabile"); }catch{} }catch(e){ console.warn("attrezzatura",e); } }
   /* v5.81: mezza di Copenaghen 11/4/2027 (4:45 al km) come gara di primavera, maratona a maggio/giugno, montagna 31/12-6/1 */
   if(p) try{ cphSeed(p); }catch(e){ console.warn("copenaghen",e); }
   if(p) try{ awaySeed(p); }catch(e){ console.warn("montagna",e); }
