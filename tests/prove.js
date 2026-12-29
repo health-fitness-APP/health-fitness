@@ -463,6 +463,17 @@ prova('Cena segnata: all\'apertura non sparisce (copia vecchia, sincronizzazione
   ok(r.mt!==r.old,'l\'ora del salvataggio è stata riscritta con quella vecchia');
   ok(r.sent.length&&r.sent.every(n=>n===2),'al cloud è andata una copia senza la cena: '+JSON.stringify(r.sent));
 });
+prova('Dieta: il giorno dopo si vede il piano di oggi e il ＋ segna l\'alimento come mangiato (caso 29/12)', async ({T,pg})=>{
+  await T(`(()=>{ const meals=[{id:"colazione",name:"Colazione",foods:[{name:"Latte",grams:400,kcal:197,p:20,c:20,f:4},{name:"Pane in cassetta",grams:90,kcal:253,p:7.5,c:48,f:3},{name:"Marmellata",grams:40,kcal:100,p:0,c:24,f:0}]},{id:"pranzo",name:"Pranzo",foods:[{name:"Riso",grams:80,kcal:280,p:6,c:60,f:1}]},{id:"cena",name:"Cena",foods:[{name:"Pollo",grams:150,kcal:170,p:35,c:0,f:2}]}];
+    state.diet={plan:{days:[1,2,3,4,5,6,0].map(w=>({weekday:w,label:WD_NAME[w],meals:JSON.parse(JSON.stringify(meals))}))}}; delete state.day.meals.colazione; saveDay();
+    const ieri=new Date(shiftDate(todayISO(),-1)+"T12:00:00").getDay(); dietDayIdx=planDays(state.diet.plan).findIndex(d=>d.weekday===ieri); dietDayFor=shiftDate(todayISO(),-1); go("dieta"); return 0; })()`);
+  await new Promise(r=>setTimeout(r,800));
+  ok(await T('planDays(state.diet.plan)[dietDayIdx].weekday')===await T('new Date(todayISO()+"T12:00:00").getDay()'),'la Dieta mostra ancora il giorno di ieri');
+  await pg.evaluate(()=>document.querySelectorAll('details.pm').forEach(d=>d.open=true));
+  const b=await pg.$('button.pm-one[aria-label*="Pane in cassetta"]'); ok(b,'manca il ＋ del pane'); await b.click(); await new Promise(r=>setTimeout(r,800));
+  ok((await T('(state.day.meals.colazione||[]).length'))===1,'il pane non è finito nel diario');
+  ok(!(await pg.$('button.pm-one[aria-label*="Pane in cassetta"]')),'dopo il ＋ il pane si può aggiungere di nuovo');
+});
 function verOf(html){ const m=/id="verLine">HealthFit · versione (\d+)\.(\d+)/.exec(html); return m? +m[1]*1000+ +m[2] : null; }
 function cacheOf(sw){ const m=/const CACHE="hf-v(\d+)"/.exec(sw); return m? +m[1] : null; }
 function provaVersione(base){

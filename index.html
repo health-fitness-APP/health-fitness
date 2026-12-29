@@ -2588,7 +2588,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.97 (i cibi segnati non spariscono più all'apertura: il giorno non viene più risalvato con una copia vecchia)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 5.98 (Dieta: aprendo l'app il giorno dopo si vede il piano di oggi, così il ＋ segna l'alimento come mangiato)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -5138,7 +5138,7 @@ Rispondi SOLO con JSON valido:
 $("upRemove").onclick=()=>{ if(!uploaded) return; const b=$("upRemove"); if(!b.dataset.sure){ b.dataset.sure="1"; b.textContent="Tocca di nuovo per confermare la rimozione"; setTimeout(()=>{ delete b.dataset.sure; b.textContent="Rimuovi la dieta caricata e torna ai consigli dell'AI"; },5000); return; } delete b.dataset.sure;
   uploaded={...uploaded,active:false}; save("dietUploaded",uploaded); renderAll(); toast("Dieta rimossa"); };
 const WD_NAME=["Domenica","Lunedì","Martedì","Mercoledì","Giovedì","Venerdì","Sabato"], WD_SHORT=["D","L","M","M","G","V","S"];
-let dietDayIdx=null;
+let dietDayIdx=null, dietDayFor=null;   // v5.98: il giorno scelto nella Dieta vale solo per la data in cui l'hai scelto
 function weekTargets(){
   const tg=targets(state.profile); if(!tg) return null;
   const p=state.profile, rb=realBurnRate(), kpm= rb.n>=3? rb.kpm : 5*((+p.weight)||70)/60;
@@ -5472,7 +5472,9 @@ function renderDietAI(){
   try{ renderOmegaCard(days); }catch(e){ console.warn("omega",e); }
   if(!days.length) return;
   const todayWd=new Date(state.date+"T12:00:00").getDay();
-  if(dietDayIdx==null||!days[dietDayIdx]){ const i=days.findIndex(d=>d.weekday===todayWd); dietDayIdx= i>=0? i : 0; }
+  /* v5.98 (Daniele 29/12: «aggiungo il pancarrè e non me lo segna aggiunto, lo posso aggiungere all'infinito»): con l'app rimasta aperta da ieri
+     restava scelto il giorno di ieri (lunedì): il ＋ scriveva nel diario di oggi ma la scheda di lunedì non lo segnava mai. Cambiata la data, torno al giorno giusto */
+  if(dietDayIdx==null||!days[dietDayIdx]||dietDayFor!==state.date){ const i=days.findIndex(d=>d.weekday===todayWd); dietDayIdx= i>=0? i : 0; dietDayFor=state.date; }
   const curWd=new Date(todayISO()+"T12:00:00").getDay();
   const liveT=(()=>{ if(state.date!==todayISO()) return null; try{ const dt=dayTargets(); if(!dt||dt.fromDiet) return null; const b0=wt&&wt.find(x=>x.wd===curWd), dpT=dayPlanFor(curWd,todayISO()), base=b0&&dpT&&dpT.ovr? {...b0, train:false, kind:"rest", label:dpT.label, when:""} : b0&&dpT&&dpT.sportOvr? {...b0, train:true, kind:dpT.kind, label:dpT.label, when:""} : b0;   // riposo deciso col coach per oggi: niente «Corsa…» nel riquadro
     return {...(base||{}), kcal:Math.round(dt.goal), p:Math.round(dt.P), c:Math.round(dt.C), f:Math.round(dt.F), live:true, pre:dt.pre||0, preLabel:dt.preLabel||"", burnReal:Math.round(workoutKcal()), burnPlan:base? Math.round(base.kcal-tg.kcal-(base.pre||0)) : 0}; }catch{ return null; } })();
