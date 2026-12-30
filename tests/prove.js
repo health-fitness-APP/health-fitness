@@ -495,6 +495,19 @@ prova('Dieta: gli altri giorni della settimana restano vicini al loro obiettivo 
     return out.join("; "); })()`);
   ok(!r,'giorni lontani dall\'obiettivo: '+r);
 });
+prova('Foto esercizi: camminata con il kettlebell da un lato e ponte con miniband non mostrano la foto sbagliata (casi 30/12)', async ({T})=>{
+  const r=await T(`(()=>{ const k="Camminata con il kettlebell da un lato (Suitcase carry)", b="Ponte per i glutei con miniband";
+    const fk=exFig(k,{name:k,equip:"Kettlebell"}), fb=exFig(b,{name:b,equip:"Minibands"}), fp=exFig("Ponte per i glutei",{name:"Ponte per i glutei"});
+    const dk=exdbDemo(k,{name:k,equip:"Kettlebell"}).innerHTML, db=exdbDemo(b,{name:b,equip:"Minibands"}).innerHTML;
+    return {fk, fb, fp, dk:/str-fig/.test(dk)&&!/Farmers/.test(dk), db:/str-fig/.test(db)&&!/Butt_Lift/.test(db)&&/class="band"/.test(db), rule:exdbRule(k,{name:k})}; })()`);
+  ok(r.fk==='Camminata con il kettlebell'&&r.dk,'la camminata con il kettlebell mostra ancora la foto del Farmers Walk ('+r.fk+')');
+  ok(r.rule===null,'la regola della foto porta ancora al Farmers Walk');
+  ok(r.fb==='Ponte con miniband'&&r.db,'il ponte con miniband mostra ancora il ponte senza elastico ('+r.fb+')');
+  ok(r.fp==='Ponte per i glutei','il ponte senza elastico deve restare quello di prima');
+  const c=await T(`[exdbRule("Rematore inverso alle cinghie da sospensione",{equip:"Cinghie da sospensione"}), exdbRule("Rematore inverso alla sbarra",{}), EXLOCAL.has("Inverted_Row_with_Straps")]`);
+  ok(c[0]==='Inverted_Row_with_Straps'&&c[2],'il rematore alle cinghie mostra ancora la foto col bilanciere ('+c[0]+')');
+  ok(c[1]==='Inverted_Row','il rematore inverso senza cinghie deve restare quello di prima');
+});
 function verOf(html){ const m=/id="verLine">HealthFit · versione (\d+)\.(\d+)/.exec(html); return m? +m[1]*1000+ +m[2] : null; }
 function cacheOf(sw){ const m=/const CACHE="hf-v(\d+)"/.exec(sw); return m? +m[1] : null; }
 function provaVersione(base){
