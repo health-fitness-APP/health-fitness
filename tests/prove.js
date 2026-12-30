@@ -405,6 +405,16 @@ prova('Corda comprata: nel riscaldamento della palestra si salta la corda al pos
     return out; })()`);
   for(const k in r){ const x=r[k]; ok(x.senza,k+': senza corda deve restare il cardio leggero'); ok(x.corda&&!x.cardio&&x.avvio,k+': con la corda il riscaldamento resta quello solito '+JSON.stringify(x)); ok(x.m1<=x.m0,k+': la corda allunga il riscaldamento ('+x.m0+' → '+x.m1+' min)'); ok(x.fig,'manca la figura della corda'); }
 });
+prova('Step: le tre altezze 10,5, 15 e 20 cm restano scritte intere tra gli attrezzi (caso 30/12, la virgola spezzava la voce)', async ({T,pg})=>{
+  await T(`(()=>{ const p=state.profile; p.equipment={items:["Manubri","Step"],other:"Minibands, Step regolabile 10, 5-15-20 cm, Foam roller"}; delete p.eqSeed11; p.eqSeed10=1; save("profile",p); return 1; })()`);
+  await pg.reload(); await pg.waitForFunction(()=>window.__T&&window.__T('!!state.profile'),null,{timeout:15000}); await new Promise(r=>setTimeout(r,2500));
+  const r=await T(`(()=>{ const L=String(state.profile.equipment.other||"").split(/,\\s*/).filter(Boolean); return {L, mine:hfMine(state.profile)}; })()`);
+  ok(r.mine,'profilo di prova non trattato come il telefono di Daniele');
+  const st=r.L.filter(x=>/step/i.test(x)); ok(st.length===1,'voci dello step: '+JSON.stringify(r.L));
+  ok(/10½/.test(st[0])&&/15/.test(st[0])&&/20 cm/.test(st[0]),'altezze mancanti: '+st[0]);
+  ok(!r.L.some(x=>/^5-15-20/.test(x)),'pezzo rotto rimasto: '+JSON.stringify(r.L));
+  ok(r.L.includes('Minibands')&&r.L.includes('Foam roller'),'altri attrezzi persi: '+JSON.stringify(r.L));
+});
 prova('Attrezzi comprati: kettlebell e cinghie entrano nella scheda salvata al posto di un esercizio, senza serie in più', async ({T})=>{
   const r=await T(`(()=>{ const e=state.profile.equipment=state.profile.equipment||{}; e.items=["Manubri","Panca regolabile"]; e.other="";
     const mk=()=>({name:"Prova",days:[{title:"Lunedì – Gambe",exercises:[{name:"Squat con bilanciere",sets:4,reps:"6-8",rest:"120 s"},{name:"Leg curl con manubrio",sets:3,reps:"10-12",rest:"60 s"},{name:"Affondi con manubri",sets:3,reps:"10",rest:"60 s"}]},{title:"Giovedì – Tirata",exercises:[{name:"Trazioni alla sbarra",sets:4,reps:"6-8",rest:"120 s"},{name:"Rematore con manubrio",sets:3,reps:"10",rest:"90 s"}]},{title:"Sabato – Corsa",kind:"run",exercises:[]}],weekMap:{0:null,1:0,2:null,3:null,4:1,5:null,6:2},startDate:mondayOf(todayISO()),fromCoach:true});
