@@ -484,6 +484,17 @@ prova('Dieta: il giorno dopo si vede il piano di oggi e il ＋ segna l\'alimento
   ok((await T('(state.day.meals.colazione||[]).length'))===1,'il pane non è finito nel diario');
   ok(!(await pg.$('button.pm-one[aria-label*="Pane in cassetta"]')),'dopo il ＋ il pane si può aggiungere di nuovo');
 });
+prova('Dieta: gli altri giorni della settimana restano vicini al loro obiettivo (caso 30/12: giovedì 3596 su 2620)', async ({T})=>{
+  const r=await T(`(()=>{ const big=k=>[{id:"colazione",name:"Colazione",foods:[{name:"Latte",grams:400,kcal:197,p:20,c:20,f:4},{name:"Muesli",grams:115*k,kcal:512*k,p:11.5*k,c:74.8*k,f:17.3*k},{name:"Pane in cassetta",grams:54,kcal:151,p:4.5,c:28.8,f:1.8},{name:"Marmellata",grams:20,kcal:50,p:0,c:12,f:0}]},
+      {id:"pranzo",name:"Pranzo",foods:[{name:"Pasta",grams:190*k,kcal:670*k,p:26.4*k,c:134*k,f:3.2*k},{name:"Petto di pollo",grams:180,kcal:198,p:40.8,c:0,f:2.4},{name:"Zucchine",grams:190,kcal:32,p:2.5,c:5,f:0},{name:"Olio extravergine d'oliva",grams:15,kcal:135,p:0,c:0,f:15}]},
+      {id:"cena",name:"Cena",foods:[{name:"Riso Basmati",grams:150*k,kcal:525*k,p:12*k,c:117*k,f:1.5*k},{name:"Uova",grams:200,kcal:280,p:24,c:2,f:20},{name:"Insalata",grams:240,kcal:48,p:2.4,c:7,f:0},{name:"Olio extravergine d'oliva",grams:25,kcal:225,p:0,c:0,f:25},{name:"Pane",grams:150*k,kcal:405*k,p:12*k,c:75*k,f:3*k},{name:"Mela",grams:300,kcal:150,p:0,c:40,f:0}]}];
+    const oggi=new Date(todayISO()+"T12:00:00").getDay(), sett=shiftDate(todayISO(),-6);
+    state.diet={plan:{calibrated:true,fixV:7,spreadOk:true,days:[1,2,3,4,5,6,0].map(w=>({weekday:w,label:WD_NAME[w],meals:big(w===oggi?0.6:1),...(w===oggi?{}:{syncedFor:"c2|"+sett+"|3834|colazione,pranzo|172"})}))}};
+    save("diet",state.diet); go("dieta"); renderDietAI();
+    const wt=weekTargets(), out=[]; planDays(state.diet.plan).forEach(d=>{ if(d.weekday===oggi) return; const t=wt.find(x=>x.wd===d.weekday), k=sumMeals(d.meals).kcal; if(Math.abs(k-t.kcal)/t.kcal>0.05) out.push(WD_NAME[d.weekday]+" "+Math.round(k)+" su "+Math.round(t.kcal)); });
+    return out.join("; "); })()`);
+  ok(!r,'giorni lontani dall\'obiettivo: '+r);
+});
 function verOf(html){ const m=/id="verLine">HealthFit · versione (\d+)\.(\d+)/.exec(html); return m? +m[1]*1000+ +m[2] : null; }
 function cacheOf(sw){ const m=/const CACHE="hf-v(\d+)"/.exec(sw); return m? +m[1] : null; }
 function provaVersione(base){

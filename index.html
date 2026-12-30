@@ -2588,7 +2588,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 6.00 (step: le tre altezze 10,5, 15 e 20 cm scritte tra gli attrezzi)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 6.01 (dieta: ogni giorno della settimana torna al suo obiettivo)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -5500,6 +5500,16 @@ function renderDietAI(){
         days[iT]={...td0, meals:td.meals.map(m=>{ const c=cal.find(x=>x.id===m.id); if(!c) return m; return part[m.id]? {...c,foods:[...part[m.id],...(c.foods||[])]} : c; }), syncedFor:key, ...(cutK? {cutFor:todayISO(),cutK} : {})};
         state.diet.plan={...state.diet.plan, days}; save("diet",state.diet);
       } } }
+  /* v6.01 (Daniele 30/12: «perché sono tutti sopra l'obiettivo?», giovedì 3596 su 2620): il riallineamento di oggi restava salvato nel giorno
+     della settimana (giovedì 24/12 portato a 3834 per la vigilia) e la settimana dopo quel giorno ripartiva gonfiato. Ora ogni giorno che non è oggi
+     torna al suo obiettivo della settimana quando se ne allontana di oltre il 3% */
+  { let ch=false; days.forEach((d,i)=>{ if(d.weekday===curWd) return; const t0=wt&&wt.find(x=>x.wd===d.weekday); if(!t0||!t0.kcal) return;
+      const ms=(d.meals||[]).map(uncut), tot=sumMeals(d.meals||[]).kcal, key="w|"+Math.round(t0.kcal)+"|"+Math.round(t0.p||0);
+      if(Math.abs(tot-t0.kcal)/t0.kcal<=0.03||d.syncedFor===key) return;
+      let cal=calibrateMeals(ms,{kcal:t0.kcal,p:t0.p});
+      if(sumMeals(cal).kcal>t0.kcal*1.05+60) cal=cutToTarget(cal,t0.kcal,t0.pre||0);
+      const {cutFor,cutK,syncedFor,...rest}=d; days[i]={...rest,meals:cal,syncedFor:key}; ch=true; });
+    if(ch){ state.diet.plan={...state.diet.plan,days}; save("diet",state.diet); } }
   // settimana (dopo il riallineamento di oggi, così il numero del giorno è lo stesso del riquadro sotto)
   const wk=$("dietWeek"); wk.innerHTML="";
   days.forEach((d,i)=>{ const t=sumMeals(mealsWithEaten(d)), tt=tgtOf(d), b=el("button");
