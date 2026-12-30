@@ -508,6 +508,18 @@ prova('Foto esercizi: camminata con il kettlebell da un lato e ponte con miniban
   ok(c[0]==='Inverted_Row_with_Straps'&&c[2],'il rematore alle cinghie mostra ancora la foto col bilanciere ('+c[0]+')');
   ok(c[1]==='Inverted_Row','il rematore inverso senza cinghie deve restare quello di prima');
 });
+prova('Esercizi: ognuno ha la frase «A cosa ti serve» giusta (richiesta 30/12)', async ({T})=>{
+  const L=["Panca piana con bilanciere","Squat con bilanciere","Stacco rumeno con manubri","Hip thrust","Lat machine","Rematore con manubrio","Plank","Plank laterale","Calf raise in piedi","Nordic curl","Affondi in camminata","Alzate laterali con manubri","Curl con manubri","French press","Face pull al cavo","Pallof press al cavo","Flessioni laterali del busto con manubrio","Passi laterali con miniband","Camminata con il kettlebell da un lato (Suitcase carry)","Leg press","Military press","Trazioni alla sbarra","Piegamenti sulle braccia","Crunch","Stretching","Riscaldamento","Skip alto","Corsa sul tapis roulant","Circuito (Bridge, Calf Raise, Squat isometrico al muro)","Leg curl sdraiato","Pec deck"];
+  const r=await T(`(${JSON.stringify(L)}).map(n=>[n,exWhy(n,{name:n})])`);
+  const vuoti=r.filter(z=>!z[1]); ok(!vuoti.length,'esercizi senza spiegazione: '+vuoti.map(z=>z[0]).join(', '));
+  const W=Object.fromEntries(r);
+  ok(/addome/.test(W["Flessioni laterali del busto con manubrio"]),'le flessioni laterali del busto non parlano dell\'addome: '+W["Flessioni laterali del busto con manubrio"]);
+  ok(/Polpacci/.test(W["Calf raise in piedi"]),'calf raise: '+W["Calf raise in piedi"]);
+  ok(/addome/i.test(W["Pallof press al cavo"]),'pallof: '+W["Pallof press al cavo"]);
+  ok(/Presa/.test(W["Camminata con il kettlebell da un lato (Suitcase carry)"]),'camminata kettlebell: '+W["Camminata con il kettlebell da un lato (Suitcase carry)"]);
+  ok(/Più esercizi/.test(W["Circuito (Bridge, Calf Raise, Squat isometrico al muro)"]),'circuito: '+W["Circuito (Bridge, Calf Raise, Squat isometrico al muro)"]);
+  ok(/Scioglie/.test(W["Stretching"])&&/Prepara/.test(W["Riscaldamento"]),'stretching/riscaldamento sbagliati');
+});
 function verOf(html){ const m=/id="verLine">HealthFit · versione (\d+)\.(\d+)/.exec(html); return m? +m[1]*1000+ +m[2] : null; }
 function cacheOf(sw){ const m=/const CACHE="hf-v(\d+)"/.exec(sw); return m? +m[1] : null; }
 function provaVersione(base){

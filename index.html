@@ -375,6 +375,10 @@ details.pm .body .how{font-size:.88rem;line-height:1.4;margin:-2px 0 12px;paddin
 .gd-et{flex:1;min-width:0}
 .gd-et b{display:block;font-size:1.05rem;line-height:1.25}
 .gd-et .d{margin-top:4px}
+.ex-why{font-size:.84rem;line-height:1.35;color:var(--muted);margin-top:3px}
+.sx-why{margin:0 0 8px}
+.tut-why{background:var(--surface);border:1px solid var(--glass-b);border-radius:14px;padding:10px 12px;margin:0 0 12px;color:var(--ink);font-size:.9rem}
+.tut-why b{display:block;margin-bottom:3px}
 .gd-et .last{font-size:.8rem;color:var(--muted);margin-top:2px}
 .gd-help{flex:none;width:28px;height:28px;border-radius:50%;border:1.5px solid var(--muted);background:none;color:var(--muted);font-weight:700;cursor:pointer}
 .gd-move{display:block;margin:16px 4px 4px;font-size:.88rem;color:var(--muted)}
@@ -2588,7 +2592,7 @@ body.simple .seg [data-w="corsa"],body.simple .seg [data-w="sci"],body.simple .s
       <button class="btn ghost" id="bkRestorePhone" type="button" hidden style="grid-column:1/-1">↩️ Rimetti l'ultima copia automatica</button>
     </div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 6.02 (esercizi: figure e foto giuste per camminata con il kettlebell, ponte con miniband e rematore alle cinghie)</p>
+    <p class="note" style="text-align:center;margin-top:16px" id="verLine">HealthFit · versione 6.03 (esercizi: sotto ogni esercizio una frase che spiega a cosa ti serve)</p>
     <button class="btn ghost" id="updBtn" type="button">🔄 Cerca aggiornamenti</button>
     <button class="btn ghost" id="updWatchBtn" type="button" hidden>⌚ Aggiorna orologio</button>
     <div class="status" id="updWatchStatus" aria-live="polite" style="text-align:center"></div>
@@ -10109,6 +10113,76 @@ const EX_GUIDE={"Plank con tocchi alle spalle":{reps:"20 ripetizioni = 20 tocchi
   easier:"Meno peso o più vicino alla macchina, piedi più larghi.",
   harder:"Più lontano dalla macchina, piedi uniti o in ginocchio su un ginocchio solo, oppure pausa di 5 secondi."}};
 function exGuideFor(name){ const fg=exFig(name,{name}); if(fg&&EX_GUIDE[fg]) return EX_GUIDE[fg]; if(/pallof/i.test(name||"")) return EX_GUIDE["Pallof press"]; return null; }
+/* v6.03: «A cosa ti serve» (Daniele 30/12: «negli esercizi mettimi una piccola spiegazione per spiegare a cosa mi servono»). Frase breve scritta a mano, senza AI, pensata per i suoi obiettivi (fisico + corsa). Le regole vanno dalla più precisa alla più generica: la prima che trova il nome vince. Nuovo esercizio spiegato male → aggiungere una riga qui (più in alto della regola generica). */
+const EX_WHY=[
+ [/riscald|warm.?up|attivazion/,"Prepara muscoli e articolazioni: ti alleni meglio e riduci il rischio di farti male."],
+ [/mobilit/,"Rende più mobili le anche, le caviglie e la schiena: passo più sciolto e meno rigidità."],
+ [/stretch|allungament|defatic|cool.?down|scioglim/,"Scioglie i muscoli dopo lo sforzo: recuperi prima e sei meno rigido nella corsa del giorno dopo."],
+ [/skip|calciat|andatur|allung\w* di corsa|saltell|balz|pliometr|box jump|salt\w* (sul|sulla) (box|cassa|panca)|jump(ing)? lunge|affond\w* saltat|squat.*(salt|jump)|jump.?squat/,"Rende il passo più reattivo ed elastico: piedi più veloci e meno energia sprecata a ogni appoggio."],
+ [/corda|jump rope/,"Fiato e polpacci reattivi insieme: allena l'appoggio sull'avampiede, utile per la corsa."],
+ [/burpee|jumping.?jack|plank jack|thruster/,"Tutto il corpo e il fiato insieme: alza il battito e brucia molte calorie in poco tempo."],
+ [/tapis|corsa|running|treadmill|cyclette|ellittic|spinning|vogator|rowing|remoergometro|nuoto|air bike|^camminata(?!.*(kettlebell|manubri|laterale|dell.?orso|bilanciere|carico|zavorr))/,"Allena cuore e fiato e fa bruciare calorie senza appesantire troppo le gambe."],
+ [/pallof|antirotaz|woodchop|wood chop|taglialegna/,"Addome che non ti lascia girare il busto: in corsa tieni il bacino fermo e non sprechi energia."],
+ [/plank laterale|side plank|side bridge|plank sul fianco|copenhagen/,"Rinforza i fianchi e l'addome laterale: tengono il bacino dritto a ogni passo e proteggono schiena e ginocchia."],
+ [/dead.?bug|insetto morto|bird.?dog|curl.?up|mcgill|hollow|bear crawl|camminata dell.?orso/,"Addome e schiena lavorano insieme per tenerti stabile: schiena protetta e postura dritta anche quando sei stanco."],
+ [/mountain climber|scalatore/,"Addome e spalle con il battito alto: rinforza il centro del corpo e brucia calorie."],
+ [/plank/,"Rinforza addome e schiena: in corsa resti dritto anche a fine gara, quando sei stanco."],
+ [/superman|iperestension|hyperextension|back extension|reverse hyper|estension[ei] (lombar|della schiena)/,"Rinforza la schiena bassa: meno mal di schiena e postura dritta, anche nelle corse lunghe."],
+ [/crunch|sit.?up|v.?up|jackknife|a libro|russian twist|torsioni russe|twist russ|bicicletta|bicycle|obliqu|flutter|battiti di gambe|side bend|flession\w* lateral\w*|piegament\w* lateral\w* del busto|scissor|forbic|sollevament[oi] (delle )?gambe|alzate (delle )?gambe|leg raise|knee raise|ginocchia al petto/,"Rinforza e disegna l'addome; un addome forte ti aiuta anche a tenere la postura quando corri."],
+ [/ab.?wheel|ruota|roller|rollout/,"Uno dei più duri per l'addome: lo rende forte e protegge la schiena."],
+ [/turkish|get.?up/,"Spalle, addome e bacino lavorano insieme: forza e stabilità di tutto il corpo."],
+ [/calf|polpacc/,"Polpacci e tendine d'Achille più forti: spingono a ogni passo e sono tra i primi a cedere nelle corse lunghe."],
+ [/nordic/,"Femorali molto forti quando si allungano: è l'esercizio che più protegge dagli stiramenti nelle corse veloci."],
+ [/leg curl|curl (dei |per i )?femoral|femorali (alla )?macchina/,"Rinforza i femorali (dietro la coscia): proteggono dagli stiramenti e bilanciano i quadricipiti."],
+ [/(stacc|deadlift).*(una gamba|monopodal|single)/,"Femorali e glutei una gamba alla volta, più l'equilibrio: come succede in ogni passo di corsa."],
+ [/(stacc|deadlift).*(rumen|romanian)|rumeno|romanian|\brdl\b|gambe tese|stiff.?leg|good morning|buongiorno|pull.?through/,"Femorali, glutei e schiena bassa: la parte dietro delle gambe che ti spinge avanti quando corri."],
+ [/stacc|deadlift|trap.?bar|esagonal/,"Esercizio base di forza: gambe, glutei e schiena insieme; costruisce muscolo in tutto il corpo."],
+ [/swing/,"Glutei e femorali in modo esplosivo: più spinta nel passo, e alza anche il battito."],
+ [/donkey kick|calci\w* dell.?asino|kickback.*(glute|gamba|cav|macchin)|glute.*kickback|slanci|calci.*glute/,"Isola il gluteo: lo rinforza e lo rende più tonico; è il motore della spinta in corsa."],
+ [/passi laterali|camminata laterale|lateral (band )?walk|monster walk|side.?step|abdu|abduct|conchiglia|clamshell|idrante|fire hydrant/,"Rinforza il gluteo laterale: tiene ginocchio e bacino dritti quando appoggi un piede solo, protegge ginocchia e anca."],
+ [/addu|adduct/,"Rinforza l'interno coscia: stabilizza anca e ginocchio."],
+ [/hip thrust|ponte|glute bridge|hip bridge|\bbridge\b/,"Glutei forti: sono il motore della corsa e tengono ginocchia e bacino in linea."],
+ [/equilibri|propriocez|su una gamba|monopodal|bosu|tavoletta/,"Equilibrio e caviglie più forti: appoggio più stabile e meno distorsioni, anche su sterrato."],
+ [/discesa dal gradino|step.?down|eccentric/,"Quadricipiti e ginocchio controllati in discesa: protegge le ginocchia quando corri in discesa."],
+ [/wall sit|sedia al muro|squat isometric|squat al muro/,"Quadricipiti resistenti senza carico sulle articolazioni: gambe che reggono la fatica e ginocchia più protette."],
+ [/bulgar|split squat|affond|lunge|step.?up|salit[ea] (sul|sulla|su)|pistol/,"Gambe allenate una alla volta, come quando corri: più forza ed equilibrio e corregge le differenze tra destra e sinistra."],
+ [/leg extension|estension[ei] (delle )?gambe|quadricipiti alla macchina/,"Isola i quadricipiti: proteggono il ginocchio e reggono le discese."],
+ [/leg press|pressa|hack|goblet|front squat|squat front|sumo|plie|zercher|squat/,"Quadricipiti e glutei: più forza in salita, gambe che reggono i chilometri e più muscolo sulle gambe."],
+ [/farmer|carry|contadino|trasporto|camminata con|suitcase|valigia/,"Presa, spalle e addome insieme: busto dritto e stabile anche con il peso, utile nella vita di tutti i giorni."],
+ [/scrollat|shrug/,"Rinforza i trapezi: spalle e collo più pieni e forti."],
+ [/face pull|posterior|rear delt|reverse fly|reverse pec|croc[ei] invers|oiseau|aperture invers|y.?t.?w|band pull.?apart/,"Rinforza la parte dietro delle spalle: spalle sane e postura dritta, compensa le ore seduto al computer."],
+ [/tirate|upright row|rematore (in piedi|verticale)/,"Spalle e trapezi: spalle più larghe e piene."],
+ [/australian|rematore invers|inverted row/,"Schiena e bicipiti a corpo libero: spalle indietro e postura dritta, bilancia il lavoro del petto."],
+ [/trazion|pull.?up|chin.?up/,"Dorso e bicipiti: schiena larga e postura dritta, uno dei migliori esercizi per la parte alta del corpo."],
+ [/braccia tese|straight.?arm|pull.?over/,"Isola il dorso (gran dorsale): schiena più larga e spalle più stabili."],
+ [/lat.?machine|lat pull|pulldown|pull.?down(?!.*tricip)/,"Allarga il dorso e rinforza la schiena: migliora la postura e dà la forma a V."],
+ [/australian|rematore invers|inverted row|pulley|seated (cable )?row|low row|rematore|\brow\b|t.?bar/,"Rinforza il centro della schiena: spalle indietro, postura dritta, e bilancia il lavoro del petto."],
+ [/arnold|military|lento|shoulder press|overhead press|push press|spint[ea].*(sopra|spall)|distension[ei].*(sopra|spall)/,"Spalle forti e piene; lavorano anche i tricipiti e l'addome per tenerti dritto."],
+ [/alzate.*(frontal|davanti)|frontal|front raise/,"Isola la parte davanti della spalla: spalle più piene."],
+ [/alzate|lateral raise|laterali/,"Allarga le spalle: dà la forma a V al fisico e fa sembrare la vita più stretta."],
+ [/(piegament|push.?up|flession).*(stretti|diamante|diamond|close|tricip)|diamond push/,"Tricipiti e petto a corpo libero: braccia più forti e definite."],
+ [/piegament|push.?up|flession(?!.*lateral)/,"Petto, spalle e tricipiti a corpo libero; anche l'addome lavora per tenere il corpo dritto."],
+ [/\bdips?\b|parallele/,"Tricipiti e petto basso: braccia più forti e petto più definito."],
+ [/(panca|bench).*(stretta|close)|close.?grip bench/,"Tricipiti e petto: braccia più grosse e spinta più forte."],
+ [/kickback|french|skull|push.?down|tricip|estension[ei].*(sdraiat|panca|sopra|testa)/,"Rinforza i tricipiti: sono la parte più grande del braccio, lo fanno sembrare più grosso."],
+ [/martello|hammer|zottman|curl.*(invers|prona)|reverse curl/,"Bicipiti e avambracci: braccia più grosse e presa più forte."],
+ [/curl|bicip|concentrat|scott|preacher/,"Bicipiti più forti e definiti: danno forma alle braccia."],
+ [/croc[ei]|fly|flye|aperture|pec.?deck|peck.?deck|pector|pettoral|butterfly|crossover/,"Isola il petto e lo allunga: petto più pieno e definito."],
+ [/inclinat|incline/,"Petto alto e spalle: petto più pieno nella parte sotto le clavicole."],
+ [/panca|bench|chest press|distension|spinte|floor press/,"Petto, spalle e tricipiti: più forza nella parte alta del corpo e petto più pieno."],
+ [/inchworm|bruco/,"Scioglie la parte dietro delle gambe e attiva spalle e addome: ottimo per iniziare."]
+];
+const MUSC_WHY={petto:"il petto",dorso:"la schiena",spalle:"le spalle",bicipiti:"i bicipiti",tricipiti:"i tricipiti",avambracci:"gli avambracci",addome:"l'addome",lombari:"la schiena bassa",trapezi:"i trapezi",glutei:"i glutei",femorali:"i femorali",quadricipiti:"le cosce",polpacci:"i polpacci"};
+function exWhy(name,x){ try{
+  const n=String(name||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim(); if(!n) return "";
+  if(exRoutine(name)) for(const [re,t] of EX_WHY.slice(0,3)) if(re.test(n)) return t;
+  const parts=exParts(name);
+  if(parts.length>=2){ const ms=new Set(); parts.forEach(p=>exMuscles({name:p}).forEach(m=>ms.add(m)));
+    const l=[...ms].map(m=>MUSC_WHY[m]).filter(Boolean).slice(0,4); return "Più esercizi di fila: "+(l.length? "allena "+(l.length>1? l.slice(0,-1).join(", ")+" e "+l[l.length-1] : l[0])+" e " : "")+"tiene alto il battito, così lavori anche sul fiato."; }
+  for(const [re,t] of EX_WHY) if(re.test(n)) return t;
+  const l=exMuscles(x||{name}).map(m=>MUSC_WHY[m]).filter(Boolean).slice(0,3);
+  return l.length? "Rinforza "+(l.length>1? l.slice(0,-1).join(", ")+" e "+l[l.length-1] : l[0])+"." : "";
+  }catch{ return ""; } }
 async function openTutorial(name,x){
   x=x||{name}; $("tutTitle").textContent=name; const box=$("tutBody"); box.innerHTML="";
   const ms=exMuscles(x), eq=exEquip(x);
@@ -10116,6 +10190,7 @@ async function openTutorial(name,x){
   const meta=top.querySelector(".tut-meta");
   if(ms.length) meta.appendChild(el("div","tut-m","💪 "+ms.join(", ")));
   if(eq) meta.appendChild(el("div","tut-m","🏋️ "+eq));
+  { const wy=exWhy(name,x); if(wy){ const w=el("div","ex-why tut-why"); w.innerHTML="<b>🎯 A cosa ti serve</b><span></span>"; w.querySelector("span").textContent=wy; box.appendChild(w); } }
   const cbx=cmbBox(x); if(cbx) box.appendChild(cbx);
   if(!cbx){ const ns=Array.isArray(x.sets)? x.sets.length : x.sets, rp=x.reps||x.repsLabel||(Array.isArray(x.sets)&&x.sets[0]&&x.sets[0].reps)||"";
     if(ns||rp) meta.appendChild(el("div","tut-m","📋 "+[ns?ns+" serie":"", rp?"× "+rp:"", x.rest?"⏱ recupero "+x.rest:""].filter(Boolean).join(" "))); }
@@ -10578,9 +10653,9 @@ function renderDayPage(){
   noEndStretch(d.exercises).forEach(x=>{
     const c=el("div","gd-ex"), eq=exEquip(x);
     const pg0=progFor(x);
-    c.innerHTML=`<div class="gd-ef">${muscleSVG(exMuscles(x),78)}</div><div class="gd-et"><b></b><div class="d"></div><div class="chips2"><button type="button" class="rchip" aria-label="Cambia il tempo di riposo">⏱ recupero ${restFor(x)} ✎</button></div><div class="last"></div><div class="prog ${pg0?pg0.kind:""}"></div></div><button class="gd-help" type="button" aria-label="Tutorial: come si fa">▶</button>`;
+    c.innerHTML=`<div class="gd-ef">${muscleSVG(exMuscles(x),78)}</div><div class="gd-et"><b></b><div class="ex-why"></div><div class="d"></div><div class="chips2"><button type="button" class="rchip" aria-label="Cambia il tempo di riposo">⏱ recupero ${restFor(x)} ✎</button></div><div class="last"></div><div class="prog ${pg0?pg0.kind:""}"></div></div><button class="gd-help" type="button" aria-label="Tutorial: come si fa">▶</button>`;
     if(pg0) c.querySelector(".prog").textContent=(pg0.kind==="up"?"📈 ":pg0.kind==="down"?"📉 ":pg0.kind==="new"?"💡 ":"🎯 ")+pg0.text;
-    const eqShow= eq && !(x.name||"").toLowerCase().includes(eq.toLowerCase().replace(/i$/,"")); c.querySelector("b").textContent=x.name+(eqShow?" · "+eq:"");
+    const eqShow= eq && !(x.name||"").toLowerCase().includes(eq.toLowerCase().replace(/i$/,"")); c.querySelector("b").textContent=x.name+(eqShow?" · "+eq:""); { const wy=exWhy(x.name,x), we=c.querySelector(".ex-why"); if(wy) we.textContent="🎯 "+wy; else we.remove(); }
     { const cp=cmbPlan(x); c.querySelector(".d").textContent=x.detail? x.detail : cp? `${cp.rounds} giri: `+cp.parts.map(q=>q.n+" "+q.how).join(" → ") : (x.sets? x.sets+" serie × "+(x.reps||"?") : ""); }
     const lt=lastText(x.name); c.querySelector(".last").textContent=lt||"";
     if(x.tip) c.title=x.tip;
@@ -10952,6 +11027,7 @@ function renderLogger(){ try{ setTimeout(renderSesCoach,0); }catch{}
     h.append(el("span","chev","⌃"),fig,tt,tutB,more); h.onclick=()=>{ x.closed=!x.closed; renderLogger(); }; card.appendChild(h);
     const body=el("div","sx-body");
     if(logCtx.rf&&isLegEx(x)) body.appendChild(el("div","note","🏃 Versione amica della corsa: lascia 2-3 ripetizioni di margine in ogni serie, niente cedimento, scendi controllato."));
+    if(!x.custom){ const wy=exWhy(x.name,x); if(wy) body.appendChild(el("div","ex-why sx-why","🎯 A cosa ti serve: "+wy)); }
     if(!x.custom&&!x.cardio) body.appendChild(memBox(x)); else { const lt=lastText(x.name); if(lt&&!x.custom) body.appendChild(el("div","sx-last",lt)); }
     vestSync(x); repSync(x);
     if((x.bw||x.custom)&&!x.timed&&!exRoutine(x.name)){ const v=el("div","vestrow"+(+x.vest>0?" on":""));
