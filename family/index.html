@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>FamilyManager</title>
+<meta name="claude:search" content="App di famiglia per gestire casa e bungalow, documenti, conti, salute, veicoli, viaggi e foto. Si segnano dispensa, guardaroba, inventario, scadenze, spese e manutenzioni, e si condividono tra i componenti della famiglia. Interfaccia a schede con barra in basso, simile a un gestionale domestico.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,650;12..96,750&family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
@@ -311,6 +312,7 @@ input.fz:focus-visible + *{outline:2px solid var(--accent)}
 .tile .s{display:block;font-size:.78rem;color:var(--muted);margin-top:3px;line-height:1.25}
 
 /* modalità */
+.casasw .mode{padding:9px 20px;font-size:1.05rem}.casasw .casasw-n{padding:9px 12px;font-size:.95rem}
 .modes{display:inline-flex;flex-wrap:wrap;border:1px solid var(--line);border-radius:999px;padding:3px;background:var(--surface);margin:0 0 16px;gap:2px}
 .mode{border:0;background:transparent;border-radius:999px;padding:6px 16px;cursor:pointer;font-weight:600;color:var(--muted)}
 .mode.on{background:var(--ink);color:var(--bg)}
@@ -1030,6 +1032,7 @@ function dspStato() { if (!DSP.x) { DSP.x = true; DSP.chiusi = new Set(dspLs("ds
 const dspReg = (k, crea) => { let r = DSP_REG.find(x => x.k === k); if (!r && crea) DSP_REG.push(r = { id: uid(), k }); return r || null; };
 const dspDoveDi = u => DSP_DOVE.includes(u.dove) ? u.dove : (u.cat === "Frigo" ? "Frigo" : u.cat === "Surgelati" ? "Freezer" : "Dispensa");
 function dspDovePredef(k, cat) {
+  if (DSP.dove && DSP_DOVE.includes(DSP.dove) && /^#\/dispensa/.test(location.hash)) return DSP.dove;
   const r = dspReg(k); if (r && DSP_DOVE.includes(r.dove)) return r.dove;
   const L = DISPENSA.filter(u => dspKey(u) === k && DSP_DOVE.includes(u.dove)).sort((a, b) => (b.dal || 0) - (a.dal || 0));
   return L.length ? L[0].dove : dspDoveDi({ cat });
@@ -1093,7 +1096,7 @@ function dspGruppoTitolo(c, L) {
   return `<button type="button" class="dsp-gt" data-dspgt="${esc(c)}" aria-expanded="${!chiuso}"><span>${chiuso ? "▸" : "▾"}</span><span class="grow">${DSP_ICO[c] || ""} ${esc(c)}</span><span class="small muted">${L.length === 1 ? "1 prodotto" : L.length + " prodotti"}, ${pezzi === 1 ? "1 pezzo" : pezzi + " pezzi"}</span>${urg ? `<span class="pill warn">${urg} in scadenza</span>` : ""}</button>`;
 }
 function dspDoveChips(G) {
-  const usati = DSP_DOVE.filter(d => G.some(g => g.pezzi.some(u => dspDoveDi(u) === d)));
+  const usati = DSP_DOVE.filter(d => d === DSP.dove || d === "Bungalow" || G.some(g => g.pezzi.some(u => dspDoveDi(u) === d)));
   const ord = `<label class="small muted" style="margin-left:auto;display:flex;align-items:center;gap:6px">Ordina <select id="dspOrd" class="f" style="width:auto;padding:4px 8px"><option value="nome" ${DSP.ordine === "nome" ? "selected" : ""}>per nome</option><option value="scad" ${DSP.ordine === "scad" ? "selected" : ""}>per scadenza</option><option value="recenti" ${DSP.ordine === "recenti" ? "selected" : ""}>ultimi aggiunti</option></select></label>`;
   return `<div class="row" style="gap:6px;margin-top:8px;align-items:center;flex-wrap:wrap">${usati.length > 1 ? `<button class="chip ${!DSP.dove ? "on" : ""}" data-dspdv="">Ovunque</button>` + usati.map(d => `<button class="chip ${DSP.dove === d ? "on" : ""}" data-dspdv="${d}">${DSP_DOVE_ICO[d]} ${d}</button>`).join("") : ""}${ord}</div>`;
 }
@@ -1535,7 +1538,7 @@ function bindExtras() {
 RM.fisso = id => dropId(FISSE, id);
 const ELEM_CATS = ["Pittura", "Pittura esterni", "Smalti", "Piastrelle", "Pavimento", "Porte", "Maniglie", "Finestre e serramenti", "Sanitari", "Impianto elettrico", "Altro"];
 const ELEM_FIELDS = () => [{ k: "cat", l: "Categoria", t: "select", o: ELEM_CATS }, { k: "nome", l: "Cosa", req: 1, ph: "Es. Pareti, Pavimento, Porta" }, { k: "marca", l: "Marca" }, { k: "prodotto", l: "Prodotto o linea" }, { k: "colore", l: "Nome del colore" }, { k: "codice", l: "Codice colore o articolo" }, { k: "hex", l: "Colore indicativo", t: "color" }, { k: "fin", l: "Finitura, formato o misure" }, { k: "quando", l: "Quando è stato fatto", t: "date" }, { k: "foto", l: "Foto della latta o della confezione (facoltativa)", t: "file", accept: "image/*", full: 1 }, { k: "note", l: "Note: litri usati, mani, lotto, avanzi e dove sono", t: "area", full: 1 }];
-const POL_FIELDS = () => [{ k: "cat", l: "Categoria", t: "select", o: CATPOL.slice(1) }, { k: "nome", l: "Nome", req: 1, ph: "Es. Casa: incendio, acqua, furto" }, { k: "comp", l: "Compagnia" }, { k: "num", l: "Numero di polizza" }, { k: "chi", l: "Chi o cosa è assicurato", ph: "Es. auto targata AB123CD" }, { k: "scad", l: "Scadenza", t: "date", req: 1 }, { k: "premio", l: "Premio annuo €", t: "number" }, { k: "casa", l: "Riguarda", t: "select", o: [["famiglia", "La famiglia"], ["principale", casaNome("principale")]].concat(!META.started || META.seconda ? [["seconda", casaNome("seconda")]] : []) }, { k: "tacito", l: "Si rinnova da sola", t: "check" }, { k: "disd", l: "Giorni di preavviso per la disdetta", t: "number" }, { k: "agenzia", l: "Agenzia o agente", ph: "Es. Generali, agenzia di Via Roma" }, { k: "tel", l: "Numero per sinistri e assistenza" }, { k: "link", l: "Link ai documenti (PDF)", ph: "https://..." }, { k: "copre", l: "Cosa copre: garanzie, massimali, franchigie, esclusioni", t: "area", rows: 5, full: 1, ph: "Copia qui le parti importanti delle condizioni, oppure chiedi a Claude di compilarle dai PDF" }];
+const POL_FIELDS = () => [{ k: "cat", l: "Categoria", t: "select", o: CATPOL.slice(1) }, { k: "nome", l: "Nome", req: 1, ph: "Es. Casa: incendio, acqua, furto" }, { k: "comp", l: "Compagnia" }, { k: "num", l: "Numero di polizza" }, { k: "chi", l: "Chi o cosa è assicurato", ph: "Es. auto targata AB123CD" }, { k: "scad", l: "Scadenza", t: "date", req: 1 }, { k: "premio", l: "Premio annuo €", t: "number" }, { k: "casa", l: "Riguarda", t: "select", o: [["famiglia", "La famiglia"], ["principale", casaNome("principale")]].concat(haSec() ? [["seconda", casaNome("seconda")]] : []) }, { k: "tacito", l: "Si rinnova da sola", t: "check" }, { k: "disd", l: "Giorni di preavviso per la disdetta", t: "number" }, { k: "agenzia", l: "Agenzia o agente", ph: "Es. Generali, agenzia di Via Roma" }, { k: "tel", l: "Numero per sinistri e assistenza" }, { k: "link", l: "Link ai documenti (PDF)", ph: "https://..." }, { k: "copre", l: "Cosa copre: garanzie, massimali, franchigie, esclusioni", t: "area", rows: 5, full: 1, ph: "Copia qui le parti importanti delle condizioni, oppure chiedi a Claude di compilarle dai PDF" }];
 const MUTUO_FIELDS = () => [{ k: "banca", l: "Banca", v: MUTUO.banca }, { k: "importo", l: "Importo erogato €", t: "number", req: 1, v: MUTUO.importo }, { k: "tasso", l: "Tasso annuo %", t: "number", req: 1, v: MUTUO.tasso }, { k: "anni", l: "Durata in anni", t: "number", req: 1, v: MUTUO.anni }, { k: "inizio", l: "Data della prima rata", t: "date", req: 1, v: MUTUO.inizio }, { k: "tipo", l: "Tipo di tasso", t: "select", o: ["Fisso", "Variabile", "Misto"], v: MUTUO.tipo || "Fisso" }];
 const gcal = e => { const p = n => String(n).padStart(2, "0"), d = e.d, ymd = x => `${x.getFullYear()}${p(x.getMonth() + 1)}${p(x.getDate())}`; let dates; const m = /^(\d{1,2})[:.](\d{2})$/.exec(e.ora || ""); if (m) { const st = new Date(d.getFullYear(), d.getMonth(), d.getDate(), +m[1], +m[2]), en = new Date(st.getTime() + 36e5), f = x => `${ymd(x)}T${p(x.getHours())}${p(x.getMinutes())}00`; dates = `${f(st)}/${f(en)}`; } else { const n = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1); dates = `${ymd(d)}/${ymd(n)}`; } return "https://calendar.google.com/calendar/render?action=TEMPLATE&text=" + encodeURIComponent(e.t) + "&dates=" + dates + "&details=" + encodeURIComponent("Da FamilyManager"); };
 const evItemRm = e => `<div class="row" style="flex-wrap:nowrap;align-items:center;gap:6px"><div style="flex:1;min-width:0">${evItem(e)}</div><a class="btn ghost sm" href="${gcal(e)}" target="_blank" rel="noopener" aria-label="Aggiungi a Google Calendar: ${esc(e.t)}">+ Google</a>${!e.auto && e.id ? rmBtn("evento:" + e.id, "✕") : ""}</div>`;
@@ -1590,11 +1593,12 @@ function chiusureTxt() { const a = chiusa("acqua"), g = chiusa("gas"), e = chius
 
 const driveTree = () => META.started ? ["FamilyManager", [["Documenti", docTree().kids.map(function c(k) { return k.kids.length ? [k.nome, k.kids.map(c)] : [k.nome]; })], ["Foto e video"], ["Backup dati app"]]] : TREE_DEMO;
 
-const CASA_ROUTES = ["faccende", "stanze", "stanza", "accensioni", "impianti", "manutenzioni", "mappa", "contatti", "contatori", "checklist"];
+const CASA_ROUTES = ["faccende", "stanze", "stanza", "accensioni", "impianti", "manutenzioni", "mappa", "contatti", "contatori", "checklist", "inventario"];
 const inCasa = () => { const p = (location.hash || "").slice(2).split("/"); return (p[0] === "area" && p[1] === "casa") || CASA_ROUTES.includes(p[0]); };
 const casaOk = c => !inCasa() || state.casa === "tutte" || state.casa === c;
-const casaChips = () => `<div class="chips">${[["tutte", "Tutti gli immobili"], ["principale", casaNome("principale")], ["seconda", casaNome("seconda")]].filter(([k]) => !META.started || META.seconda || k === "principale").map(([k, l]) => `<button class="chip ${state.casa === k ? "on" : ""}" data-casa="${k}">${l}</button>`).join("")}</div>`;
-const casaNome = c => (META.casaNomi && META.casaNomi[c]) || (c === "principale" ? "Casa principale" : "Casa al mare");
+const casaChips = () => `<div class="chips">${[["tutte", "Tutti gli immobili"], ["principale", casaNome("principale")], ["seconda", casaNome("seconda")]].filter(([k]) => haSec() || k === "principale").map(([k, l]) => `<button class="chip ${state.casa === k ? "on" : ""}" data-casa="${k}">${l}</button>`).join("")}</div>`;
+const haSec = () => !META.started || META.seconda || !META.senzaSec;
+const casaNome = c => { const n = META.casaNomi && META.casaNomi[c]; if (n && !(c === "seconda" && (!META.seconda || n === "Seconda casa"))) return n; return c === "principale" ? "Casa principale" : ((META.casaBrevi && META.casaBrevi.seconda) || "Bungalow"); };
 
 /* ---------- dati di esempio ---------- */
 const ROOMS = [
@@ -1846,7 +1850,7 @@ function pareggio(risparmio, resaNetta) {
 /* ---------- navigazione ---------- */
 const ROUTES = [
   ["Famiglia", [["riepilogo", "Riepilogo della settimana"], ["bacheca", "Bacheca di famiglia"], ["calendario", "Calendario"], ["scadenze", "Scadenze"], ["spesa", "Lista della spesa"], ["dispensa", "Dispensa"], ["menu", "Menu della settimana"], ["prezzi", "Prezzi dei prodotti"], ["salute", "Salute"], ["veicoli", "Veicoli"], ["foto", "Foto e video"]]],
-  ["Casa", [["stanze", "Stanze e materiali"], ["accensioni", "Accendere e spegnere"], ["impianti", "Impianti e guide d'uso"], ["manutenzioni", "Manutenzioni"], ["mappa", "Mappa delle chiusure"], ["contatti", "Contatti utili"], ["contatori", "Letture dei contatori"], ["checklist", "Liste di controllo"], ["faccende", "Faccende di casa"]]],
+  ["Casa", [["stanze", "Stanze e materiali"], ["accensioni", "Accendere e spegnere"], ["impianti", "Impianti e guide d'uso"], ["manutenzioni", "Manutenzioni"], ["mappa", "Mappa delle chiusure"], ["contatti", "Contatti utili"], ["contatori", "Letture dei contatori"], ["checklist", "Liste di controllo"], ["inventario", "Guardaroba e inventario"], ["faccende", "Faccende di casa"]]],
   ["Assistente", [["assistente", "Assistente e domotica"]]],
   ["Contabilità", [["spese", "Bollette e spese"], ["costi", "Costi familiari"], ["abbonamenti", "Abbonamenti"], ["tasse", "Tasse e mesi buoni"], ["mutuo", "Mutuo"], ["investimenti", "Investimenti"], ["piano", "Piano d'investimento"], ["obiettivi", "Obiettivi di risparmio"], ["pareggio", "Punto di pareggio"]]],
   ["Vacanze", [["viaggi", "Viaggi e prenotazioni"]]],
@@ -1903,7 +1907,7 @@ V.stanze = () => {
   <input type="text" id="cerca" placeholder="Cerca: bianco, Marazzi, lotto..." style="max-width:280px"></div>
   <div id="risultati"></div>
   <div class="grid g3" id="roomgrid">${rooms.map(r => `<button class="roomcard" onclick="location.hash='#/stanza/${r.id}'"><span class="band">${r.el.slice(0, 4).map(e => `<i style="background:${e.hex}"></i>`).join("")}</span><span class="in"><h3>${esc(r.nome)}</h3><span class="muted small">${r.tipo} · ${casaNome(r.casa)}<br>${r.el.length} elementi archiviati</span></span></button>`).join("")}</div>
-  ${rooms.length ? "" : `<div class="panel"><p class="muted">Nessuna stanza: aggiungi la prima qui sotto.</p></div>`}<div style="margin-top:14px">${formHtml("stanza", "Aggiungi una stanza", [{ k: "nome", l: "Nome", req: 1, ph: "Es. Cameretta" }, { k: "tipo", l: "Tipo", t: "select", o: ["Interni", "Esterni"] }, { k: "casa", l: "Immobile", t: "select", o: [["principale", casaNome("principale")]].concat(!META.started || META.seconda ? [["seconda", casaNome("seconda")]] : []), v: state.casa === "seconda" ? "seconda" : "principale" }], "Aggiungi stanza")}</div>`;
+  ${rooms.length ? "" : `<div class="panel"><p class="muted">Nessuna stanza: aggiungi la prima qui sotto.</p></div>`}<div style="margin-top:14px">${formHtml("stanza", "Aggiungi una stanza", [{ k: "nome", l: "Nome", req: 1, ph: "Es. Cameretta" }, { k: "tipo", l: "Tipo", t: "select", o: ["Interni", "Esterni"] }, { k: "casa", l: "Immobile", t: "select", o: [["principale", casaNome("principale")]].concat(haSec() ? [["seconda", casaNome("seconda")]] : []), v: state.casa === "seconda" ? "seconda" : "principale" }], "Aggiungi stanza")}</div>`;
 };
 function bindStanze() {
   document.querySelectorAll("[data-rf]").forEach(b => b.onclick = () => { state.roomFilter = b.dataset.rf; route(); });
@@ -3484,7 +3488,8 @@ Rispondi solo con {"scadenza":"AAAA-MM-GG"}. Se c'è solo mese e anno usa l'ulti
   if (d) C.scad = d; else if (!C.dataErr) C.dataErr = "Non trovo la data nella foto: rifalla più vicina, oppure scrivila tu.";
   if (DSP.card === C) route();
 }
-V.dispensa = () => {
+V.dispensa = sub => {
+  if (sub === "bungalow" && location.hash !== lastRoute) { dspStato(); DSP.dove = "Bungalow"; }
   dspDopo();
   const G = dspGruppi(), C = DSP.card, add = DSP.mode === "add", cap = dspCap();
   const presto = DISPENSA.filter(u => u.scad && daysTo(u.scad) >= 0 && daysTo(u.scad) <= 7).length, scaduti = DISPENSA.filter(u => u.scad && daysTo(u.scad) < 0).length;
@@ -3794,10 +3799,12 @@ V.area = id => {
   if (a.id === "vacanze") { const v = nextTrip(); return homeVacanza(modeSwitch()) + (v && can("viaggi") ? `<h2 style="margin:22px 0 10px">${esc(v.nome)}: tutto il viaggio</h2>${tripSpaces(v)}` : "") + tiles; }
   let extra = "";
   if (a.id === "famiglia") extra = famHome() + scadHome();
+  if (a.id === "casa" && state.casa !== "seconda") state.casa = "principale";
+  if (a.id === "casa" && state.casa === "seconda") { const B = bungalowHome(); return headCasa(`${casaIc("seconda")} ${esc(casaBreve("seconda"))}`, "Guardaroba, dispensa, inventario e tutto quello che resta al bungalow.") + modeSwitch() + B.tiles + `<div class="grid g2" style="margin-top:14px">${B.extra}</div>` + tiles.replace(/<a class="tile" href="#\/inventario">[\s\S]*?<\/a>/, ""); }
   if (a.id === "casa") { const sw = ROOMS.filter(r => casaOk(r.casa)).flatMap(r => r.el.filter(e => /Pittura|Smalti/.test(e.cat)).map(e => ({ r, e }))); extra = `<div class="panel" style="grid-column:1/-1"><h2>Le pareti di casa</h2><div class="fan">${sw.map(({ r, e }) => paretiCard(r, e)).join("")}</div></div><div class="panel"><h2>Chiusure di emergenza</h2><p class="small">${chiusureTxt()}</p><a class="btn sm" href="#/mappa">Apri la mappa</a></div>` + manutHome(); }
   if (a.id === "conti") { const net = investCalc().reduce((p, i) => p + i.netto, 0) / 12; extra = `<div class="panel"><h2>Da pagare</h2><div class="list small">${SPESE.filter(x => !x.ok).map(x => `<div class="item"><span class="grow">${esc(x.desc)}</span><b>${eur2.format(x.imp)}</b></div>`).join("") || `<p class="muted">Tutto pagato.</p>`}</div></div><div class="panel" data-sec="mutuo"><h2>Mutuo</h2><div class="big">${eur.format(MC.residuo)}</div><p class="small muted">da restituire, mancano ${Math.floor(MC.mesiRes / 12)} anni e ${MC.mesiRes % 12} mesi</p></div>${can("pareggio") ? "" : `<div class="panel"><h2>Punto di pareggio</h2><div class="big">${pct(net, speseParMese(true))}%</div><p class="small muted">delle spese coperte, ${eur.format(net)} netti al mese</p></div>`}`; }
   if (a.id === "documenti") { const es = allEvents().filter(e => e.auto && ["polizze", "garanzie", "veicoli"].includes(e.sez) && daysTo(e.d) >= 0 && daysTo(e.d) <= 120).slice(0, 6); extra = `<div class="panel" style="grid-column:1/-1"><h2>Prossime scadenze</h2><div class="list">${es.length ? es.map(evItem).join("") : `<p class="small muted">Nessuna scadenza nei prossimi 4 mesi.</p>`}</div></div>`; }
-  return head(a.g, a.desc) + (a.id === "famiglia" ? oggiPanel() : a.id === "conti" ? contiNumeri() : "") + modeSwitch() + (a.id === "casa" ? casaChips() : "") + (extra ? `<div class="grid g2">${extra}</div>` : "") + tiles;
+  return (a.id === "casa" ? headCasa(`${casaIc("principale")} ${esc(casaBreve("principale"))}`, a.desc) : head(a.g, a.desc)) + (a.id === "famiglia" ? oggiPanel() : a.id === "conti" ? contiNumeri() : "") + modeSwitch() + (extra ? `<div class="grid g2">${extra}</div>` : "") + tiles;
 };
 const canDev = d => isGen() || (can("domotica") && (d.tipo !== "clima" || !!(cur().domo || {}).clima));
 function kidPanel(m) {
@@ -3927,6 +3934,7 @@ function hubMeta() {
     contatti: ["📇", CONTATTI.length ? `${CONTATTI.length} numeri da chiamare` : "Idraulico, elettricista, medici…"],
     abbonamenti: ["🔁", ABBONAMENTI.length ? `${eur.format(abbAttivi().reduce((s, a) => s + abbMese(a), 0))} al mese` : "Streaming, telefono, palestra…"],
     contatori: ["🔢", (() => { const u = CONTATORI.flatMap(c => c.letture || []).map(x => new Date(x.d)).sort((a, b) => b - a)[0]; return u ? `Ultima lettura il ${fd(u)}` : "Luce, gas e acqua"; })()],
+    inventario: ["👕", (() => { const n = INVENTARIO.filter(x => casaOk(x.casa || "seconda")).length; return n ? plur(n, "voce", "voci") + " tra guardaroba e inventario" : "Guardaroba, biancheria, cucina, scorte"; })()],
     checklist: ["✅", CHECKLIST.length ? plur(CHECKLIST.length, "lista", "liste") : "Chiusura del bungalow, partenze…"],
     home: ["🧭", "Tutto in un colpo d'occhio"],
     personalizza: ["⚙️", "Barra in basso e pagina iniziale"],
@@ -4447,6 +4455,7 @@ function indice() {
   ACCENSIONI.forEach(a => add("accensioni", "Accendere e spegnere", a.nome, `${a.dove}. Accendere: ${a.on.join(" ")} Spegnere: ${a.off.join(" ")}`, "#/accensioni", "accendere spegnere istruzioni"));
   MANUT.forEach(m => add("manutenzioni", "Manutenzioni", m.nome, `${m.tipo}${m.prossima ? ", prossima il " + fd(m.prossima) : ""}. ${m.nota || ""}`, "#/manutenzioni", "manutenzione"));
   SCAD_CUSTOM.forEach(x => add("scadenze", "Scadenze", x.t, fd(x.d), "#/scadenze", "scadenza"));
+  INVENTARIO.forEach(x => add("inventario", "Guardaroba e inventario", x.nome, [casaBreve(x.casa || "seconda"), invSez(x.sez)[2], x.chi, x.taglia, x.dove, x.note].filter(Boolean).join(", "), "#/inventario" + (x.sez === "guardaroba" ? "/guardaroba" : ""), "inventario guardaroba bungalow"));
   CONTATTI.forEach(c => add("contatti", "Contatti utili", c.nome, [c.cosa, c.tel, c.email, c.note].filter(Boolean).join(", "), "#/contatti", "contatto telefono numero " + (c.cat || "")));
   ABBONAMENTI.forEach(a => add("abbonamenti", "Abbonamenti", a.nome, `${eur2.format(+a.costo || 0)}${a.conto ? ", " + a.conto : ""}${a.disdetta ? ". Disdetta: " + a.disdetta : ""}`, "#/abbonamenti", "abbonamento rinnovo"));
   CONTATORI.forEach(c => add("contatori", "Letture dei contatori", c.nome, [c.codice, c.dove].filter(Boolean).join(", "), "#/contatori", "contatore lettura consumo"));
@@ -4685,7 +4694,7 @@ function bindChecklist() {
   if ($("#chkReset")) $("#chkReset").onclick = () => { if (l) { l.voci.forEach(y => { y.ok = false; }); route(); } };
   const crea = (nome, casa, voci) => { const id = uid(); CHECKLIST.push({ id, nome, casa: casa || "tutte", voci: (voci || []).map(t => ({ id: uid(), t, ok: false })) }); location.hash = "#/checklist/" + id; };
   if ($("#chkNew")) { const go = () => { const n = $("#chkN").value.trim(); if (!n) { $("#chkErr").textContent = "Scrivi il nome della lista."; return; } crea(n, state.casa === "seconda" || state.casa === "principale" ? state.casa : "tutte", []); }; $("#chkNew").onclick = go; $("#chkN").onkeydown = e => { if (e.key === "Enter") go(); }; }
-  document.querySelectorAll("[data-chkmod]").forEach(b => b.onclick = () => { const m = CHK_MODELLI.find(x => x.nome === b.dataset.chkmod); if (m) crea(m.nome, META.seconda || m.casa === "principale" ? m.casa : "tutte", m.voci); });
+  document.querySelectorAll("[data-chkmod]").forEach(b => b.onclick = () => { const m = CHK_MODELLI.find(x => x.nome === b.dataset.chkmod); if (m) crea(m.nome, haSec() || m.casa === "principale" ? m.casa : "tutte", m.voci); });
 }
 Object.assign(RM, {
   cont: id => dropId(CONTATTI, id), abb: id => dropId(ABBONAMENTI, id), cnt: id => dropId(CONTATORI, id),
@@ -4693,6 +4702,111 @@ Object.assign(RM, {
   chk: id => { dropId(CHECKLIST, id); location.hash = "#/checklist"; },
   chkv: (lid, vid) => { const l = CHECKLIST.find(x => x.id === lid); if (l) dropId(l.voci || [], vid); }
 });
+
+/* ---------- 31/12/2026: Casa / Bungalow con un interruttore in alto, guardaroba e inventario del bungalow ---------- */
+const CASA_SCELTA_KEY = "fm-casa-scelta";
+try { const s = localStorage.getItem(CASA_SCELTA_KEY); if (s === "principale" || s === "seconda") state.casa = s; } catch (e) {}
+const casaBreve = c => { const b = META.casaBrevi || {}; return (b[c] || "").trim() || (c === "principale" ? "Casa" : "Bungalow"); };
+const casaIc = c => c === "seconda" ? "🏔️" : "🏠";
+const headCasa = (t, p) => head(t, p).replace('<div class="pagehead">', casaSwitch() + '<div class="pagehead">');
+function casaSwitch() {
+  const cur = state.casa === "seconda" ? "seconda" : "principale";
+  return `<div class="modes casasw" role="group" aria-label="Quale casa">${["principale", "seconda"].map(k => `<button aria-pressed="${cur === k}" class="mode ${cur === k ? "on" : ""}" data-casasw="${k}">${casaIc(k)} ${esc(casaBreve(k))}</button>`).join("")}<button class="mode casasw-n" id="casaNomeBtn" aria-label="Cambia il nome" title="Cambia il nome">✏️</button></div>
+  <div class="panel" id="casaNomeBox" hidden style="margin:0 0 14px"><div class="row" style="gap:6px;flex-wrap:wrap;align-items:flex-end"><div style="flex:1 1 150px"><label class="f" for="casaN1">Nome della casa</label><input type="text" id="casaN1" value="${esc(casaBreve("principale"))}"></div><div style="flex:1 1 150px"><label class="f" for="casaN2">Nome del bungalow</label><input type="text" id="casaN2" value="${esc(casaBreve("seconda"))}"></div><button class="btn" id="casaNomeOk">Salva</button></div></div>`;
+}
+function bindCasaSwitch() {
+  document.querySelectorAll("[data-casasw]").forEach(b => b.onclick = () => { state.casa = b.dataset.casasw; try { localStorage.setItem(CASA_SCELTA_KEY, state.casa); } catch (e) {} route(); });
+  const nb = $("#casaNomeBtn"), box = $("#casaNomeBox"); if (nb && box) nb.onclick = () => { box.hidden = !box.hidden; if (!box.hidden) $("#casaN2").focus(); };
+  const ok = $("#casaNomeOk"); if (ok) ok.onclick = () => { META.casaBrevi = Object.assign({}, META.casaBrevi, { principale: $("#casaN1").value.trim(), seconda: $("#casaN2").value.trim() }); route(); };
+}
+
+const INVENTARIO = [];
+const INV_SEZ = [
+  ["guardaroba", "👕", "Guardaroba", "Vestiti, giacche, scarponi e pigiami che restano lì"],
+  ["biancheria", "🛏️", "Biancheria", "Lenzuola, coperte, piumoni, asciugamani"],
+  ["cucina", "🍳", "Cucina e stoviglie", "Pentole, piatti, bicchieri, posate, piccoli elettrodomestici"],
+  ["sport", "⛷️", "Sci e montagna", "Sci, scarponi, caschi, ciaspole, slittino"],
+  ["bagno", "🧴", "Bagno e pulizie", "Detersivi, carta igienica, sapone, scope"],
+  ["attrezzi", "🧰", "Attrezzi e scorte", "Lampadine, pile, attrezzi, sale per i sifoni, legna"],
+  ["altro", "📦", "Altro", "Giochi, libri, medicine, tutto il resto"]
+];
+const invSez = k => INV_SEZ.find(s => s[0] === k) || INV_SEZ[INV_SEZ.length - 1];
+const INV_STAG = ["Tutto l'anno", "Inverno", "Estate"];
+const invCasa = () => state.casa === "principale" ? "principale" : "seconda";
+const invDi = c => INVENTARIO.filter(x => (x.casa || "seconda") === c);
+const invFoto = x => (x.foto || []).filter(k => SCONTRINI[k]);
+const IVB_FIELDS = (x, sez) => {
+  const s = (x && x.sez) || sez || "guardaroba", chi = ["Tutti"].concat(MEMBRI.map(m => m.nome).filter(Boolean));
+  if (x && x.chi && !chi.includes(x.chi)) chi.push(x.chi);
+  const F = [{ k: "nome", l: "Cosa", req: 1, ph: s === "guardaroba" ? "Es. Giacca a vento blu" : "Es. Piumone matrimoniale", v: x && x.nome }, { k: "qta", l: "Quanti", t: "number", v: x ? x.qta : 1 }, { k: "sez", l: "Gruppo", t: "select", o: INV_SEZ.map(z => [z[0], z[1] + " " + z[2]]), v: s }];
+  if (s === "guardaroba") F.push({ k: "chi", l: "Di chi", t: "select", o: chi, v: (x && x.chi) || "Tutti" }, { k: "taglia", l: "Taglia o numero", ph: "Es. M, 42", v: x && x.taglia }, { k: "stagione", l: "Stagione", t: "select", o: INV_STAG, v: (x && x.stagione) || "Tutto l'anno" });
+  F.push({ k: "dove", l: "Dove si trova", ph: "Es. Armadio della camera, cassetto in alto", v: x && x.dove }, { k: "manca", l: "Manca: da comprare o da portare su", t: "check", v: x && x.manca }, { k: "note", l: "Note", t: "area", full: 1, ph: "Es. da lavare, rotto, prestato a…", v: x && x.note });
+  return F;
+};
+const invRiga = x => {
+  const fo = invFoto(x), info = [x.sez === "guardaroba" && x.chi && x.chi !== "Tutti" ? x.chi : "", x.taglia ? "taglia " + x.taglia : "", x.sez === "guardaroba" && x.stagione && x.stagione !== "Tutto l'anno" ? x.stagione : "", x.dove].filter(Boolean);
+  return `<div class="panel inv-it" id="ivb-${esc(x.id)}"><div class="row" style="flex-wrap:nowrap;align-items:center;gap:10px">
+    ${fo[0] ? `<button class="scthumb" style="width:52px;height:52px;flex:none" data-zoom="${fo[0]}" aria-label="Ingrandisci la foto"><img src="${SCONTRINI[fo[0]]}" alt=""></button>` : ""}
+    <div class="grow" style="min-width:0"><b>${esc(x.nome)}</b>${x.manca ? ` <span class="pill warn">Manca</span>` : ""}${info.length ? `<div class="small muted">${esc(info.join(" · "))}</div>` : ""}${x.note ? `<div class="small" style="white-space:pre-line">${esc(x.note)}</div>` : ""}</div>
+    <div class="row inv-q" style="flex:none;gap:4px;flex-wrap:nowrap;align-items:center"><button class="btn ghost sm" data-invq="${esc(x.id)}:-1" aria-label="Uno in meno">−</button><b style="min-width:2ch;text-align:center">${+x.qta || 0}</b><button class="btn ghost sm" data-invq="${esc(x.id)}:1" aria-label="Uno in più">+</button></div></div>
+    <details style="margin-top:6px"><summary>Modifica</summary><div class="body">${formHtml("ivb-" + x.id, "", IVB_FIELDS(x), "Salva")}
+      <div class="row" style="margin-top:8px;gap:8px;align-items:center">${fo.map(k => `<div style="display:flex;flex-direction:column;gap:4px;align-items:center"><button class="scthumb" data-zoom="${k}" aria-label="Ingrandisci la foto"><img src="${SCONTRINI[k]}" alt=""></button>${rmBtn("ivbfoto:" + x.id + ":" + k, "Elimina foto")}</div>`).join("")}${fo.length < 3 ? `<input type="file" id="invf-${esc(x.id)}" class="fz" data-fz="1" accept="image/*" data-invfoto="${esc(x.id)}"><label class="btn ghost sm" for="invf-${esc(x.id)}" style="cursor:pointer">📷 ${fo.length ? "Altra foto" : "Aggiungi una foto"}</label>` : ""}</div>
+      <div style="margin-top:8px">${rmBtn("ivb:" + x.id, "Elimina")}</div></div></details></div>`;
+};
+V.inventario = sub => {
+  const c = invCasa(), base = invDi(c);
+  INVENTARIO.forEach(x => onSave("ivb-" + x.id, "l'inventario", v => { Object.assign(x, v, { qta: v.qta == null || isNaN(v.qta) ? 1 : Math.max(0, Math.round(v.qta)) }); if (v.sez !== "guardaroba") { delete x.chi; delete x.taglia; delete x.stagione; } }));
+  const sez = sub === "mancanti" ? "mancanti" : INV_SEZ.some(s => s[0] === sub) ? sub : "tutto";
+  const q = (state.ivbQ || "").trim().toLowerCase(), chiF = state.invChi || "Tutti";
+  let L = base.filter(x => sez === "tutto" || (sez === "mancanti" ? x.manca : x.sez === sez));
+  if (sez === "guardaroba" && chiF !== "Tutti") L = L.filter(x => (x.chi || "Tutti") === chiF);
+  if (q) L = L.filter(x => [x.nome, x.chi, x.taglia, x.dove, x.note].join(" ").toLowerCase().includes(q));
+  const chips = [["tutto", "Tutto", base.length]].concat(INV_SEZ.map(s => [s[0], s[1] + " " + s[2], base.filter(x => x.sez === s[0]).length]), [["mancanti", "🛒 Mancano", base.filter(x => x.manca).length]]);
+  const gruppi = INV_SEZ.filter(s => L.some(x => x.sez === s[0])).map(s => `<h3 style="margin:16px 0 8px">${s[1]} ${s[2]} <span class="small muted">(${L.filter(x => x.sez === s[0]).reduce((n, x) => n + (+x.qta || 0), 0)})</span></h3><div class="grid g2">${L.filter(x => x.sez === s[0]).sort((a, b) => a.nome.localeCompare(b.nome, "it")).map(invRiga).join("")}</div>`).join("");
+  const chiS = sez === "guardaroba" ? ["Tutti"].concat([...new Set(base.filter(x => x.sez === "guardaroba" && x.chi && x.chi !== "Tutti").map(x => x.chi))]) : [];
+  const titolo = sez === "guardaroba" ? "Guardaroba" : sez === "mancanti" ? "Cosa manca" : "Inventario";
+  const nuovaSez = INV_SEZ.some(s => s[0] === sez) ? sez : "guardaroba";
+  onSave("ivb-nuovo", "l'inventario", v => { const x = Object.assign({ id: uid(), casa: c }, v, { qta: v.qta == null || isNaN(v.qta) ? 1 : Math.max(0, Math.round(v.qta)) }); INVENTARIO.push(x); });
+  return headCasa(`${titolo}: ${esc(casaBreve(c))}`, sez === "guardaroba" ? "Cosa resta nell'armadio, di chi è e dove si trova: così sai cosa portare e cosa c'è già." : "Tutto quello che c'è, quanti pezzi e dove: biancheria, cucina, sci, scorte. Segna «Manca» per ricordarti di comprarlo o portarlo.") + `
+  <div class="chips">${chips.filter(([k, , n]) => k === "tutto" || n || k === sez || k === "guardaroba").map(([k, l, n]) => `<button class="chip ${sez === k ? "on" : ""}" data-ivbgo="#/inventario${k === "tutto" ? "" : "/" + k}">${esc(l)}${n ? ` · ${n}` : ""}</button>`).join("")}</div>
+  ${chiS.length > 1 ? `<div class="chips">${chiS.map(p => `<button class="chip ${chiF === p ? "on" : ""}" data-invchi="${esc(p)}">${esc(p === "Tutti" ? "Di tutti" : p)}</button>`).join("")}</div>` : ""}
+  ${base.length > 6 ? `<input type="text" id="ivbQ" placeholder="Cerca: giacca, lenzuola, pile…" value="${esc(state.ivbQ || "")}" style="max-width:300px;margin-bottom:6px">` : ""}
+  ${sez === "mancanti" && L.length ? `<div class="row" style="gap:6px;margin:6px 0"><button class="btn sm" id="invSpesa">🛒 Metti tutto nella lista della spesa</button><span class="small muted" id="invSpesaMsg"></span></div>` : ""}
+  ${gruppi || `<div class="panel"><p class="muted">${base.length ? "Niente con questi filtri." : sez === "guardaroba" ? "Il guardaroba è vuoto: aggiungi il primo capo qui sotto." : "Ancora niente: aggiungi la prima cosa qui sotto."}</p></div>`}
+  <div style="margin-top:14px">${formHtml("ivb-nuovo", sez === "guardaroba" ? "Aggiungi un capo al guardaroba" : "Aggiungi una cosa", IVB_FIELDS(null, nuovaSez), "Aggiungi")}</div>
+  <p class="small muted">${c === "seconda" ? `La dispensa del bungalow è nella <a href="#/dispensa/bungalow">Dispensa</a>, alla voce 🏔️ Bungalow.` : ""}</p>`;
+};
+function bindInventario() {
+  bindCasaSwitch();
+  document.querySelectorAll("[data-invq]").forEach(b => b.onclick = () => { const [id, d] = b.dataset.invq.split(":"), x = INVENTARIO.find(y => y.id === id); if (x) { x.qta = Math.max(0, (+x.qta || 0) + (+d)); route(); } });
+  document.querySelectorAll("[data-ivbgo]").forEach(b => b.onclick = () => { location.hash = b.dataset.ivbgo; });
+  document.querySelectorAll("[data-invchi]").forEach(b => b.onclick = () => { state.invChi = b.dataset.invchi; route(); });
+  document.querySelectorAll("input[data-invfoto]").forEach(inp => inp.onchange = e => { const x = INVENTARIO.find(y => y.id === inp.dataset.invfoto); if (!x) return; x.foto = x.foto || []; Array.from(filesOf(e)).slice(0, 3 - x.foto.length).forEach(f => compressImage(f, out => { if (out) { const k = "inv_" + x.id + "_" + uid(); SCONTRINI[k] = out; x.foto.push(k); route(); } })); });
+  const q = $("#ivbQ"); if (q) q.oninput = () => { state.ivbQ = q.value; const p = q.selectionStart; route(); const n = $("#ivbQ"); if (n) { n.focus(); try { n.setSelectionRange(p, p); } catch (e) {} } };
+  const sp = $("#invSpesa"); if (sp) sp.onclick = () => { const M = invDi(invCasa()).filter(x => x.manca); let n = 0; M.forEach(x => { if (dspInLista(x.nome, x.sez === "bagno" ? "Casa e pulizia" : "Altro")) n++; }); $("#invSpesaMsg").textContent = `✓ ${plur(n, "cosa messa", "cose messe")} nella lista della spesa.`; };
+}
+Object.assign(RM, {
+  ivb: id => dropId(INVENTARIO, id),
+  ivbfoto: (id, k) => { const x = INVENTARIO.find(y => y.id === id); if (x) { x.foto = (x.foto || []).filter(z => z !== k); delete SCONTRINI[k]; } }
+});
+/* pagina Casa quando l'interruttore è sul bungalow */
+function bungalowHome() {
+  const c = "seconda", I = invDi(c), M = I.filter(x => x.manca);
+  const D = DISPENSA.filter(u => dspDoveDi(u) === "Bungalow"), urg = D.filter(u => u.scad && daysTo(u.scad) <= 30).sort((a, b) => a.scad - b.scad);
+  const nG = I.filter(x => x.sez === "guardaroba").reduce((n, x) => n + (+x.qta || 0), 0), nI = I.filter(x => x.sez !== "guardaroba").reduce((n, x) => n + (+x.qta || 0), 0);
+  const tile = (h, ic, t, s) => `<a class="tile" href="${h}"><span class="ic" aria-hidden="true">${ic}</span><span style="min-width:0"><b>${t}</b><span class="s">${esc(s)}</span></span></a>`;
+  const tiles = `<section class="area" style="--c:${AREA_COL.Casa};margin-top:14px"><h3><i aria-hidden="true"></i>${esc(casaBreve(c))}</h3><div class="tiles">
+    ${tile("#/inventario/guardaroba", "👕", "Guardaroba", nG ? plur(nG, "capo", "capi") : "Vestiti, scarponi, giacche")}
+    ${tile("#/dispensa/bungalow", "🥫", "Dispensa", D.length ? plur(D.length, "pezzo", "pezzi") + (urg.length ? `, ${urg.length} in scadenza` : "") : "Cibo e scorte che restano su")}
+    ${tile("#/inventario", "📦", "Inventario", nI ? plur(nI, "oggetto", "oggetti") : "Biancheria, cucina, sci, attrezzi")}
+    ${tile("#/inventario/mancanti", "🛒", "Cosa manca", M.length ? plur(M.length, "cosa", "cose") + " da comprare o portare" : "Niente da comprare o portare")}
+  </div></section>`;
+  const pM = `<div class="panel"><h2>Da comprare o portare su</h2><div class="list small">${M.slice(0, 8).map(x => `<div class="item" style="align-items:center"><span class="grow">${invSez(x.sez)[1]} ${esc(x.nome)}</span><button class="btn ghost sm" data-invok="${esc(x.id)}">✓ Fatto</button></div>`).join("") || `<p class="muted">Niente: segna «Manca» su una cosa dell'inventario e compare qui.</p>`}</div>${M.length > 8 ? `<a class="small" href="#/inventario/mancanti">Tutte (${M.length})</a>` : ""}</div>`;
+  const pD = `<div class="panel"><h2>Dispensa: scade presto</h2><div class="list small">${urg.slice(0, 6).map(u => `<div class="item"><span class="grow">${esc(u.nome)}</span>${scadPill(u.scad)}</div>`).join("") || `<p class="muted">${D.length ? "Niente scade nei prossimi 30 giorni." : "Nessun prodotto segnato al bungalow."}</p>`}</div><a class="small" href="#/dispensa/bungalow">Apri la dispensa del bungalow</a></div>`;
+  return { tiles, extra: pM + pD + manutHome() };
+}
+const _vDspBase = V.dispensa;
+V.dispensa = sub => { const h = _vDspBase(sub); return DSP.dove === "Bungalow" ? h.replace('<div class="pagehead"><h1>Dispensa</h1>', `<a class="btn ghost sm" href="#/area/casa" style="margin-bottom:8px">← Torna a ${esc(casaBreve("seconda"))}</a><div class="pagehead"><h1>🏔️ Dispensa: ${esc(casaBreve("seconda"))}</h1>`) : h; };
 
 
 /* ---------- novità del 27/12/2026 (sera): spese vere, budget, piano d'investimento, tasse, prezzi, menu, riepilogo, cene di HealthFit ---------- */
@@ -5380,7 +5494,7 @@ function fmIstantanea() {
 }
 const fmVImp = V.impostazioni;
 /* Versione dell'app e pulsante «Cerca aggiornamenti» (27/12/2026, come in HealthFit) */
-const FM_VER = "66", FM_VER_DATA = "28/12/2026";
+const FM_VER = "67", FM_VER_DATA = "31/12/2026";
 function versionePanel() {
   const tel = !!window.FM_APP;
   return `<div class="panel" id="verPanel"><h2>Versione dell'app</h2>
@@ -5419,7 +5533,7 @@ const LOCAL_KEY = "familymanager-dati", LOCAL_IO = "familymanager-io";
 const ISO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
 const ser = v => JSON.stringify(v, (k, x) => k === "timer" ? undefined : x);
 const des = str => JSON.parse(str, (k, x) => typeof x === "string" && ISO_RE.test(x) ? new Date(x) : x);
-const STORE_ARR = { bacheca: BACHECA, faccende: FACCENDE, obiettivi: OBIETTIVI, rooms: ROOMS, impianti: IMPIANTI, pins: PINS, bonus: BONUS, polizze: POLIZZE, coperture: COPERTURE, previdenza: PREVIDENZA, garanzie: GARANZIE, spese: SPESE, invest: INVEST, storico: STORICO, fisse: FISSE, devices: DEVICES, album: ALBUM, membri: MEMBRI, attivita: ATTIVITA, viaggi: VIAGGI, docv: DOCV, eventi: EVENTI, liste: LISTE, salute: SALUTE, armadietto: ARMADIETTO, dispensa: DISPENSA, prodotti: PRODOTTI, dspregole: DSP_REG, dspstorico: DSP_STORICO, codici: CODICI, veicoli: VEICOLI, scadCustom: SCAD_CUSTOM, accensioni: ACCENSIONI, manut: MANUT, contatti: CONTATTI, abbonamenti: ABBONAMENTI, contatori: CONTATORI, checklist: CHECKLIST, prezzi: PREZZI, menu: MENU, incassi: INCASSI, tassepag: TASSE_PAG };
+const STORE_ARR = { bacheca: BACHECA, faccende: FACCENDE, obiettivi: OBIETTIVI, rooms: ROOMS, impianti: IMPIANTI, pins: PINS, bonus: BONUS, polizze: POLIZZE, coperture: COPERTURE, previdenza: PREVIDENZA, garanzie: GARANZIE, spese: SPESE, invest: INVEST, storico: STORICO, fisse: FISSE, devices: DEVICES, album: ALBUM, membri: MEMBRI, attivita: ATTIVITA, viaggi: VIAGGI, docv: DOCV, eventi: EVENTI, liste: LISTE, salute: SALUTE, armadietto: ARMADIETTO, dispensa: DISPENSA, prodotti: PRODOTTI, dspregole: DSP_REG, dspstorico: DSP_STORICO, codici: CODICI, veicoli: VEICOLI, scadCustom: SCAD_CUSTOM, accensioni: ACCENSIONI, manut: MANUT, contatti: CONTATTI, inventario: INVENTARIO, abbonamenti: ABBONAMENTI, contatori: CONTATORI, checklist: CHECKLIST, prezzi: PREZZI, menu: MENU, incassi: INCASSI, tassepag: TASSE_PAG };
 const STORE_OBJ = { meta: META, mutuo: MUTUO, itin: ITIN, valigia: VALIGIA, drive: state.drive, plan: PLAN };
 const STORE_KEYS = () => Object.keys(STORE_ARR).concat(Object.keys(STORE_OBJ), ["doctree"], Object.keys(SCONTRINI).map(x => "sc_" + x));
 const storeGet = k => k.startsWith("sc_") ? { img: SCONTRINI[k.slice(3)] } : k === "doctree" ? docTree() : (STORE_ARR[k] || STORE_OBJ[k]);
@@ -5928,7 +6042,7 @@ function setCasa(k, a) {
   let f = T.kids.find(x => x.id === fid);
   if (!f && k === "seconda") { f = normDoc(skeletonTree({ casa1: "x", casa2: addrTxt(a) }).kids.find(x => x.id === "casa-2")); T.kids.splice(1, 0, f); }
   if (f) f.nome = META.casaNomi[k];
-  if (k === "seconda") META.seconda = true;
+  if (k === "seconda") { META.seconda = true; META.senzaSec = false; }
 }
 V.dati = () => {
   const gen = isGen();
@@ -5940,7 +6054,7 @@ V.dati = () => {
   <h2 style="margin:22px 0 10px">Le case</h2>
   <div class="grid g2">
     <div>${formHtml("casa-principale", "Casa dove abitate", ADDR_FIELDS(indOf("principale")), "Salva indirizzo")}</div>
-    <div>${META.seconda ? formHtml("casa-seconda", "Seconda casa", ADDR_FIELDS(indOf("seconda")), "Salva indirizzo") + `<div style="margin:6px 0 0 4px">${rmBtn("seconda:x", "Non abbiamo più la seconda casa")}</div>` : formHtml("casa-seconda", "Aggiungi una seconda casa", ADDR_FIELDS({ via: "", civico: "", citta: "" }), "Aggiungi")}</div>
+    <div>${META.seconda || haSec() ? formHtml("casa-seconda", "Seconda casa", ADDR_FIELDS(indOf("seconda")), "Salva indirizzo") + `<div style="margin:6px 0 0 4px">${rmBtn("seconda:x", "Non abbiamo più la seconda casa")}</div>` : formHtml("casa-seconda", "Aggiungi una seconda casa", ADDR_FIELDS({ via: "", civico: "", citta: "" }), "Aggiungi")}</div>
   </div>
   <p class="small muted" style="margin-top:8px">Cambiando l'indirizzo si aggiorna anche il nome della cartella nei Documenti.</p>
   ${gen ? exportPanel() + importPanel() : ""}
@@ -5950,7 +6064,7 @@ onSave("nuovomem", "la famiglia", v => { const cols = ["#0F5C63", "#A83455", "#9
 onSave("casa-principale", "gli indirizzi", v => { setCasa("principale", v); });
 onSave("casa-seconda", "gli indirizzi", v => { setCasa("seconda", v); });
 Object.assign(RM, {
-  seconda: () => { META.seconda = false; if (META.indirizzi) META.indirizzi.seconda = null; if (state.casa === "seconda") state.casa = "tutte"; },
+  seconda: () => { META.seconda = false; META.senzaSec = true; if (META.indirizzi) META.indirizzi.seconda = null; if (state.casa === "seconda") state.casa = "principale"; },
   reset: () => { Object.keys(SCONTRINI).forEach(k => delete SCONTRINI[k]); Object.entries(STORE_ARR).forEach(([k, a]) => { if (k !== "membri" && k !== "liste") a.splice(0); }); [MUTUO, ITIN, VALIGIA, PLAN].forEach(o => Object.keys(o).forEach(k => delete o[k])); MUTUO.attivo = false; refreshDerived(); META.reset = true; META.started = false; state.setup = null; PERS.profileAsked = false; saveNow(); location.hash = "#/inizia"; }
 });
 function exportPanel() { return `<div class="panel" style="margin-top:22px"><h2>Trasferisci i dati in un'altra copia dell'app</h2><p class="small">Serve per spostare FamilyManager su un altro account: prepari qui i dati, li copi, e nella nuova copia li incolli in <b>Importa i dati</b>.</p><div class="row" style="margin-top:10px"><button class="btn" id="expGo">Prepara i dati da copiare</button><button class="btn ghost" id="expCopy" hidden>Copia</button><span class="small muted" id="expMsg"></span></div><textarea id="expTxt" rows="4" readonly hidden style="margin-top:10px;font-family:monospace;font-size:.75rem"></textarea></div>`; }
@@ -5993,7 +6107,7 @@ function bindInizia() {
 onSave("inizia", "", v => { resetAll(v); location.hash = "#/"; saveNow(); return false; });
 
 /* ---------- router ---------- */
-const BIND = { bacheca: bindBacheca, faccende: bindFaccende, obiettivi: bindObiettivi, prezzi: bindPrezzi, menu: bindMenu, piano: bindPiano, tasse: bindTasse, contatti: bindContatti, abbonamenti: bindAbbonamenti, contatori: bindContatori, checklist: bindChecklist, stanze: bindStanze, stanza: bindStanza, mappa: bindMappa, polizze: bindPolizze, garanzie: bindGaranzie, spese: bindSpese, mutuo: bindMutuo, investimenti: bindInvestimenti, pareggio: bindPareggio, domotica: bindAssistente, assistente: bindAssistente, guida: bindGuida, foto: bindFoto, membri: bindMembri, drive: bindDrive, viaggi: bindViaggi, cerca: bindCerca, documenti: bindDocumenti, scadenze: bindScadenze, accensioni: bindAccensioni, manutenzioni: bindManutenzioni, home: bindHome, area: bindHome, dati: bindTransfer, personalizza: bindImpostazioni, impostazioni: bindImpostazioni, calendario: bindCalendario, inizia: bindInizia, spesa: bindSpesa, dispensa: bindDispensa, salute: bindSalute, veicoli: bindVeicoli };
+const BIND = { bacheca: bindBacheca, faccende: bindFaccende, obiettivi: bindObiettivi, prezzi: bindPrezzi, menu: bindMenu, piano: bindPiano, tasse: bindTasse, contatti: bindContatti, inventario: bindInventario, abbonamenti: bindAbbonamenti, contatori: bindContatori, checklist: bindChecklist, stanze: bindStanze, stanza: bindStanza, mappa: bindMappa, polizze: bindPolizze, garanzie: bindGaranzie, spese: bindSpese, mutuo: bindMutuo, investimenti: bindInvestimenti, pareggio: bindPareggio, domotica: bindAssistente, assistente: bindAssistente, guida: bindGuida, foto: bindFoto, membri: bindMembri, drive: bindDrive, viaggi: bindViaggi, cerca: bindCerca, documenti: bindDocumenti, scadenze: bindScadenze, accensioni: bindAccensioni, manutenzioni: bindManutenzioni, home: bindHome, area: bindHome, dati: bindTransfer, personalizza: bindImpostazioni, impostazioni: bindImpostazioni, calendario: bindCalendario, inizia: bindInizia, spesa: bindSpesa, dispensa: bindDispensa, salute: bindSalute, veicoli: bindVeicoli };
 let lastRoute = "";
 /* il pulsante appena toccato (−, +, data…) resta sotto il dito anche quando la pagina si ridisegna */
 let ULTIMO_TOCCO = null;
@@ -6022,7 +6136,8 @@ function route() {
   const id = V[parts[0]] ? parts[0] : "home";
   if (!can(id)) { $("#view").innerHTML = head("Sezione riservata", `Questa sezione è visibile solo ai genitori. Stai usando il profilo di ${esc(cur().nome)}.`) + `<a class="btn" href="#/home">Torna alla casa</a>`; }
   else { $("#view").innerHTML = V[id](parts[1]); document.querySelectorAll("#view [data-sec]").forEach(e => { if (!can(e.dataset.sec) || (e.dataset.sec === "mutuo" && MC.vuoto && id !== "mutuo")) e.remove(); }); if (BIND[id]) BIND[id](); bindForms(); bindRemove(); bindExtras(); try { bindOggi(); avvisiRaggruppa(); qaPulsante(); if (!stessa) contaUso(id); } catch (e) { console.error(e); } }
-  document.querySelectorAll("[data-casa]").forEach(b => b.onclick = () => { state.casa = b.dataset.casa; route(); });
+  document.querySelectorAll("[data-casa]").forEach(b => b.onclick = () => { state.casa = b.dataset.casa; if (state.casa !== "tutte") try { localStorage.setItem(CASA_SCELTA_KEY, state.casa); } catch (e) {} route(); });
+  bindCasaSwitch(); document.querySelectorAll("[data-invok]").forEach(b => b.onclick = () => { const x = INVENTARIO.find(y => y.id === b.dataset.invok); if (x) { x.manca = false; route(); } });
   document.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => { state.mode = b.dataset.mode; const h = startHash(); if (location.hash !== h) location.hash = h; else route(); });
   const sid = id === "stanza" ? "stanze" : id === "domotica" ? "assistente" : id;
   renderSide(sid, parts[0] === "area" ? parts[1] : (areaOf(sid) || {}).id);
@@ -6046,7 +6161,7 @@ refreshDerived();
 route();
 initPersistence();
 </script>
-<script>(function(){const B="af92941c9a9b";window.FM_BUILD=B;
+<script>(function(){const B="c2cd333ed52c";window.FM_BUILD=B;
 async function prendi(){const n=await fetch("index.html?fresco="+Date.now(),{cache:"no-store"});if(!n.ok)throw new Error("pagina "+n.status);const t=await n.text();const m=t.match(/const B="([0-9a-f]+)"/);if(window.caches){const k=await caches.open("fm-v3");await k.put(new URL("index.html",location.href).href,new Response(t,{headers:{"Content-Type":"text/html; charset=utf-8"}}));}return m?m[1]:"";}
 async function ultima(){const r=await fetch("versione.txt?"+Date.now(),{cache:"no-store"});if(!r.ok)throw new Error("versione "+r.status);return (await r.text()).trim();}
 window.fmAggiornaOra=async function(forza){const v=await ultima();if(!forza&&(!v||v===B))return{nuova:false,v:B};const p=await prendi();if(p&&p!==v&&!forza)return{nuova:false,v:B,attendi:true};try{sessionStorage.setItem("fm-agg",v);}catch(e){}setTimeout(()=>location.reload(),300);return{nuova:true,v:v};};
